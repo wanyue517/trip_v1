@@ -1,0 +1,337 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+public final class CityGuideViewModel {
+    public let trip: TripDetail
+    public let stop: CityStopItem
+
+    public var guide: CityGuide?
+    public var selectedDayIndex: Int = 0
+    public var selectedPace: String = "MODERATE"
+    public var isLoading: Bool = false
+    public var errorMessage: String?
+
+    public init(trip: TripDetail, stop: CityStopItem) {
+        self.trip = trip
+        self.stop = stop
+    }
+
+    public var currentDay: DayPlan? {
+        guard let days = guide?.days, !days.isEmpty else { return nil }
+        let safeIdx = min(max(0, selectedDayIndex), days.count - 1)
+        return days[safeIdx]
+    }
+
+    public func loadIfNeeded(appState: AppState) async {
+        if guide != nil { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        if !appState.useOfflineDemoMode {
+            do {
+                let fetched = try await appState.apiClient.getCityGuide(tripId: trip.tripId, nodeKey: stop.nodeKey)
+                if fetched.generated {
+                    guide = fetched
+                    return
+                }
+                let generated = try await appState.apiClient.generateCityGuide(
+                    tripId: trip.tripId,
+                    nodeKey: stop.nodeKey,
+                    pace: selectedPace
+                )
+                guide = generated
+                return
+            } catch {
+                errorMessage = "后端暂不可达，已切换本地预览模式"
+            }
+        }
+        guide = buildLocalGuide(pace: selectedPace)
+    }
+
+    public func regenerate(pace: String, appState: AppState) async {
+        selectedPace = pace
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        if !appState.useOfflineDemoMode {
+            do {
+                guide = try await appState.apiClient.generateCityGuide(
+                    tripId: trip.tripId,
+                    nodeKey: stop.nodeKey,
+                    pace: pace
+                )
+                selectedDayIndex = 0
+                return
+            } catch {
+                errorMessage = "生成失败，已回退本地模板"
+            }
+        }
+        guide = buildLocalGuide(pace: pace)
+        selectedDayIndex = 0
+    }
+
+    public func addItem(
+        title: String,
+        type: String,
+        startsAt: String,
+        durationMin: Int,
+        notes: String?,
+        appState: AppState
+    ) async {
+        guard var current = guide, selectedDayIndex < current.days.count else { return }
+        let day = current.days[selectedDayIndex]
+        errorMessage = nil
+
+        if !appState.useOfflineDemoMode {
+            do {
+                let created = try await appState.apiClient.addPlanItem(
+                    tripId: trip.tripId,
+                    dayPlanId: day.dayPlanId,
+                    title: title,
+                    type: type,
+                    startsAt: startsAt,
+                    durationMin: durationMin,
+                    notes: notes
+                )
+                current.days[selectedDayIndex].items.append(created)
+                guide = current
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+
+        let newId = "local_\(Int(Date().timeIntervalSince1970 * 1000))"
+        let nextSeq = (day.items.last?.seq ?? 0) + 1
+        let item = PlanItem(
+            itemId: newId,
+            itemKey: "it_\(newId)",
+            seq: nextSeq,
+            type: type,
+            title: title,
+            placeRef: stop.displayName,
+            startsAt: startsAt,
+            endsAt: nil,
+            durationMin: durationMin,
+            ticketInfo: "自定义行程项",
+            openHoursStatus: "开放时间待核实",
+            notes: notes,
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+            locked: false,
+            optionalItem: false
+        )
+        current.days[selectedDayIndex].items.append(item)
+        guide = current
+    }
+
+    public func toggleLock(itemId: String, appState: AppState) async {
+        guard var current = guide, selectedDayIndex < current.days.count else { return }
+        errorMessage = nil
+
+        if !appState.useOfflineDemoMode {
+            do {
+                let updated = try await appState.apiClient.togglePlanItemLock(tripId: trip.tripId, itemId: itemId)
+                if let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) {
+                    current.days[selectedDayIndex].items[idx] = updated
+                    guide = current
+                }
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+
+        if let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) {
+            current.days[selectedDayIndex].items[idx].locked.toggle()
+            guide = current
+        }
+    }
+
+    public func deleteItem(itemId: String, appState: AppState) async {
+        guard var current = guide, selectedDayIndex < current.days.count else { return }
+        guard let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) else { return }
+        if current.days[selectedDayIndex].items[idx].locked {
+            errorMessage = "已锁定行程项不可删除，请先解锁"
+            return
+        }
+        errorMessage = nil
+
+        if !appState.useOfflineDemoMode {
+            do {
+                try await appState.apiClient.deletePlanItem(tripId: trip.tripId, itemId: itemId)
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+
+        current.days[selectedDayIndex].items.remove(at: idx)
+        for i in current.days[selectedDayIndex].items.indices {
+            current.days[selectedDayIndex].items[i].seq = i + 1
+        }
+        guide = current
+    }
+
+    public func moveItem(itemId: String, direction: Int, appState: AppState) async {
+        guard var current = guide, selectedDayIndex < current.days.count else { return }
+        var items = current.days[selectedDayIndex].items
+        guard let idx = items.firstIndex(where: { $0.itemId == itemId }) else { return }
+        let targetIdx = idx + direction
+        guard targetIdx >= 0, targetIdx < items.count else { return }
+        if items[idx].locked || items[targetIdx].locked {
+            errorMessage = "已锁定行程项不可调整顺序，请先解锁"
+            return
+        }
+        errorMessage = nil
+        items.swapAt(idx, targetIdx)
+        for i in items.indices {
+            items[i].seq = i + 1
+        }
+
+        if !appState.useOfflineDemoMode {
+            do {
+                let updatedDay = try await appState.apiClient.reorderPlanItems(
+                    tripId: trip.tripId,
+                    dayPlanId: current.days[selectedDayIndex].dayPlanId,
+                    itemIds: items.map(\.itemId)
+                )
+                current.days[selectedDayIndex] = updatedDay
+                guide = current
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+
+        current.days[selectedDayIndex].items = items
+        guide = current
+    }
+
+    private func buildLocalGuide(pace: String) -> CityGuide {
+        let dayCount = max(1, stop.stayNights)
+        let spotsPerDay = pace == "RELAXED" ? 1 : (pace == "INTENSIVE" ? 3 : 2)
+        let rawHighlights = (stop.highlights ?? []).filter { !$0.isEmpty }
+        let spots = rawHighlights.isEmpty ? ["\(stop.displayName)城区漫步"] : rawHighlights
+        let slots = ["09:30", "14:00", "16:30"]
+
+        var days: [DayPlan] = []
+        var cursor = 0
+        for d in 0..<dayCount {
+            let dayId = "local_day_\(stop.nodeKey)_\(d + 1)"
+            var items: [PlanItem] = []
+            var seq = 1
+            for s in 0..<spotsPerDay {
+                let name = spots[cursor % spots.count]
+                cursor += 1
+                let latOffset = Double(s) * 0.008 - 0.004
+                let lonOffset = Double(d) * 0.006
+                items.append(PlanItem(
+                    itemId: "\(dayId)_it_\(seq)",
+                    itemKey: "it_\(d)_\(seq)",
+                    seq: seq,
+                    type: "SPOT",
+                    title: name,
+                    placeRef: stop.displayName,
+                    startsAt: slots[s],
+                    endsAt: nil,
+                    durationMin: 120,
+                    ticketInfo: "票价待核实",
+                    openHoursStatus: "开放时间待核实，出发前请查看官方渠道",
+                    notes: nil,
+                    latitude: stop.latitude + latOffset,
+                    longitude: stop.longitude + lonOffset,
+                    locked: false,
+                    optionalItem: false
+                ))
+                seq += 1
+                if s == 0 {
+                    items.append(PlanItem(
+                        itemId: "\(dayId)_it_\(seq)",
+                        itemKey: "it_\(d)_\(seq)",
+                        seq: seq,
+                        type: "FOOD",
+                        title: "午餐 · 当地特色餐饮（可替换）",
+                        placeRef: stop.displayName,
+                        startsAt: "12:00",
+                        endsAt: nil,
+                        durationMin: 60,
+                        ticketInfo: "参考消费待核实",
+                        openHoursStatus: "营业时间待核实",
+                        notes: nil,
+                        latitude: stop.latitude + 0.003,
+                        longitude: stop.longitude - 0.003,
+                        locked: false,
+                        optionalItem: false
+                    ))
+                    seq += 1
+                }
+            }
+            items.append(PlanItem(
+                itemId: "\(dayId)_it_\(seq)",
+                itemKey: "it_\(d)_\(seq)",
+                seq: seq,
+                type: "FOOD",
+                title: "晚餐与夜间休闲（可选）",
+                placeRef: stop.displayName,
+                startsAt: "18:30",
+                endsAt: nil,
+                durationMin: 90,
+                ticketInfo: "参考消费待核实",
+                openHoursStatus: "营业时间待核实",
+                notes: nil,
+                latitude: stop.latitude - 0.003,
+                longitude: stop.longitude + 0.004,
+                locked: false,
+                optionalItem: true
+            ))
+
+            days.append(DayPlan(
+                dayPlanId: dayId,
+                dayIndex: d + 1,
+                localDate: nil,
+                summary: "\(stop.displayName) 第\(d + 1)天",
+                availableFrom: pace == "RELAXED" ? "10:00" : "09:00",
+                availableTo: "21:00",
+                items: items
+            ))
+        }
+
+        let zones = [
+            HotelZone(
+                zoneId: "zone_hub_\(stop.nodeKey)",
+                zoneName: "交通枢纽周边",
+                reason: "到离站点方便，适合到达日与离开日",
+                priceRange: "参考价待查询",
+                transitConvenience: "地铁/公交便利",
+                recommended: true
+            ),
+            HotelZone(
+                zoneId: "zone_core_\(stop.nodeKey)",
+                zoneName: "核心景区周边",
+                reason: "步行或短途可达主要游玩点",
+                priceRange: "参考价待查询",
+                transitConvenience: "视景区位置而定",
+                recommended: false
+            )
+        ]
+
+        return CityGuide(
+            tripId: trip.tripId,
+            nodeKey: stop.nodeKey,
+            cityName: stop.displayName,
+            province: stop.province,
+            stayNights: dayCount,
+            generated: true,
+            days: days,
+            hotelZones: zones
+        )
+    }
+}

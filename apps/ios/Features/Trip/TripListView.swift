@@ -156,8 +156,22 @@ public struct TripDetailView: View {
                                     .font(AppFont.bodySm)
                                     .foregroundStyle(AppColor.textSecondary)
                             }
-                            HStack {
+                            HStack(spacing: 10) {
                                 Spacer()
+                                if stop.role != "ORIGIN" {
+                                    NavigationLink {
+                                        CityGuideView(trip: trip, stop: stop)
+                                    } label: {
+                                        Label("每日攻略", systemImage: "list.bullet.rectangle.portrait")
+                                            .font(AppFont.labelMd)
+                                            .foregroundStyle(AppColor.secondary)
+                                            .padding(.horizontal, 12)
+                                            .frame(height: 34)
+                                            .background(AppColor.secondaryContainer)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                                 NavigationLink {
                                     InAppNavigationView(
                                         destinationName: stop.displayName,

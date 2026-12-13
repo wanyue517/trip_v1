@@ -1,0 +1,322 @@
+package com.qinglv.trip.itinerary.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.qinglv.trip.common.error.BizException;
+import com.qinglv.trip.common.error.ErrorCode;
+import com.qinglv.trip.common.util.IdGenerator;
+import com.qinglv.trip.common.util.JsonCodec;
+import com.qinglv.trip.itinerary.convert.CityPlanConvert;
+import com.qinglv.trip.itinerary.domain.entity.CityStop;
+import com.qinglv.trip.itinerary.domain.entity.DayPlan;
+import com.qinglv.trip.itinerary.domain.entity.HotelZone;
+import com.qinglv.trip.itinerary.domain.entity.PlanItem;
+import com.qinglv.trip.itinerary.domain.entity.Trip;
+import com.qinglv.trip.itinerary.domain.entity.TripVersion;
+import com.qinglv.trip.itinerary.dto.AddPlanItemRequest;
+import com.qinglv.trip.itinerary.dto.ReorderPlanItemsRequest;
+import com.qinglv.trip.itinerary.mapper.CityStopMapper;
+import com.qinglv.trip.itinerary.mapper.DayPlanMapper;
+import com.qinglv.trip.itinerary.mapper.HotelZoneMapper;
+import com.qinglv.trip.itinerary.mapper.PlanItemMapper;
+import com.qinglv.trip.itinerary.mapper.TripMapper;
+import com.qinglv.trip.itinerary.mapper.TripVersionMapper;
+import com.qinglv.trip.itinerary.vo.CityGuideVO;
+import com.qinglv.trip.itinerary.vo.DayPlanVO;
+import com.qinglv.trip.itinerary.vo.PlanItemVO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class CityPlanService {
+
+    private final TripMapper tripMapper;
+    private final TripVersionMapper versionMapper;
+    private final CityStopMapper cityStopMapper;
+    private final DayPlanMapper dayPlanMapper;
+    private final PlanItemMapper planItemMapper;
+    private final HotelZoneMapper hotelZoneMapper;
+    private final CityPlanLlmBuilder llmBuilder;
+    private final CityPlanTemplateBuilder templateBuilder;
+    private final CityPlanConvert convert;
+    private final JsonCodec jsonCodec;
+
+    public CityGuideVO getCityGuide(Long ownerId, Long tripId, String nodeKey) {
+        TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
+        return hydrateGuide(ctx.trip.getId(), ctx.version.getId(), ctx.stop);
+    }
+
+    @Transactional
+    public CityGuideVO generateCityGuide(Long ownerId, Long tripId, String nodeKey, String pace) {
+        TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
+        clearExistingCityPlan(ctx.version.getId(), ctx.stop.getNodeKey());
+
+        List<String> highlights = parseHighlights(ctx.stop.getHighlightsJson());
+        LocalDate arrival = resolveArrivalDate(ctx.trip, ctx.allStops, ctx.stop);
+        String normalizedPace = pace == null || pace.isBlank() ? "MODERATE" : pace.trim().toUpperCase();
+
+        Optional<CityPlanLlmBuilder.GeneratedPlan> llmPlan =
+                llmBuilder.tryBuild(ctx.stop, highlights, ctx.version.getId(), arrival, normalizedPace);
+
+        List<CityPlanTemplateBuilder.DayDraft> drafts;
+        List<HotelZone> zones;
+        if (llmPlan.isPresent()) {
+            drafts = llmPlan.get().days();
+            zones = llmPlan.get().zones().isEmpty()
+                    ? templateBuilder.buildHotelZones(ctx.stop, ctx.version.getId())
+                    : llmPlan.get().zones();
+        } else {
+            drafts = templateBuilder.buildDays(ctx.stop, highlights, ctx.version.getId(), arrival, normalizedPace);
+            zones = templateBuilder.buildHotelZones(ctx.stop, ctx.version.getId());
+        }
+
+        for (CityPlanTemplateBuilder.DayDraft draft : drafts) {
+            dayPlanMapper.insert(draft.day());
+            for (PlanItem item : draft.items()) {
+                planItemMapper.insert(item);
+            }
+        }
+        for (HotelZone zone : zones) {
+            hotelZoneMapper.insert(zone);
+        }
+        return hydrateGuide(ctx.trip.getId(), ctx.version.getId(), ctx.stop);
+    }
+
+    @Transactional
+    public PlanItemVO addPlanItem(Long ownerId, Long tripId, Long dayPlanId, AddPlanItemRequest request) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        DayPlan day = requireDayPlan(ver.getId(), dayPlanId);
+        CityStop stop = cityStopMapper.selectOne(new LambdaQueryWrapper<CityStop>()
+                .eq(CityStop::getTripVersionId, ver.getId())
+                .eq(CityStop::getNodeKey, day.getNodeKey()));
+
+        List<PlanItem> existing = listDayItems(day.getId());
+        int nextSeq = existing.isEmpty() ? 1 : existing.get(existing.size() - 1).getSeq() + 1;
+
+        PlanItem item = new PlanItem();
+        item.setId(IdGenerator.nextId());
+        item.setDayPlanId(day.getId());
+        item.setItemKey("it_" + item.getId());
+        item.setSeq(nextSeq);
+        item.setType(normalizeType(request.getType()));
+        item.setTitle(request.getTitle().trim());
+        item.setPlaceRef(stop != null ? stop.getDisplayName() : null);
+        item.setStartsAt(request.getStartsAt() != null && !request.getStartsAt().isBlank()
+                ? request.getStartsAt().trim() : "15:00");
+        item.setEndsAt(request.getEndsAt());
+        item.setDurationMin(request.getDurationMin() != null && request.getDurationMin() > 0
+                ? request.getDurationMin() : 90);
+        item.setTicketInfo("自定义行程项");
+        item.setOpenHoursStatus("开放时间待核实");
+        item.setNotes(request.getNotes());
+        item.setLatitude(request.getLatitude() != null ? request.getLatitude()
+                : (stop != null ? stop.getLatitude() : null));
+        item.setLongitude(request.getLongitude() != null ? request.getLongitude()
+                : (stop != null ? stop.getLongitude() : null));
+        item.setLocked(false);
+        item.setOptionalItem(false);
+        planItemMapper.insert(item);
+        return convert.toItemVO(item);
+    }
+
+    @Transactional
+    public void deletePlanItem(Long ownerId, Long tripId, Long itemId) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        PlanItem item = requireOwnedItem(ver.getId(), itemId);
+        if (Boolean.TRUE.equals(item.getLocked())) {
+            throw new BizException(ErrorCode.BOOKING_LOCKED, "已锁定行程项不可删除，请先解锁");
+        }
+        planItemMapper.deleteById(item.getId());
+        List<PlanItem> remaining = listDayItems(item.getDayPlanId());
+        for (int i = 0; i < remaining.size(); i++) {
+            PlanItem it = remaining.get(i);
+            if (!Integer.valueOf(i + 1).equals(it.getSeq())) {
+                it.setSeq(i + 1);
+                planItemMapper.updateById(it);
+            }
+        }
+    }
+
+    @Transactional
+    public PlanItemVO toggleLock(Long ownerId, Long tripId, Long itemId) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        PlanItem item = requireOwnedItem(ver.getId(), itemId);
+        item.setLocked(!Boolean.TRUE.equals(item.getLocked()));
+        planItemMapper.updateById(item);
+        return convert.toItemVO(item);
+    }
+
+    @Transactional
+    public DayPlanVO reorderItems(Long ownerId, Long tripId, Long dayPlanId, ReorderPlanItemsRequest request) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        DayPlan day = requireDayPlan(ver.getId(), dayPlanId);
+        List<PlanItem> existing = listDayItems(day.getId());
+        if (existing.size() != request.getItemIds().size()) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "排序项数量与当日行程不匹配");
+        }
+
+        Map<String, PlanItem> byId = existing.stream()
+                .collect(Collectors.toMap(it -> String.valueOf(it.getId()), Function.identity()));
+        Map<String, Integer> oldIndex = new HashMap<>();
+        for (int i = 0; i < existing.size(); i++) {
+            oldIndex.put(String.valueOf(existing.get(i).getId()), i);
+        }
+
+        for (int i = 0; i < request.getItemIds().size(); i++) {
+            String idStr = request.getItemIds().get(i);
+            PlanItem it = byId.get(idStr);
+            if (it == null) {
+                throw new BizException(ErrorCode.BAD_REQUEST, "包含不属于当日的行程项：" + idStr);
+            }
+            if (Boolean.TRUE.equals(it.getLocked()) && !Integer.valueOf(i).equals(oldIndex.get(idStr))) {
+                throw new BizException(ErrorCode.BOOKING_LOCKED, "已锁定行程项不可移动顺序：" + it.getTitle());
+            }
+        }
+
+        for (int i = 0; i < request.getItemIds().size(); i++) {
+            PlanItem it = byId.get(request.getItemIds().get(i));
+            it.setSeq(i + 1);
+            planItemMapper.updateById(it);
+        }
+        return convert.toDayVO(day, listDayItems(day.getId()));
+    }
+
+    private CityGuideVO hydrateGuide(Long tripId, Long versionId, CityStop stop) {
+        List<DayPlan> days = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, versionId)
+                .eq(DayPlan::getNodeKey, stop.getNodeKey())
+                .orderByAsc(DayPlan::getDayIndex));
+
+        Map<Long, List<PlanItem>> itemsByDay = new HashMap<>();
+        for (DayPlan day : days) {
+            itemsByDay.put(day.getId(), listDayItems(day.getId()));
+        }
+
+        List<HotelZone> zones = hotelZoneMapper.selectList(new LambdaQueryWrapper<HotelZone>()
+                .eq(HotelZone::getTripVersionId, versionId)
+                .eq(HotelZone::getNodeKey, stop.getNodeKey()));
+
+        return convert.toGuideVO(tripId, stop, days, itemsByDay, zones);
+    }
+
+    private void clearExistingCityPlan(Long versionId, String nodeKey) {
+        List<DayPlan> oldDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, versionId)
+                .eq(DayPlan::getNodeKey, nodeKey));
+        for (DayPlan d : oldDays) {
+            planItemMapper.delete(new LambdaQueryWrapper<PlanItem>().eq(PlanItem::getDayPlanId, d.getId()));
+        }
+        dayPlanMapper.delete(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, versionId)
+                .eq(DayPlan::getNodeKey, nodeKey));
+        hotelZoneMapper.delete(new LambdaQueryWrapper<HotelZone>()
+                .eq(HotelZone::getTripVersionId, versionId)
+                .eq(HotelZone::getNodeKey, nodeKey));
+    }
+
+    private List<PlanItem> listDayItems(Long dayPlanId) {
+        return planItemMapper.selectList(new LambdaQueryWrapper<PlanItem>()
+                .eq(PlanItem::getDayPlanId, dayPlanId)
+                .orderByAsc(PlanItem::getSeq));
+    }
+
+    private TripContext requireStopContext(Long ownerId, Long tripId, String nodeKey) {
+        Trip trip = requireOwnedTrip(ownerId, tripId);
+        TripVersion ver = requireVersion(trip);
+        List<CityStop> stops = cityStopMapper.selectList(new LambdaQueryWrapper<CityStop>()
+                .eq(CityStop::getTripVersionId, ver.getId())
+                .orderByAsc(CityStop::getSeq));
+        CityStop target = stops.stream()
+                .filter(s -> nodeKey.equals(s.getNodeKey()))
+                .findFirst()
+                .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "城市节点不存在：" + nodeKey));
+        return new TripContext(trip, ver, target, stops);
+    }
+
+    private TripVersion requireCurrentVersion(Long ownerId, Long tripId) {
+        return requireVersion(requireOwnedTrip(ownerId, tripId));
+    }
+
+    private Trip requireOwnedTrip(Long ownerId, Long tripId) {
+        Trip trip = tripMapper.selectById(tripId);
+        if (trip == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "行程不存在");
+        }
+        if (!trip.getOwnerId().equals(ownerId)) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        return trip;
+    }
+
+    private TripVersion requireVersion(Trip trip) {
+        TripVersion ver = versionMapper.selectOne(new LambdaQueryWrapper<TripVersion>()
+                .eq(TripVersion::getTripId, trip.getId())
+                .eq(TripVersion::getVersionNo, trip.getCurrentVersion()));
+        if (ver == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "行程版本不存在");
+        }
+        return ver;
+    }
+
+    private DayPlan requireDayPlan(Long versionId, Long dayPlanId) {
+        DayPlan day = dayPlanMapper.selectById(dayPlanId);
+        if (day == null || !versionId.equals(day.getTripVersionId())) {
+            throw new BizException(ErrorCode.NOT_FOUND, "日程不存在");
+        }
+        return day;
+    }
+
+    private PlanItem requireOwnedItem(Long versionId, Long itemId) {
+        PlanItem item = planItemMapper.selectById(itemId);
+        if (item == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "行程项不存在");
+        }
+        requireDayPlan(versionId, item.getDayPlanId());
+        return item;
+    }
+
+    private List<String> parseHighlights(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        return jsonCodec.fromJson(json, new TypeReference<>() {});
+    }
+
+    private LocalDate resolveArrivalDate(Trip trip, List<CityStop> stops, CityStop target) {
+        if (trip.getStartDate() == null) {
+            return null;
+        }
+        int offsetDays = 0;
+        for (CityStop s : stops) {
+            if (s.getNodeKey().equals(target.getNodeKey())) {
+                break;
+            }
+            offsetDays += s.getStayNights() == null ? 0 : s.getStayNights();
+        }
+        return trip.getStartDate().plusDays(offsetDays);
+    }
+
+    private String normalizeType(String raw) {
+        if (raw == null) {
+            return "SPOT";
+        }
+        return switch (raw.trim().toUpperCase()) {
+            case "FOOD", "REST", "HOTEL" -> raw.trim().toUpperCase();
+            default -> "SPOT";
+        };
+    }
+
+    private record TripContext(Trip trip, TripVersion version, CityStop stop, List<CityStop> allStops) {
+    }
+}

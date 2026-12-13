@@ -301,3 +301,57 @@ public struct TransportLegItem: Codable, Identifiable {
     public let verification: String
     public let geometryType: String
 }
+
+// MARK: - City Guide (Phase B)
+public struct CityGuide: Codable, Identifiable {
+    public var id: String { "\(tripId)_\(nodeKey)" }
+    public let tripId: String
+    public let nodeKey: String
+    public let cityName: String
+    public let province: String?
+    public let stayNights: Int
+    public let generated: Bool
+    public var days: [DayPlan]
+    public var hotelZones: [HotelZone]
+}
+
+public struct DayPlan: Codable, Identifiable {
+    public var id: String { dayPlanId }
+    public let dayPlanId: String
+    public let dayIndex: Int
+    public let localDate: String?
+    public let summary: String
+    public let availableFrom: String?
+    public let availableTo: String?
+    public var items: [PlanItem]
+}
+
+public struct PlanItem: Codable, Identifiable {
+    public var id: String { itemId }
+    public let itemId: String
+    public let itemKey: String
+    public var seq: Int
+    public let type: String // SPOT, FOOD, REST, HOTEL
+    public let title: String
+    public let placeRef: String?
+    public let startsAt: String?
+    public let endsAt: String?
+    public let durationMin: Int
+    public let ticketInfo: String?
+    public let openHoursStatus: String?
+    public let notes: String?
+    public let latitude: Double?
+    public let longitude: Double?
+    public var locked: Bool
+    public let optionalItem: Bool
+}
+
+public struct HotelZone: Codable, Identifiable {
+    public var id: String { zoneId }
+    public let zoneId: String
+    public let zoneName: String
+    public let reason: String
+    public let priceRange: String
+    public let transitConvenience: String
+    public let recommended: Bool
+}

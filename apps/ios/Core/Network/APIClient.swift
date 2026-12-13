@@ -154,6 +154,72 @@ public final class APIClient {
         try await request(path: "/api/v1/trips", method: "GET")
     }
 
+    public func getCityGuide(tripId: String, nodeKey: String) async throws -> CityGuide {
+        try await request(path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/guide", method: "GET")
+    }
+
+    public func generateCityGuide(tripId: String, nodeKey: String, pace: String = "MODERATE") async throws -> CityGuide {
+        try await request(
+            path: "/api/v1/trips/\(tripId)/cities/generate",
+            method: "POST",
+            body: ["nodeKey": nodeKey, "pace": pace]
+        )
+    }
+
+    public func addPlanItem(
+        tripId: String,
+        dayPlanId: String,
+        title: String,
+        type: String,
+        startsAt: String,
+        durationMin: Int,
+        notes: String?
+    ) async throws -> PlanItem {
+        var body: [String: Any] = [
+            "title": title,
+            "type": type,
+            "startsAt": startsAt,
+            "durationMin": durationMin
+        ]
+        if let notes, !notes.isEmpty { body["notes"] = notes }
+        return try await request(path: "/api/v1/trips/\(tripId)/days/\(dayPlanId)/items", method: "POST", body: body)
+    }
+
+    public func deletePlanItem(tripId: String, itemId: String) async throws {
+        try await requestVoid(path: "/api/v1/trips/\(tripId)/items/\(itemId)", method: "DELETE")
+    }
+
+    public func togglePlanItemLock(tripId: String, itemId: String) async throws -> PlanItem {
+        try await request(path: "/api/v1/trips/\(tripId)/items/\(itemId)/lock", method: "PATCH")
+    }
+
+    public func reorderPlanItems(tripId: String, dayPlanId: String, itemIds: [String]) async throws -> DayPlan {
+        try await request(
+            path: "/api/v1/trips/\(tripId)/days/\(dayPlanId)/items/reorder",
+            method: "PUT",
+            body: ["itemIds": itemIds]
+        )
+    }
+
+    private func requestVoid(path: String, method: String) async throws {
+        guard let url = URL(string: baseURL + path) else { throw URLError(.badURL) }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 12
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = accessToken {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        let envelope = try JSONDecoder().decode(APIResponse<String?>.self, from: data)
+        guard envelope.code == 0 else {
+            throw NSError(domain: "TripAPI", code: envelope.code, userInfo: [NSLocalizedDescriptionKey: envelope.message])
+        }
+    }
+
     private func request<T: Decodable>(
         path: String,
         method: String,
