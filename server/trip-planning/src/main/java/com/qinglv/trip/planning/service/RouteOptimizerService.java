@@ -76,9 +76,20 @@ public class RouteOptimizerService {
 
         List<PlanPayload> candidates = new ArrayList<>();
 
-        // 0. If user passed a province name (e.g. "山西" / "山西省"), expand into concrete city routes!
-        List<List<String>> expandedProvinceRoutes = expandProvinceRoutes(rawMustVisit);
-        if (!expandedProvinceRoutes.isEmpty()) {
+        // 0. Strip/expand province names (e.g. ["山西省"] or ["山西省", "太原"]) so a province is NEVER emitted as a city stop!
+        List<String> cleanedMustVisit = new ArrayList<>();
+        String detectedProvince = null;
+        for (String item : rawMustVisit) {
+            if (item == null || item.isBlank()) continue;
+            String stripped = item.replace("省", "").replace("自治区", "").trim();
+            if (PROVINCE_ROUTE_EXPANSIONS.containsKey(stripped)) {
+                detectedProvince = stripped;
+            } else {
+                cleanedMustVisit.add(item.trim());
+            }
+        }
+        if (detectedProvince != null && cleanedMustVisit.isEmpty()) {
+            List<List<String>> expandedProvinceRoutes = PROVINCE_ROUTE_EXPANSIONS.get(detectedProvince);
             int idx = 0;
             for (List<String> cityCombo : expandedProvinceRoutes) {
                 idx++;
@@ -88,7 +99,7 @@ public class RouteOptimizerService {
                 candidates.add(assemblePlan(
                         "PROVINCE_COMBO_" + idx,
                         label,
-                        "已将省级目的地拆解为顺路城市串联（" + String.join(" → ", ordered) + "），避免走回头路。",
+                        "已按顺路拆解（" + String.join(" → ", ordered) + "），避免走回头路。",
                         nodes, intent, intentVersion, travelers,
                         TransportProfile.HSR_PRIMARY, 0,
                         List.of("HSR", "MULTI_CITY", "TRANSFER")
@@ -98,8 +109,8 @@ public class RouteOptimizerService {
         }
 
         // 1. Optimize visit order geographically from origin
-        List<String> optimizedMustVisit = optimizeCityOrder(originName, rawMustVisit);
-        boolean reordered = !optimizedMustVisit.equals(rawMustVisit);
+        List<String> optimizedMustVisit = optimizeCityOrder(originName, cleanedMustVisit);
+        boolean reordered = !optimizedMustVisit.equals(cleanedMustVisit);
         double primaryDistKm = estimatePrimaryDistanceKm(originName, optimizedMustVisit);
 
         List<PlanNode> baseNodes = buildBaseNodes(originName, optimizedMustVisit, totalDays, roundTrip);
@@ -731,13 +742,17 @@ public class RouteOptimizerService {
 
     private PlanNode toPlanNode(String key, String cityName, String role, String source,
                                 boolean required, int stayNights, String recReason) {
-        PlaceCandidate p = mapGateway.findByNameOrCode(cityName).orElseGet(() ->
+        PlaceCandidate p = mapGateway.findByNameOrCode(cityName)
+                .or(() -> mapGateway.searchPlaces(cityName).stream()
+                        .filter(c -> c.getLatitude() != 0.0 && c.getLongitude() != 0.0)
+                        .findFirst())
+                .orElseGet(() ->
                 PlaceCandidate.builder()
                         .cityCode("CN-" + Math.abs(cityName.hashCode() % 900000 + 100000))
                         .name(cityName)
                         .province("中国")
-                        .latitude(34.265)
-                        .longitude(108.954)
+                        .latitude(35.8617)
+                        .longitude(104.1954)
                         .crs("GCJ02")
                         .highlights(List.of("地标打卡", "地道美食"))
                         .build()

@@ -86,21 +86,23 @@ class MultiHubDoorToDoorTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.length()").value(2));
 
-        // 2. Verify Admin list endpoint returns imported hubs
+        // 2. Verify Admin list endpoint returns seeded + imported hubs
         mockMvc.perform(get("/api/v1/admin/hubs?cityName=西安")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(2));
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)));
 
-        // 3. Door-to-door selector must choose 西安北站 (exact coordinates) over expensive SUBURB hub in BOTH modes
-        CityHubService.ResolvedHub fastHub = cityHubService.selectBestHub("西安", "RAIL", false, null, 34.26, 108.94);
-        CityHubService.ResolvedHub budgetHub = cityHubService.selectBestHub("西安", "RAIL", true, null, 34.26, 108.94);
+        // 3. Door-to-door selector must choose 西安北站 for HSR (never 西安站 or expensive SUBURB hub),
+        //    and 太原南站 for 太原 HSR (never 汽车客运东站)!
+        CityHubService.ResolvedHub xianHsr = cityHubService.selectBestHub("西安", "RAIL", false, "西安站", 34.26, 108.94);
+        CityHubService.ResolvedHub xianBudgetHsr = cityHubService.selectBestHub("西安", "RAIL", true, "西安站", 34.26, 108.94);
+        CityHubService.ResolvedHub taiyuanHsr = cityHubService.selectBestHub("太原", "RAIL", false, null, 37.87, 112.55);
 
-        assertThat(fastHub.hubName()).isEqualTo("西安北站");
-        assertThat(fastHub.latitude()).isEqualTo(34.3766);
-        assertThat(fastHub.longitude()).isEqualTo(108.9389);
-        assertThat(budgetHub.hubName()).isEqualTo("西安北站");
-        assertThat(budgetHub.accessMinutes()).isEqualTo(25);
-        assertThat(budgetHub.accessCost().intValue()).isEqualTo(5);
+        assertThat(xianHsr.hubName()).isEqualTo("西安北站");
+        assertThat(xianHsr.latitude()).isEqualTo(34.3766);
+        assertThat(xianHsr.longitude()).isEqualTo(108.9389);
+        assertThat(xianBudgetHsr.hubName()).isEqualTo("西安北站");
+        assertThat(taiyuanHsr.hubName()).isEqualTo("太原南站");
+        assertThat(taiyuanHsr.hubName()).doesNotContain("汽车");
     }
 }

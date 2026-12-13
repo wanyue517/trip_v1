@@ -50,7 +50,36 @@ public struct PlanCandidateCardView: View {
     public var body: some View {
         TicketStubCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                // TOPMOST & MOST PROMINENT: Visual route chain with transport-mode arrows + price
+                HStack(alignment: .center, spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
+                                if idx > 0 {
+                                    let prev = plan.payload.nodes[idx - 1]
+                                    let mode = legMode(between: prev.key, and: node.key, fallbackIndex: idx - 1)
+                                    TransportConnectorArrow(mode: mode)
+                                }
+                                let suffix = node.stayNights > 0 ? " \(node.stayNights)晚" : ""
+                                Text("\(node.name)\(suffix)")
+                                    .font(AppFont.titleLg)
+                                    .lineLimit(1)
+                                    .foregroundStyle(
+                                        node.source == "ai_recommended" ? AppColor.secondary :
+                                            (node.role == "ORIGIN" || node.role == "RETURN" ? AppColor.textSecondary : AppColor.textPrimary)
+                                    )
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    Text("¥\(Int(plan.payload.budget.totalMin))")
+                        .font(AppFont.monoMd)
+                        .foregroundStyle(AppColor.primary)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+
+                // Second row: plan index, concise highlight tag, total days & duration
+                HStack(spacing: 8) {
                     if let idx = planIndex {
                         Text("方案\(idx)")
                             .font(AppFont.labelSm)
@@ -70,35 +99,7 @@ public struct PlanCandidateCardView: View {
                         .font(AppFont.labelSm)
                         .foregroundStyle(AppColor.textSecondary)
                     Spacer()
-                    Text("¥\(Int(plan.payload.budget.totalMin))")
-                        .font(AppFont.monoMd)
-                        .foregroundStyle(AppColor.primary)
                 }
-
-                // Route bar with distinct transport-mode arrow connectors between every two cities
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                            if idx > 0 {
-                                let prev = plan.payload.nodes[idx - 1]
-                                let mode = legMode(between: prev.key, and: node.key, fallbackIndex: idx - 1)
-                                TransportConnectorArrow(mode: mode)
-                            }
-                            let suffix = node.stayNights > 0 ? " \(node.stayNights)晚" : ""
-                            Text("\(node.name)\(suffix)")
-                                .font(AppFont.labelMd)
-                                .lineLimit(1)
-                                .foregroundStyle(
-                                    node.source == "ai_recommended" ? AppColor.secondary :
-                                        (node.role == "ORIGIN" || node.role == "RETURN" ? AppColor.textSecondary : AppColor.textPrimary)
-                                )
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                }
-                .background(AppColor.bgSoft)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
             }
         } bottom: {
             VStack(alignment: .leading, spacing: 10) {

@@ -40,8 +40,26 @@ public class CityHubService {
 
         if ("FLIGHT".equalsIgnoreCase(mode)) {
             wrapper.eq(KbCityHub::getHubType, "AIRPORT");
-        } else if ("RAIL".equalsIgnoreCase(mode)) {
-            wrapper.in(KbCityHub::getHubType, List.of("HSR", "TRAIN"));
+        } else if ("TRAIN".equalsIgnoreCase(mode)) {
+            wrapper.eq(KbCityHub::getHubType, "TRAIN");
+            List<KbCityHub> trainHubs = hubMapper.selectList(wrapper);
+            if (!trainHubs.isEmpty()) {
+                return trainHubs;
+            }
+            return hubMapper.selectList(new LambdaQueryWrapper<KbCityHub>()
+                    .eq(KbCityHub::getCityName, normalizedCity)
+                    .eq(KbCityHub::getEnabled, true)
+                    .in(KbCityHub::getHubType, List.of("HSR", "TRAIN")));
+        } else if ("RAIL".equalsIgnoreCase(mode) || "HSR".equalsIgnoreCase(mode)) {
+            wrapper.eq(KbCityHub::getHubType, "HSR");
+            List<KbCityHub> hsrHubs = hubMapper.selectList(wrapper);
+            if (!hsrHubs.isEmpty()) {
+                return hsrHubs;
+            }
+            return hubMapper.selectList(new LambdaQueryWrapper<KbCityHub>()
+                    .eq(KbCityHub::getCityName, normalizedCity)
+                    .eq(KbCityHub::getEnabled, true)
+                    .in(KbCityHub::getHubType, List.of("HSR", "TRAIN")));
         } else if ("BUS".equalsIgnoreCase(mode)) {
             wrapper.eq(KbCityHub::getHubType, "BUS");
         }
@@ -77,35 +95,37 @@ public class CityHubService {
         String normalizedCity = normalizeCityName(cityName);
         String cacheKey = normalizedCity + "|" + (mode == null ? "RAIL" : mode.toUpperCase());
         return liveHubCache.computeIfAbsent(cacheKey, k -> {
-            String suffix = "FLIGHT".equalsIgnoreCase(mode) ? "国际机场"
-                    : ("TRAIN".equalsIgnoreCase(mode) ? "站" : "高铁站");
-            String queryName = (preferredName != null && !preferredName.isBlank())
-                    ? preferredName
-                    : normalizedCity + suffix;
+            String suffix = "FLIGHT".equalsIgnoreCase(mode) ? "机场"
+                    : ("TRAIN".equalsIgnoreCase(mode) ? "火车站" : "高铁站");
+            String queryName = normalizedCity + suffix;
 
             List<PlaceCandidate> poiMatches = mapGateway.searchPlaces(queryName);
             boolean isAirport = "FLIGHT".equalsIgnoreCase(mode);
-            if (!poiMatches.isEmpty()) {
-                PlaceCandidate poi = poiMatches.get(0);
-                if (poi.getLatitude() != 0.0 && poi.getLongitude() != 0.0) {
-                    return new ResolvedHub(
-                            poi.getName(),
-                            isAirport ? "AIRPORT" : ("TRAIN".equalsIgnoreCase(mode) ? "TRAIN" : "HSR"),
-                            "MAIN",
-                            poi.getLatitude(),
-                            poi.getLongitude(),
-                            null,
-                            isAirport ? 45 : 25,
-                            BigDecimal.valueOf(isAirport ? 25 : 6),
-                            isAirport ? 40 : 25,
-                            BigDecimal.valueOf(isAirport ? 90 : 35),
-                            0.0
-                    );
-                }
+            Optional<PlaceCandidate> validPoi = poiMatches.stream()
+                    .filter(p -> p.getLatitude() != 0.0 && p.getLongitude() != 0.0)
+                    .filter(p -> isValidHubPoiName(p.getName(), mode))
+                    .findFirst();
+
+            if (validPoi.isPresent()) {
+                PlaceCandidate poi = validPoi.get();
+                return new ResolvedHub(
+                        poi.getName(),
+                        isAirport ? "AIRPORT" : ("TRAIN".equalsIgnoreCase(mode) ? "TRAIN" : "HSR"),
+                        "MAIN",
+                        poi.getLatitude(),
+                        poi.getLongitude(),
+                        null,
+                        isAirport ? 45 : 25,
+                        BigDecimal.valueOf(isAirport ? 25 : 6),
+                        isAirport ? 40 : 25,
+                        BigDecimal.valueOf(isAirport ? 90 : 35),
+                        0.0
+                );
             }
 
+            String fallbackHubName = isAirport ? (normalizedCity + "机场") : (normalizedCity + "站");
             return new ResolvedHub(
-                    queryName,
+                    fallbackHubName,
                     isAirport ? "AIRPORT" : ("TRAIN".equalsIgnoreCase(mode) ? "TRAIN" : "HSR"),
                     "MAIN",
                     fallbackLat,
@@ -249,6 +269,23 @@ public class CityHubService {
                 h.getTaxiCost() != null ? h.getTaxiCost() : accessCost,
                 fareAdjustment
         );
+    }
+
+    private boolean isValidHubPoiName(String name, String mode) {
+        if (name == null || name.isBlank()) return false;
+        if ("FLIGHT".equalsIgnoreCase(mode)) {
+            return name.contains("机场") && !name.contains("大巴") && !name.contains("酒店") && !name.contains("停车场");
+        }
+        if ("BUS".equalsIgnoreCase(mode)) {
+            return name.contains("汽车") || name.contains("客运");
+        }
+        // RAIL / HSR / TRAIN: strictly reject bus stations, metro stations, parking lots, ticket offices
+        if (name.contains("汽车") || name.contains("客运") || name.contains("公交")
+                || name.contains("地铁") || name.contains("停车场") || name.contains("售票")
+                || name.contains("货运") || name.contains("物流") || name.contains("出站口") || name.contains("进站口")) {
+            return false;
+        }
+        return name.endsWith("站") || name.contains("火车站") || name.contains("高铁站");
     }
 
     private String normalizeCityName(String name) {
