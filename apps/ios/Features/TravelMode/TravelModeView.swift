@@ -18,6 +18,12 @@ public struct TravelModeView: View {
     @State private var selectedPhotoData: Data?
     @State private var isUploadingPhoto = false
     @State private var showPhotoSheet = false
+    @State private var bookingLeg: TransportLegItem?
+    @State private var bookingCarrierNo: String = ""
+    @State private var bookingDepartureTime: String = ""
+    @State private var bookingActualPrice: String = ""
+    @State private var showRecapSheet = false
+    @State private var tripRecap: TripRecapItem?
 
     public init(trip: TripDetail) {
         self.trip = trip
@@ -47,6 +53,10 @@ public struct TravelModeView: View {
                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                 }
 
+                if let firstLeg = trip.legs.first {
+                    nextActionCard(leg: firstLeg)
+                }
+
                 Text("站点到访与打卡")
                     .font(AppFont.titleLg)
                     .foregroundStyle(AppColor.textPrimary)
@@ -71,6 +81,64 @@ public struct TravelModeView: View {
         .background(AppColor.bgPage)
         .navigationTitle("旅行执行模式")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showRecapSheet = true
+                    Task {
+                        if !appState.useOfflineDemoMode {
+                            tripRecap = try? await appState.apiClient.fetchTripRecap(tripId: trip.tripId)
+                        }
+                    }
+                } label: {
+                    Label("战报", systemImage: "chart.bar.doc.horizontal")
+                        .font(AppFont.labelMd)
+                }
+            }
+        }
+        .sheet(item: $bookingLeg) { leg in
+            NavigationStack {
+                Form {
+                    Section("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)") {
+                        TextField("车次/航班号（如 G828 / MU2163）", text: $bookingCarrierNo)
+                        TextField("出发时间（如 08:45）", text: $bookingDepartureTime)
+                        TextField("实付票价（元）", text: $bookingActualPrice)
+                            .keyboardType(.decimalPad)
+                    }
+                }
+                .navigationTitle("录入真实票务")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { bookingLeg = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") {
+                            let targetKey = leg.legKey
+                            let carrier = bookingCarrierNo
+                            let depTime = bookingDepartureTime
+                            let price = Double(bookingActualPrice)
+                            Task {
+                                try? await appState.apiClient.updateLegBooking(
+                                    tripId: trip.tripId,
+                                    legKey: targetKey,
+                                    carrierNo: carrier,
+                                    actualPrice: price,
+                                    departureTime: depTime
+                                )
+                            }
+                            statusBanner = "已保存真实票务信息"
+                            bookingLeg = nil
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showRecapSheet) {
+            TripRecapSheet(trip: trip, recap: tripRecap, checkinsCount: checkins.filter { $0.status == "CONFIRMED" }.count, photosCount: photos.count)
+                .presentationDetents([.medium, .large])
+        }
         .task {
             await loadData()
         }
@@ -190,6 +258,68 @@ public struct TravelModeView: View {
                             Task { await updateState("COMPLETED") }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    private func nextActionCard(leg: TransportLegItem) -> some View {
+        let hubName = leg.fromStation ?? leg.fromName
+        let lat = leg.fromHubLat ?? trip.stops.first?.latitude ?? 34.3416
+        let lng = leg.fromHubLng ?? trip.stops.first?.longitude ?? 108.9398
+        return AppCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    AppTag("下一步", icon: "bolt.fill", tone: .primary)
+                    TransportModeBadge(mode: leg.mode)
+                    if let carrier = leg.actualCarrierNo, !carrier.isEmpty {
+                        AppTag(carrier, tone: .success)
+                    }
+                    Spacer()
+                    if let dep = leg.departureTime, !dep.isEmpty {
+                        Text(dep)
+                            .font(AppFont.monoMd)
+                            .foregroundStyle(AppColor.primary)
+                    }
+                }
+
+                Text("前往 \(hubName) → \(leg.toStation ?? leg.toName)")
+                    .font(AppFont.titleLg)
+                    .foregroundStyle(AppColor.textPrimary)
+
+                HStack(spacing: 10) {
+                    NavigationLink {
+                        InAppNavigationView(
+                            destinationName: hubName,
+                            destinationCoordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
+                            subtitle: "出发枢纽"
+                        )
+                    } label: {
+                        Label("导航去出发站", systemImage: "location.north.line.fill")
+                            .font(AppFont.labelSm)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(AppColor.primary)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        bookingCarrierNo = leg.actualCarrierNo ?? ""
+                        bookingDepartureTime = leg.departureTime ?? ""
+                        bookingActualPrice = leg.actualPrice.map { String(Int($0)) } ?? ""
+                        bookingLeg = leg
+                    } label: {
+                        Label("录车次/票价", systemImage: "ticket")
+                            .font(AppFont.labelSm)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(AppColor.bgSoft)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -457,6 +587,100 @@ public struct TravelModeView: View {
         case "PAUSED": return "已暂停"
         case "COMPLETED": return "已完成"
         default: return "待出发"
+        }
+    }
+}
+
+private struct TripRecapSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let trip: TripDetail
+    let recap: TripRecapItem?
+    let checkinsCount: Int
+    let photosCount: Int
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(trip.title)
+                            .font(AppFont.headlineLg)
+                            .foregroundStyle(.white)
+                        Text(trip.routeSummary)
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(.white.opacity(0.9))
+
+                        HStack(spacing: 16) {
+                            statPill(value: "\(trip.totalDays)天", label: "总天数")
+                            statPill(value: "\(trip.stops.filter { $0.role == "VISIT" }.count)城", label: "目的地")
+                            statPill(value: "\(checkinsCount)", label: "足迹")
+                            statPill(value: "\(photosCount)", label: "照片")
+                        }
+                        .padding(.top, 8)
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        LinearGradient(
+                            colors: [AppColor.primary, AppColor.mintTeal],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+
+                    if let r = recap {
+                        AppCard(padding: 16) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("预算 vs 实际花费")
+                                    .font(AppFont.titleLg)
+                                    .foregroundStyle(AppColor.textPrimary)
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("实际总支出")
+                                            .font(AppFont.labelSm)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                        Text("¥\(Int(r.totalSpent))")
+                                            .font(AppFont.headlineMd)
+                                            .foregroundStyle(AppColor.primary)
+                                    }
+                                    Spacer()
+                                    if let maxB = r.budgetMax, maxB > 0 {
+                                        VStack(alignment: .trailing, spacing: 2) {
+                                            Text(r.budgetSaved >= 0 ? "低于预算" : "超出预算")
+                                                .font(AppFont.labelSm)
+                                                .foregroundStyle(AppColor.textSecondary)
+                                            Text("¥\(Int(abs(r.budgetSaved)))")
+                                                .font(AppFont.titleLg)
+                                                .foregroundStyle(r.budgetSaved >= 0 ? AppColor.success : AppColor.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(AppSpacing.pageMargin)
+            }
+            .background(AppColor.bgPage)
+            .navigationTitle("旅程战报")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func statPill(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(AppFont.titleLg)
+                .foregroundStyle(.white)
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.8))
         }
     }
 }

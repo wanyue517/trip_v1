@@ -58,6 +58,16 @@ public class CollaborationController {
         return R.ok(collaborationService.getExpenseSummary(SecurityContextHelper.requireCurrentUserId(), tripId));
     }
 
+    @GetMapping("/trips/{tripId}/expenses/settlement")
+    public R<CollaborationService.AaSettlementVO> getAaSettlement(@PathVariable("tripId") Long tripId) {
+        return R.ok(collaborationService.getAaSettlement(SecurityContextHelper.requireCurrentUserId(), tripId));
+    }
+
+    @GetMapping("/trips/{tripId}/recap")
+    public R<CollaborationService.TripRecapVO> getTripRecap(@PathVariable("tripId") Long tripId) {
+        return R.ok(collaborationService.getTripRecap(SecurityContextHelper.requireCurrentUserId(), tripId));
+    }
+
     @PostMapping("/trips/{tripId}/expenses")
     public R<ExpenseSummaryVO.ExpenseItemVO> addExpense(@PathVariable("tripId") Long tripId,
                                                         @Valid @RequestBody AddExpenseRequest request) {

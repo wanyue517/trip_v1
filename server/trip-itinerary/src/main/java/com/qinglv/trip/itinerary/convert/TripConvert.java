@@ -61,6 +61,9 @@ public class TripConvert {
                 .longitude(s.getLongitude() == null ? 0.0 : s.getLongitude())
                 .crs(s.getCrs())
                 .highlights(highlights)
+                .customHotelName(s.getCustomHotelName())
+                .customHotelLat(s.getCustomHotelLat())
+                .customHotelLng(s.getCustomHotelLng())
                 .build();
     }
 
@@ -83,6 +86,9 @@ public class TripConvert {
                 .toAccessMin(l.getToAccessMin())
                 .toAccessCost(l.getToAccessCost())
                 .hubNote(l.getHubNote())
+                .actualCarrierNo(l.getActualCarrierNo())
+                .actualPrice(l.getActualPrice())
+                .departureTime(l.getDepartureTime())
                 .durationMin(l.getDurationMin())
                 .priceMin(l.getPriceMin())
                 .priceMax(l.getPriceMax())

@@ -5,6 +5,8 @@ public struct CityGuideView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel: CityGuideViewModel
     @State private var showAddSheet = false
+    @State private var showHotelSheet = false
+    @State private var swapTargetItem: PlanItem?
     @State private var feedbackItem: PlanItem?
     @State private var feedbackType: String = "HOURS_WRONG"
     @State private var feedbackDetail: String = ""
@@ -71,6 +73,33 @@ public struct CityGuideView: View {
                         startsAt: startsAt,
                         durationMin: durationMin,
                         notes: notes,
+                        appState: appState
+                    )
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showHotelSheet) {
+            SetCustomHotelSheet(cityName: viewModel.stop.displayName) { name, lat, lng in
+                Task { await viewModel.setCustomHotel(name: name, lat: lat, lng: lng, appState: appState) }
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $swapTargetItem) { item in
+            SwapPoiSheet(
+                cityName: viewModel.stop.displayName,
+                currentTitle: item.title,
+                apiClient: appState.apiClient
+            ) { newTitle, newType, notes, lat, lng, rainy in
+                Task {
+                    await viewModel.swapItem(
+                        itemId: item.itemId,
+                        newTitle: newTitle,
+                        newType: newType,
+                        notes: notes,
+                        lat: lat,
+                        lng: lng,
+                        rainyIndoor: rainy,
                         appState: appState
                     )
                 }
@@ -151,6 +180,19 @@ public struct CityGuideView: View {
                         .buttonStyle(.plain)
                     }
                     Spacer()
+                    Button {
+                        showHotelSheet = true
+                    } label: {
+                        Label("我的酒店", systemImage: "bed.double.fill")
+                            .font(AppFont.labelSm)
+                            .foregroundStyle(AppColor.lavender)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(AppColor.lavenderContainer)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
                     Button {
                         Task { await viewModel.regenerate(pace: viewModel.selectedPace, appState: appState) }
                     } label: {
@@ -337,6 +379,28 @@ public struct CityGuideView: View {
                     .disabled(item.locked)
                     .buttonStyle(.plain)
 
+                    if item.type != "HOTEL" {
+                        Button {
+                            swapTargetItem = item
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 13))
+                                .foregroundStyle(AppColor.primary)
+                        }
+                        .buttonStyle(.plain)
+
+                        if let days = viewModel.guide?.days, viewModel.selectedDayIndex < days.count - 1 {
+                            Button {
+                                Task { await viewModel.postponeItem(itemId: item.itemId, appState: appState) }
+                            } label: {
+                                Image(systemName: "arrow.right.to.line")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(AppColor.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
                     Button {
                         feedbackItem = item
                     } label: {
@@ -475,6 +539,142 @@ private struct AddPlanItemSheet: View {
                         dismiss()
                     }
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+private struct SetCustomHotelSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let cityName: String
+    let onConfirm: (String, Double?, Double?) -> Void
+
+    @State private var query = ""
+    @State private var results: [MKMapItem] = []
+    @State private var isSearching = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    TextField("搜索\(cityName)已订酒店名…", text: $query)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { Task { await search() } }
+                    Button("搜索") { Task { await search() } }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal)
+
+                List {
+                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Button {
+                            onConfirm(query.trimmingCharacters(in: .whitespaces), nil, nil)
+                            dismiss()
+                        } label: {
+                            Label("直接使用「\(query)」", systemImage: "bed.double.fill")
+                                .foregroundStyle(AppColor.primary)
+                        }
+                    }
+                    ForEach(Array(results.enumerated()), id: \.offset) { _, item in
+                        Button {
+                            let name = item.name ?? query
+                            let coord = item.placemark.coordinate
+                            onConfirm(name, coord.latitude, coord.longitude)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name ?? "酒店")
+                                    .font(AppFont.labelLg)
+                                    .foregroundStyle(AppColor.textPrimary)
+                                if let addr = item.placemark.title {
+                                    Text(addr)
+                                        .font(AppFont.labelSm)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+            }
+            .padding(.top, 12)
+            .navigationTitle("设定我的真实酒店")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func search() async {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        isSearching = true
+        defer { isSearching = false }
+        let req = MKLocalSearch.Request()
+        req.naturalLanguageQuery = "\(cityName) \(q)"
+        if let resp = try? await MKLocalSearch(request: req).start() {
+            results = Array(resp.mapItems.prefix(10))
+        }
+    }
+}
+
+private struct SwapPoiSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let cityName: String
+    let currentTitle: String
+    let apiClient: APIClient
+    let onPick: (String?, String?, String?, Double?, Double?, Bool) -> Void
+
+    @State private var landmarks: [CityLandmarkItem] = []
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button {
+                        onPick(nil, nil, nil, nil, nil, true)
+                        dismiss()
+                    } label: {
+                        Label("雨天室内 Plan B（自动换博物馆/室内馆）", systemImage: "cloud.rain.fill")
+                            .font(AppFont.labelLg)
+                            .foregroundStyle(AppColor.skyBlue)
+                    }
+                }
+
+                Section("\(cityName)推荐地标替换") {
+                    ForEach(landmarks) { item in
+                        Button {
+                            onPick(item.name, item.category, item.summary, item.latitude, item.longitude, false)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.name)
+                                    .font(AppFont.labelLg)
+                                    .foregroundStyle(AppColor.textPrimary)
+                                Text("\(item.ticketInfo) · \(item.summary)")
+                                    .font(AppFont.labelSm)
+                                    .foregroundStyle(AppColor.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("替换 · \(currentTitle)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+            }
+            .task {
+                if let list = try? await apiClient.fetchCityLandmarks(cityName: cityName) {
+                    landmarks = list
                 }
             }
         }

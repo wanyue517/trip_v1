@@ -25,6 +25,9 @@ public class TransportLegVO {
     private Integer toAccessMin;
     private BigDecimal toAccessCost;
     private String hubNote;
+    private String actualCarrierNo;
+    private BigDecimal actualPrice;
+    private String departureTime;
     private Integer durationMin;
     private BigDecimal priceMin;
     private BigDecimal priceMax;

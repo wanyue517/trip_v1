@@ -27,6 +27,7 @@ public struct TripPrepView: View {
 
     // Expense state
     @State private var expenseSummary: ExpenseSummary?
+    @State private var aaSettlement: AaSettlementItem?
     @State private var newExpenseTitle = ""
     @State private var newExpenseAmount = ""
     @State private var newExpenseCategory = "FOOD"
@@ -198,6 +199,39 @@ public struct TripPrepView: View {
                 }
             }
 
+            if let aa = aaSettlement, aa.totalSpent > 0 {
+                AppCard(padding: 14, style: .standard) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label("AA 结算", systemImage: "person.2.fill")
+                                .font(AppFont.labelLg)
+                                .foregroundStyle(AppColor.textPrimary)
+                            Spacer()
+                            Text("\(aa.memberCount)人 · 人均 ¥\(Int(aa.perPerson))")
+                                .font(AppFont.labelSm)
+                                .foregroundStyle(AppColor.primary)
+                        }
+                        if aa.transfers.isEmpty {
+                            Text("当前已结清")
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.success)
+                        } else {
+                            ForEach(aa.transfers) { tr in
+                                HStack {
+                                    Text("\(tr.fromUser) → \(tr.toUser)")
+                                        .font(AppFont.bodySm)
+                                        .foregroundStyle(AppColor.textPrimary)
+                                    Spacer()
+                                    Text("¥\(String(format: "%.2f", tr.amount))")
+                                        .font(AppFont.monoMd)
+                                        .foregroundStyle(AppColor.warning)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             AppCard(padding: 14, style: .standard) {
                 VStack(spacing: 10) {
                     HStack(spacing: 8) {
@@ -353,6 +387,7 @@ public struct TripPrepView: View {
         guard !appState.useOfflineDemoMode else { return }
         if let list = try? await appState.apiClient.listChecklist(tripId: trip.tripId) { checklist = list }
         if let exp = try? await appState.apiClient.getExpenses(tripId: trip.tripId) { expenseSummary = exp }
+        if let aa = try? await appState.apiClient.fetchAaSettlement(tripId: trip.tripId) { aaSettlement = aa }
         if let sh = try? await appState.apiClient.listShares(tripId: trip.tripId) { shares = sh }
     }
 
@@ -386,6 +421,9 @@ public struct TripPrepView: View {
             if let summary = try? await appState.apiClient.getExpenses(tripId: trip.tripId) {
                 expenseSummary = summary
             }
+            if let aa = try? await appState.apiClient.fetchAaSettlement(tripId: trip.tripId) {
+                aaSettlement = aa
+            }
         }
     }
 
@@ -393,6 +431,9 @@ public struct TripPrepView: View {
         try? await appState.apiClient.deleteExpense(tripId: trip.tripId, expenseId: expenseId)
         if let summary = try? await appState.apiClient.getExpenses(tripId: trip.tripId) {
             expenseSummary = summary
+        }
+        if let aa = try? await appState.apiClient.fetchAaSettlement(tripId: trip.tripId) {
+            aaSettlement = aa
         }
     }
 

@@ -134,6 +134,32 @@ public struct CityLandmarkItem: Codable, Identifiable {
     public let source: String
 }
 
+public struct AaSettlementItem: Codable {
+    public let totalSpent: Double
+    public let memberCount: Int
+    public let perPerson: Double
+    public let transfers: [AaTransferItem]
+}
+
+public struct AaTransferItem: Codable, Identifiable {
+    public var id: String { "\(fromUser)_\(toUser)_\(amount)" }
+    public let fromUser: String
+    public let toUser: String
+    public let amount: Double
+}
+
+public struct TripRecapItem: Codable {
+    public let tripId: String
+    public let title: String
+    public let totalDays: Int
+    public let budgetMin: Double?
+    public let budgetMax: Double?
+    public let totalSpent: Double
+    public let budgetSaved: Double
+    public let expenseCount: Int
+    public let byCategory: [String: Double]
+}
+
 public enum AgentBlockContent: Equatable {
     case text(String)
     case intentSummary(title: String, statusBadge: String, chips: [IntentChip])
@@ -429,6 +455,45 @@ public struct CityStopItem: Codable, Identifiable {
     public let longitude: Double
     public let crs: String
     public let highlights: [String]?
+    public let customHotelName: String?
+    public let customHotelLat: Double?
+    public let customHotelLng: Double?
+
+    public init(
+        nodeKey: String,
+        seq: Int,
+        cityCode: String,
+        displayName: String,
+        province: String?,
+        role: String,
+        source: String,
+        required: Bool,
+        stayNights: Int,
+        latitude: Double,
+        longitude: Double,
+        crs: String,
+        highlights: [String]?,
+        customHotelName: String? = nil,
+        customHotelLat: Double? = nil,
+        customHotelLng: Double? = nil
+    ) {
+        self.nodeKey = nodeKey
+        self.seq = seq
+        self.cityCode = cityCode
+        self.displayName = displayName
+        self.province = province
+        self.role = role
+        self.source = source
+        self.required = required
+        self.stayNights = stayNights
+        self.latitude = latitude
+        self.longitude = longitude
+        self.crs = crs
+        self.highlights = highlights
+        self.customHotelName = customHotelName
+        self.customHotelLat = customHotelLat
+        self.customHotelLng = customHotelLng
+    }
 }
 
 public struct TransportLegItem: Codable, Identifiable {
@@ -450,6 +515,9 @@ public struct TransportLegItem: Codable, Identifiable {
     public let toAccessMin: Int?
     public let toAccessCost: Double?
     public let hubNote: String?
+    public let actualCarrierNo: String?
+    public let actualPrice: Double?
+    public let departureTime: String?
     public let durationMin: Int?
     public let priceMin: Double?
     public let priceMax: Double?
@@ -474,6 +542,9 @@ public struct TransportLegItem: Codable, Identifiable {
         toAccessMin: Int? = nil,
         toAccessCost: Double? = nil,
         hubNote: String? = nil,
+        actualCarrierNo: String? = nil,
+        actualPrice: Double? = nil,
+        departureTime: String? = nil,
         durationMin: Int? = nil,
         priceMin: Double? = nil,
         priceMax: Double? = nil,
@@ -497,6 +568,9 @@ public struct TransportLegItem: Codable, Identifiable {
         self.toAccessMin = toAccessMin
         self.toAccessCost = toAccessCost
         self.hubNote = hubNote
+        self.actualCarrierNo = actualCarrierNo
+        self.actualPrice = actualPrice
+        self.departureTime = departureTime
         self.durationMin = durationMin
         self.priceMin = priceMin
         self.priceMax = priceMax

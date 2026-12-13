@@ -47,6 +47,7 @@ public class RouteOptimizerService {
         List<String> forbidden = intent.getForbiddenModes() == null ? List.of() : intent.getForbiddenModes();
         boolean allowFlight = !forbidden.contains("FLIGHT");
         boolean allowRail = !forbidden.contains("RAIL");
+        boolean allowDrive = !forbidden.contains("DRIVE");
 
         List<PlanPayload> candidates = new ArrayList<>();
 
@@ -174,6 +175,17 @@ public class RouteOptimizerService {
                     cloneNodes(baseNodes), intent, intentVersion, travelers,
                     TransportProfile.ULTRA_BUDGET_TRAIN, 0,
                     List.of("TRAIN", "ULTRA_BUDGET", "DIRECT")
+            ));
+        }
+
+        // Plan H: Self-Drive Road Trip (for <= 1500km, computes fuel + highway toll + fatigue warning)
+        if (allowDrive && primaryDistKm <= 1500) {
+            candidates.add(assemblePlan(
+                    "SELF_DRIVE", "自驾自由行",
+                    "全程自驾灵活控时，沿途随时停靠观景；费用已含估算油费与高速过路费。",
+                    cloneNodes(baseNodes), intent, intentVersion, travelers,
+                    TransportProfile.SELF_DRIVE, 0,
+                    List.of("DRIVE", "DIRECT")
             ));
         }
 
@@ -499,6 +511,12 @@ public class RouteOptimizerService {
         if (sleeperNightsSaved > 0) {
             warnings.add("已自动抵扣 " + sleeperNightsSaved + " 晚卧铺住宿预算");
         }
+        if (profile == TransportProfile.SELF_DRIVE) {
+            boolean longLeg = legs.stream().anyMatch(l -> l.getDurationMinutes() != null && l.getDurationMinutes() >= 300);
+            if (longLeg) {
+                warnings.add("自驾单段超过 5 小时，建议每 2 小时进服务区休整或分段过夜");
+            }
+        }
         if (intent.getBudgetMax() != null && budget.getTotalMin().compareTo(intent.getBudgetMax()) > 0) {
             warnings.add("当前估算下限略高于目标预算 ¥" + intent.getBudgetMax().intValue());
         }
@@ -610,6 +628,20 @@ public class RouteOptimizerService {
                         .transferBufferMinutes(35)
                         .priceMin(BigDecimal.valueOf(price))
                         .priceMax(BigDecimal.valueOf((int) (price * 1.2)))
+                        .verification("ESTIMATED")
+                        .geometryType("SCHEMATIC")
+                        .build();
+            }
+            case SELF_DRIVE -> {
+                int mins = Math.max(45, (int) Math.round(distKm / 85.0 * 60.0));
+                // Fuel (~0.70 CNY/km) + Highway toll (~0.48 CNY/km)
+                int fuelAndToll = Math.max(40, (int) Math.round(distKm * 1.18));
+                return TransportOption.builder()
+                        .mode("DRIVE")
+                        .durationMinutes(mins)
+                        .transferBufferMinutes(15)
+                        .priceMin(BigDecimal.valueOf((int) (fuelAndToll * 0.9)))
+                        .priceMax(BigDecimal.valueOf((int) (fuelAndToll * 1.15)))
                         .verification("ESTIMATED")
                         .geometryType("SCHEMATIC")
                         .build();
@@ -791,6 +823,7 @@ public class RouteOptimizerService {
         FLIGHT_PRIMARY,
         AIR_RAIL_HYBRID,
         OVERNIGHT_SLEEPER,
-        ULTRA_BUDGET_TRAIN
+        ULTRA_BUDGET_TRAIN,
+        SELF_DRIVE
     }
 }

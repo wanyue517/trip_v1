@@ -76,4 +76,69 @@ public class CityPlanController {
         return R.ok(cityPlanService.reorderItems(
                 SecurityContextHelper.requireCurrentUserId(), tripId, dayPlanId, request));
     }
+
+    @PutMapping("/cities/{nodeKey}/hotel")
+    public R<CityGuideVO> setCustomHotel(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("nodeKey") String nodeKey,
+            @RequestBody SetHotelRequest request) {
+        return R.ok(cityPlanService.setCustomHotel(
+                SecurityContextHelper.requireCurrentUserId(), tripId, nodeKey,
+                request.getHotelName(), request.getLatitude(), request.getLongitude()));
+    }
+
+    @PostMapping("/items/{itemId}/swap")
+    public R<PlanItemVO> swapPlanItem(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("itemId") Long itemId,
+            @RequestBody SwapItemRequest request) {
+        return R.ok(cityPlanService.swapPlanItem(
+                SecurityContextHelper.requireCurrentUserId(), tripId, itemId,
+                request.getNewTitle(), request.getNewType(), request.getNotes(),
+                request.getLatitude(), request.getLongitude(),
+                Boolean.TRUE.equals(request.getRainyIndoor())));
+    }
+
+    @PostMapping("/items/{itemId}/postpone")
+    public R<CityGuideVO> postponePlanItem(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("itemId") Long itemId) {
+        return R.ok(cityPlanService.postponePlanItem(
+                SecurityContextHelper.requireCurrentUserId(), tripId, itemId));
+    }
+
+    @PatchMapping("/legs/{legKey}/booking")
+    public R<Void> updateLegBooking(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("legKey") String legKey,
+            @RequestBody UpdateBookingRequest request) {
+        cityPlanService.updateLegBooking(
+                SecurityContextHelper.requireCurrentUserId(), tripId, legKey,
+                request.getCarrierNo(), request.getActualPrice(), request.getDepartureTime());
+        return R.ok(null);
+    }
+
+    @lombok.Data
+    public static class SetHotelRequest {
+        private String hotelName;
+        private Double latitude;
+        private Double longitude;
+    }
+
+    @lombok.Data
+    public static class SwapItemRequest {
+        private String newTitle;
+        private String newType;
+        private String notes;
+        private Double latitude;
+        private Double longitude;
+        private Boolean rainyIndoor;
+    }
+
+    @lombok.Data
+    public static class UpdateBookingRequest {
+        private String carrierNo;
+        private java.math.BigDecimal actualPrice;
+        private String departureTime;
+    }
 }

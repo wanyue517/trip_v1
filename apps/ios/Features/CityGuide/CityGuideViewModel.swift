@@ -34,6 +34,12 @@ public final class CityGuideViewModel {
             guide = cached
             return
         }
+        // Offline-First: load persisted disk cache immediately so weak-signal/tunnels open in 0ms
+        if let diskCached = OfflineTripStore.shared.loadCityGuide(tripId: trip.tripId, nodeKey: stop.nodeKey), diskCached.generated {
+            guide = diskCached
+            Self.guideCache[cacheKey] = diskCached
+            return
+        }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
@@ -45,6 +51,7 @@ public final class CityGuideViewModel {
                 if fetched.generated {
                     guide = fetched
                     Self.guideCache[cacheKey] = fetched
+                    OfflineTripStore.shared.saveCityGuide(fetched)
                     return
                 }
                 let generated = try await appState.apiClient.generateCityGuide(
@@ -54,6 +61,7 @@ public final class CityGuideViewModel {
                 )
                 guide = generated
                 Self.guideCache[cacheKey] = generated
+                OfflineTripStore.shared.saveCityGuide(generated)
                 return
             } catch {
                 errorMessage = "加载失败：\(error.localizedDescription)"
@@ -78,6 +86,7 @@ public final class CityGuideViewModel {
                 )
                 guide = regenerated
                 Self.guideCache[cacheKey] = regenerated
+                OfflineTripStore.shared.saveCityGuide(regenerated)
                 selectedDayIndex = 0
                 return
             } catch {
@@ -86,6 +95,80 @@ public final class CityGuideViewModel {
         }
         guide = buildLocalGuide(pace: pace)
         selectedDayIndex = 0
+    }
+
+    public func setCustomHotel(name: String, lat: Double?, lng: Double?, appState: AppState) async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        if !appState.useOfflineDemoMode {
+            do {
+                try await appState.ensureAuthenticated()
+                let updated = try await appState.apiClient.setCustomHotel(
+                    tripId: trip.tripId,
+                    nodeKey: stop.nodeKey,
+                    hotelName: name,
+                    latitude: lat,
+                    longitude: lng
+                )
+                guide = updated
+                Self.guideCache[cacheKey] = updated
+                OfflineTripStore.shared.saveCityGuide(updated)
+                selectedDayIndex = 0
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func swapItem(
+        itemId: String,
+        newTitle: String? = nil,
+        newType: String? = nil,
+        notes: String? = nil,
+        lat: Double? = nil,
+        lng: Double? = nil,
+        rainyIndoor: Bool = false,
+        appState: AppState
+    ) async {
+        guard var current = guide, selectedDayIndex < current.days.count else { return }
+        if !appState.useOfflineDemoMode {
+            do {
+                try await appState.ensureAuthenticated()
+                let updated = try await appState.apiClient.swapPlanItem(
+                    tripId: trip.tripId,
+                    itemId: itemId,
+                    newTitle: newTitle,
+                    newType: newType,
+                    notes: notes,
+                    latitude: lat,
+                    longitude: lng,
+                    rainyIndoor: rainyIndoor
+                )
+                if let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) {
+                    current.days[selectedDayIndex].items[idx] = updated
+                    guide = current
+                    Self.guideCache[cacheKey] = current
+                    OfflineTripStore.shared.saveCityGuide(current)
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func postponeItem(itemId: String, appState: AppState) async {
+        if !appState.useOfflineDemoMode {
+            do {
+                try await appState.ensureAuthenticated()
+                let updated = try await appState.apiClient.postponePlanItem(tripId: trip.tripId, itemId: itemId)
+                guide = updated
+                Self.guideCache[cacheKey] = updated
+                OfflineTripStore.shared.saveCityGuide(updated)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     public func addItem(

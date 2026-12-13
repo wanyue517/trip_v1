@@ -207,14 +207,21 @@ public class CityPlanTemplateBuilder {
                                           List<KbCityGuideEntry> kbSpots,
                                           TransportLeg arrivalLeg,
                                           TransportLeg departureLeg) {
+        double baseLat = stop.getLatitude() != null ? stop.getLatitude() : 34.3416;
+        double baseLng = stop.getLongitude() != null ? stop.getLongitude() : 108.9398;
+
+        // 0) User's own booked hotel takes absolute priority!
+        if (stop.getCustomHotelName() != null && !stop.getCustomHotelName().isBlank()) {
+            double lat = stop.getCustomHotelLat() != null ? stop.getCustomHotelLat() : baseLat;
+            double lng = stop.getCustomHotelLng() != null ? stop.getCustomHotelLng() : baseLng;
+            return new HotelAnchor(stop.getCustomHotelName().trim(), lat, lng, "已绑定我的真实酒店", "已预订");
+        }
+
         KbCityGuideEntry dbZone = kbEntries.stream()
                 .filter(e -> "HOTEL_ZONE".equals(e.getCategory()))
                 .sorted(Comparator.comparing((KbCityGuideEntry e) -> Boolean.TRUE.equals(e.getRecommended())).reversed())
                 .findFirst()
                 .orElse(null);
-
-        double baseLat = stop.getLatitude() != null ? stop.getLatitude() : 34.3416;
-        double baseLng = stop.getLongitude() != null ? stop.getLongitude() : 108.9398;
 
         if (dbZone != null) {
             double lat = dbZone.getLatitude() != null ? dbZone.getLatitude() : baseLat;

@@ -24,4 +24,7 @@ public class CityStop {
     private Double longitude;
     private String crs;
     private String highlightsJson;
+    private String customHotelName;
+    private Double customHotelLat;
+    private Double customHotelLng;
 }

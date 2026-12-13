@@ -261,6 +261,111 @@ public class CityPlanService {
         return convert.toGuideVO(tripId, stop, days, itemsByDay, zones);
     }
 
+    @Transactional
+    public CityGuideVO setCustomHotel(Long ownerId, Long tripId, String nodeKey,
+                                      String hotelName, Double latitude, Double longitude) {
+        TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
+        ctx.stop.setCustomHotelName(hotelName.trim());
+        ctx.stop.setCustomHotelLat(latitude != null ? latitude : ctx.stop.getLatitude());
+        ctx.stop.setCustomHotelLng(longitude != null ? longitude : ctx.stop.getLongitude());
+        cityStopMapper.updateById(ctx.stop);
+        return generateCityGuide(ownerId, tripId, nodeKey, "MODERATE");
+    }
+
+    @Transactional
+    public PlanItemVO swapPlanItem(Long ownerId, Long tripId, Long itemId,
+                                   String newTitle, String newType, String notes,
+                                   Double latitude, Double longitude, boolean rainyIndoor) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        PlanItem item = requireOwnedItem(ver.getId(), itemId);
+        DayPlan day = requireDayPlan(ver.getId(), item.getDayPlanId());
+        CityStop stop = cityStopMapper.selectOne(new LambdaQueryWrapper<CityStop>()
+                .eq(CityStop::getTripVersionId, ver.getId())
+                .eq(CityStop::getNodeKey, day.getNodeKey()));
+
+        if (newTitle != null && !newTitle.isBlank()) {
+            item.setTitle(newTitle.trim());
+            if (newType != null && !newType.isBlank()) {
+                item.setType(normalizeType(newType));
+            }
+            if (notes != null) {
+                item.setNotes(notes);
+            }
+            if (latitude != null && longitude != null) {
+                item.setLatitude(latitude);
+                item.setLongitude(longitude);
+            }
+        } else if (rainyIndoor && stop != null) {
+            // Rainy-day Plan B: pick an indoor museum/mall/cultural venue via live MapGateway
+            List<PlaceCandidate> indoor = mapGateway.searchPlaces(stop.getDisplayName() + "博物馆");
+            if (!indoor.isEmpty()) {
+                PlaceCandidate pick = indoor.get(0);
+                item.setTitle(pick.getName());
+                item.setType("SPOT");
+                item.setNotes("雨天室内 Plan B 替代推荐");
+                if (pick.getLatitude() != 0.0 && pick.getLongitude() != 0.0) {
+                    item.setLatitude(pick.getLatitude());
+                    item.setLongitude(pick.getLongitude());
+                }
+            } else {
+                item.setTitle(stop.getDisplayName() + "博物馆（雨天室内备选）");
+                item.setNotes("雨天自动切换室内文化体验");
+            }
+        }
+        planItemMapper.updateById(item);
+        return convert.toItemVO(item);
+    }
+
+    @Transactional
+    public CityGuideVO postponePlanItem(Long ownerId, Long tripId, Long itemId) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        PlanItem item = requireOwnedItem(ver.getId(), itemId);
+        DayPlan currentDay = requireDayPlan(ver.getId(), item.getDayPlanId());
+        DayPlan nextDay = dayPlanMapper.selectOne(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, ver.getId())
+                .eq(DayPlan::getNodeKey, currentDay.getNodeKey())
+                .eq(DayPlan::getDayIndex, currentDay.getDayIndex() + 1)
+                .last("LIMIT 1"));
+        if (nextDay == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "已是该城市最后一天，无法顺延");
+        }
+        List<PlanItem> nextItems = listDayItems(nextDay.getId());
+        int insertSeq = Math.max(2, nextItems.size());
+        item.setDayPlanId(nextDay.getId());
+        item.setSeq(insertSeq);
+        item.setStartsAt("10:30");
+        planItemMapper.updateById(item);
+
+        // Re-sequence source day
+        List<PlanItem> remaining = listDayItems(currentDay.getId());
+        for (int i = 0; i < remaining.size(); i++) {
+            remaining.get(i).setSeq(i + 1);
+            planItemMapper.updateById(remaining.get(i));
+        }
+
+        CityStop stop = cityStopMapper.selectOne(new LambdaQueryWrapper<CityStop>()
+                .eq(CityStop::getTripVersionId, ver.getId())
+                .eq(CityStop::getNodeKey, currentDay.getNodeKey()));
+        return hydrateGuide(tripId, ver.getId(), stop);
+    }
+
+    @Transactional
+    public void updateLegBooking(Long ownerId, Long tripId, String legKey,
+                                 String carrierNo, java.math.BigDecimal actualPrice, String departureTime) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        TransportLeg leg = transportLegMapper.selectOne(new LambdaQueryWrapper<TransportLeg>()
+                .eq(TransportLeg::getTripVersionId, ver.getId())
+                .eq(TransportLeg::getLegKey, legKey)
+                .last("LIMIT 1"));
+        if (leg == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "交通分段不存在");
+        }
+        if (carrierNo != null) leg.setActualCarrierNo(carrierNo.trim());
+        if (actualPrice != null) leg.setActualPrice(actualPrice);
+        if (departureTime != null) leg.setDepartureTime(departureTime.trim());
+        transportLegMapper.updateById(leg);
+    }
+
     private void clearExistingCityPlan(Long versionId, String nodeKey) {
         List<DayPlan> oldDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
                 .eq(DayPlan::getTripVersionId, versionId)

@@ -724,6 +724,7 @@ private struct PlanCandidateListSection: View {
         ("FLIGHT", "优先飞机"),
         ("HSR", "优先高铁"),
         ("OVERNIGHT_SLEEPER", "火车卧铺"),
+        ("DRIVE", "自驾"),
         ("TRANSFER", "接受中转"),
         ("MULTI_CITY", "顺路多玩")
     ]

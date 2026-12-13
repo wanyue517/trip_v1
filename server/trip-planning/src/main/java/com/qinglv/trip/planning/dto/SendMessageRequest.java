@@ -13,9 +13,7 @@ public class SendMessageRequest {
      * automatically prioritized as default origin when user doesn't specify another departure city.
      */
     private String currentCity;
-    /**
-     * Optional structured response from an interactive AI widget (e.g. location picker, date picker, preference chips).
-     * Example: {"widgetType":"WIDGET_LOCATION_PICKER","field":"origin","value":"武汉","cityCode":"420100"}
-     */
+    /** Optional specific planId when the user clicked "调整" on a candidate card */
+    private String targetPlanId;
     private Map<String, Object> widgetResponse;
 }

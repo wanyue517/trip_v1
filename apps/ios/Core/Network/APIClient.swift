@@ -438,6 +438,43 @@ public final class APIClient {
         return try await request(path: "/api/v1/places/landmarks?cityName=\(q)", method: "GET", requiresAuth: false)
     }
 
+    public func setCustomHotel(tripId: String, nodeKey: String, hotelName: String, latitude: Double?, longitude: Double?) async throws -> CityGuide {
+        var body: [String: Any] = ["hotelName": hotelName]
+        if let lat = latitude { body["latitude"] = lat }
+        if let lng = longitude { body["longitude"] = lng }
+        return try await request(path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/hotel", method: "PUT", body: body)
+    }
+
+    public func swapPlanItem(tripId: String, itemId: String, newTitle: String? = nil, newType: String? = nil, notes: String? = nil, latitude: Double? = nil, longitude: Double? = nil, rainyIndoor: Bool = false) async throws -> PlanItem {
+        var body: [String: Any] = ["rainyIndoor": rainyIndoor]
+        if let t = newTitle { body["newTitle"] = t }
+        if let tp = newType { body["newType"] = tp }
+        if let n = notes { body["notes"] = n }
+        if let lat = latitude { body["latitude"] = lat }
+        if let lng = longitude { body["longitude"] = lng }
+        return try await request(path: "/api/v1/trips/\(tripId)/items/\(itemId)/swap", method: "POST", body: body)
+    }
+
+    public func postponePlanItem(tripId: String, itemId: String) async throws -> CityGuide {
+        try await request(path: "/api/v1/trips/\(tripId)/items/\(itemId)/postpone", method: "POST", body: [:])
+    }
+
+    public func updateLegBooking(tripId: String, legKey: String, carrierNo: String?, actualPrice: Double?, departureTime: String?) async throws {
+        var body: [String: Any] = [:]
+        if let c = carrierNo, !c.isEmpty { body["carrierNo"] = c }
+        if let p = actualPrice { body["actualPrice"] = p }
+        if let d = departureTime, !d.isEmpty { body["departureTime"] = d }
+        let _: EmptyPayload? = try await requestOptional(path: "/api/v1/trips/\(tripId)/legs/\(legKey)/booking", method: "PATCH", body: body)
+    }
+
+    public func fetchAaSettlement(tripId: String) async throws -> AaSettlementItem {
+        try await request(path: "/api/v1/trips/\(tripId)/expenses/settlement", method: "GET")
+    }
+
+    public func fetchTripRecap(tripId: String) async throws -> TripRecapItem {
+        try await request(path: "/api/v1/trips/\(tripId)/recap", method: "GET")
+    }
+
     public func submitPoiFeedback(cityName: String, poiTitle: String, feedbackType: String, detail: String?) async throws {
         var body: [String: Any] = [
             "cityName": cityName,
