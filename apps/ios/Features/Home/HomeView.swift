@@ -2,15 +2,15 @@ import SwiftUI
 
 public struct HomeView: View {
     @Environment(AppState.self) private var appState
-    @State private var showOriginPicker = false
+    @State private var showCityPicker = false
 
     let onOpenChat: (String?) -> Void
     let onOpenTrip: (TripDetail) -> Void
 
     private let quickPresets: [(label: String, prompt: String)] = [
-        ("想去成都和重庆", "想去成都和重庆玩，不坐飞机，想看大熊猫和吃美食"),
-        ("武汉去成都 5 天", "从武汉出发去成都和重庆玩5天，不坐飞机，预算3000元"),
-        ("江浙园林 3 日游", "想去南京和苏州玩3天，不去杭州，节奏轻松点")
+        ("成都 · 重庆 5 天", "想去成都和重庆玩5天，不坐飞机，看大熊猫和吃美食"),
+        ("南京 · 苏州 3 天", "想去南京和苏州玩3天，不去杭州，节奏轻松点"),
+        ("周末高铁 2 小时圈", "周末想坐高铁2小时内去周边轻松玩2天")
     ]
 
     public var body: some View {
@@ -19,295 +19,362 @@ public struct HomeView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: AppSpacing.xl) {
-                    headerSection
+                    topBar
                     aiHeroCard
                     recentTripSection
-                    memoriesSection
+                    inspirationSection
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.top, AppSpacing.lg)
+                .padding(.top, AppSpacing.md)
                 .padding(.bottom, 108)
             }
         }
-        .sheet(isPresented: $showOriginPicker) {
-            OriginCitySheet(selectedCity: appState.currentUser.preferences.homeCity ?? "武汉") { city in
-                appState.currentUser.preferences.homeCity = city
-                showOriginPicker = false
-            }
-            .presentationDetents([.medium])
+        .sheet(isPresented: $showCityPicker) {
+            LiveCitySwitcherSheet(
+                currentCity: appState.currentCity,
+                isLocating: appState.isLocatingCity,
+                onAutoLocate: {
+                    Task {
+                        await appState.autoLocateCity(force: true)
+                    }
+                },
+                onSelectCity: { city in
+                    appState.selectCityManually(city)
+                    showCityPicker = false
+                }
+            )
+            .presentationDetents([.medium, .large])
         }
     }
 
-    private var headerSection: some View {
+    // Meituan-style clean top bar: live auto-located city on the left, clean greeting on the right
+    private var topBar: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("早安，\(appState.currentUser.displayName)")
-                    .font(AppFont.labelMd)
-                    .foregroundStyle(AppColor.textSecondary)
-                Text("下一站想去哪里")
-                    .font(AppFont.headlineMd)
-                    .foregroundStyle(AppColor.textPrimary)
-            }
-            Spacer()
-            Button(action: { showOriginPicker = true }) {
+            Button(action: { showCityPicker = true }) {
                 HStack(spacing: 4) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AppColor.skyBlue)
-                    Text("\(appState.currentUser.preferences.homeCity ?? "武汉") · 出发")
-                        .font(AppFont.labelMd)
-                        .foregroundStyle(AppColor.textPrimary)
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AppColor.primary)
+                    if appState.isLocatingCity && appState.currentCity.isEmpty {
+                        Text("定位中…")
+                            .font(AppFont.labelLg)
+                            .foregroundStyle(AppColor.textSecondary)
+                    } else {
+                        Text(appState.currentCity.isEmpty ? "选择城市" : appState.currentCity)
+                            .font(AppFont.titleLg)
+                            .foregroundStyle(AppColor.textPrimary)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AppColor.textSecondary)
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 42)
-                .background(Color.white)
-                .clipShape(Capsule())
-                .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 8, x: 0, y: 3)
             }
             .buttonStyle(.plain)
+
+            Spacer()
+
+            Text("Hi，\(appState.currentUser.displayName)")
+                .font(AppFont.bodySm)
+                .foregroundStyle(AppColor.textSecondary)
         }
+        .padding(.vertical, 4)
     }
 
+    // Single primary visual focus on Home: crisp elevated card, zero nested shadows
     private var aiHeroCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(AppColor.primary)
-                    Text("轻旅 AI 规划师")
-                        .font(AppFont.titleLg)
+        AppCard(padding: 18, cornerRadius: AppRadius.xl, style: .elevated) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("下一站想去哪里？")
+                        .font(AppFont.headlineMd)
                         .foregroundStyle(AppColor.textPrimary)
+                    Text(
+                        appState.currentCity.isEmpty
+                            ? "说出想法，AI 为你排好顺路城际与每日日程"
+                            : "默认从「\(appState.currentCity)」出发，也可在对话中随时更换"
+                    )
+                    .font(AppFont.bodySm)
+                    .foregroundStyle(AppColor.textSecondary)
                 }
-                Spacer()
+
+                // Clean tonal input entry bar (no stacked shadow)
                 Button(action: { onOpenChat(nil) }) {
-                    HStack(spacing: 4) {
-                        Text("进入对话")
-                            .font(AppFont.labelSm)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
+                    HStack(spacing: 10) {
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(AppColor.primary)
+
+                        Text("说说想去哪、玩几天，或直接按住说话…")
+                            .font(AppFont.bodyMd)
+                            .foregroundStyle(AppColor.textTertiary)
+                            .lineLimit(1)
+
+                        Spacer()
+
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(AppColor.primary)
+                            .clipShape(Circle())
                     }
-                    .foregroundStyle(AppColor.primary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.92))
-                    .clipShape(Capsule())
+                    .padding(.leading, 14)
+                    .padding(.trailing, 6)
+                    .frame(height: 48)
+                    .background(AppColor.bgSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                 }
                 .buttonStyle(.plain)
-            }
 
-            // Tapping the top input bar jumps directly into AI Chat
-            Button(action: { onOpenChat(nil) }) {
-                HStack(spacing: 10) {
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppColor.skyBlue)
-
-                    Text("想去哪、玩几天、和谁一起…")
-                        .font(AppFont.bodyMd)
-                        .foregroundStyle(AppColor.textTertiary)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(AppColor.aiGradient01)
-                        .clipShape(Circle())
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 6)
-                .frame(height: 54)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-                .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 10, x: 0, y: 4)
-            }
-            .buttonStyle(.plain)
-
-            // Quick preset chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(quickPresets, id: \.label) { preset in
-                        Button(action: {
-                            onOpenChat(preset.prompt)
-                        }) {
-                            Text(preset.label)
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(AppColor.textPrimary)
-                                .padding(.horizontal, 12)
-                                .frame(height: 36)
-                                .background(Color.white)
-                                .clipShape(Capsule())
-                                .shadow(color: AppColor.textPrimary.opacity(0.05), radius: 6, x: 0, y: 2)
+                // Flat quick presets
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(quickPresets, id: \.label) { preset in
+                            Button(action: { onOpenChat(preset.prompt) }) {
+                                Text(preset.label)
+                                    .font(AppFont.labelSm)
+                                    .foregroundStyle(AppColor.textSecondary)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 30)
+                                    .background(AppColor.bgSoft)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
         }
-        .padding(AppSpacing.pageMargin)
-        .background(AppColor.aiHeroBackground)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xxl, style: .continuous))
-        .shadow(color: AppColor.textPrimary.opacity(0.08), radius: 18, x: 0, y: 8)
     }
 
     @ViewBuilder
     private var recentTripSection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("最近行程")
+                Text("我的行程")
                     .font(AppFont.titleLg)
                     .foregroundStyle(AppColor.textPrimary)
                 Spacer()
-                Button("全部行程") {
+                Button("全部") {
                     appState.selectedTab = .trips
                 }
                 .font(AppFont.labelMd)
-                .foregroundStyle(AppColor.primary)
+                .foregroundStyle(AppColor.textSecondary)
             }
 
             if let trip = appState.trips.first {
-                AppCard {
-                    VStack(alignment: .leading, spacing: AppSpacing.md) {
+                AppCard(padding: 16, style: .standard) {
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 4) {
-                                AppTag("待出发 · V\(trip.currentVersion)", icon: "calendar", tone: .primary)
                                 Text(trip.title)
-                                    .font(AppFont.titleLg)
+                                    .font(AppFont.headlineMd)
                                     .foregroundStyle(AppColor.textPrimary)
-                                Text("\(trip.startDate ?? "灵活日期") · \(trip.totalDays)天")
+                                Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
                                     .font(AppFont.bodySm)
                                     .foregroundStyle(AppColor.textSecondary)
                             }
                             Spacer()
-                            if let minB = trip.budgetMin {
-                                Text("¥\(Int(minB))起")
-                                    .font(AppFont.monoMd)
-                                    .foregroundStyle(AppColor.primary)
-                            }
-                        }
-
-                        // Intercity nodes path strip
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                ForEach(Array(trip.stops.enumerated()), id: \.element.id) { idx, stop in
-                                    if idx > 0 {
-                                        Image(systemName: "tram.fill")
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(AppColor.textTertiary)
-                                    }
-                                    Text(stop.source == "ai_recommended" ? "\(stop.displayName)(顺路)" : stop.displayName)
-                                        .font(AppFont.labelMd)
-                                        .foregroundStyle(stop.source == "ai_recommended" ? AppColor.secondary : (stop.role == "ORIGIN" ? AppColor.textPrimary : AppColor.primary))
+                            VStack(alignment: .trailing, spacing: 4) {
+                                if let minB = trip.budgetMin {
+                                    Text("¥\(Int(minB))")
+                                        .font(AppFont.monoMd)
+                                        .foregroundStyle(AppColor.primary)
                                 }
+                                AppTag(trip.state == "ACTIVE" ? "进行中" : "待出发", tone: trip.state == "ACTIVE" ? .success : .neutral)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
                         }
-                        .background(AppColor.bgSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
 
-                        HStack {
-                            Label("结构化路线已锁定", systemImage: "checkmark.circle.fill")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.success)
+                        // Quiet tonal route strip
+                        HStack(spacing: 6) {
+                            Image(systemName: "tram.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(AppColor.textTertiary)
+                            Text(trip.routeSummary)
+                                .font(AppFont.labelMd)
+                                .foregroundStyle(AppColor.textPrimary)
+                                .lineLimit(1)
                             Spacer()
-                            AppButton("继续查看", icon: "arrow.right", variant: .primary) {
-                                onOpenTrip(trip)
-                            }
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AppColor.textTertiary)
                         }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(AppColor.bgSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                     }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { onOpenTrip(trip) }
+            } else {
+                AppCard(padding: 16, style: .standard) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("还没有行程计划")
+                                .font(AppFont.labelLg)
+                                .foregroundStyle(AppColor.textPrimary)
+                            Text("告诉 AI 你的想法，几秒钟生成可对比的路线方案")
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.textSecondary)
+                        }
+                        Spacer()
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundStyle(AppColor.primary)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { onOpenChat(nil) }
+            }
+        }
+    }
+
+    private var inspirationSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("快捷入口")
+                .font(AppFont.titleLg)
+                .foregroundStyle(AppColor.textPrimary)
+
+            HStack(spacing: 12) {
+                quickTile(
+                    icon: "map.fill",
+                    tint: AppColor.secondary,
+                    title: "旅行足迹",
+                    subtitle: "查看点亮城市"
+                ) {
+                    appState.selectedTab = .footprints
+                }
+                quickTile(
+                    icon: "sparkles",
+                    tint: AppColor.primary,
+                    title: "自由问答",
+                    subtitle: "天气穿衣随时问"
+                ) {
+                    onOpenChat(nil)
                 }
             }
         }
     }
 
-    private var memoriesSection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack {
-                Text("足迹与回忆")
-                    .font(AppFont.titleLg)
-                    .foregroundStyle(AppColor.textPrimary)
-                Spacer()
-                Button("打开足迹地图") {
-                    appState.selectedTab = .footprints
-                }
-                .font(AppFont.labelMd)
-                .foregroundStyle(AppColor.primary)
-            }
-
-            HStack(spacing: 12) {
-                AppCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Image(systemName: "map.fill")
-                                .font(.system(size: 22))
-                                .foregroundStyle(AppColor.skyBlue)
-                            Spacer()
-                            AppTag("6 城", tone: .primary)
-                        }
-                        Text("城市足迹")
+    private func quickTile(icon: String, tint: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            AppCard(padding: 14, style: .standard) {
+                HStack(spacing: 10) {
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .frame(width: 36, height: 36)
+                        .background(tint.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
                             .font(AppFont.labelLg)
                             .foregroundStyle(AppColor.textPrimary)
-                        Text("18 次真实打卡")
-                            .font(AppFont.bodySm)
+                        Text(subtitle)
+                            .font(AppFont.labelSm)
                             .foregroundStyle(AppColor.textSecondary)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                AppCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Image(systemName: "photo.on.rectangle.angled")
-                                .font(.system(size: 22))
-                                .foregroundStyle(AppColor.mintTeal)
-                            Spacer()
-                            AppTag("24 张", tone: .secondary)
-                        }
-                        Text("旅行相册")
-                            .font(AppFont.labelLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Text("大理洱海回忆")
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.textSecondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
                 }
             }
         }
+        .buttonStyle(.plain)
     }
 }
 
-private struct OriginCitySheet: View {
-    let selectedCity: String
-    let onSelect: (String) -> Void
+private struct LiveCitySwitcherSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText: String = ""
+    let currentCity: String
+    let isLocating: Bool
+    let onAutoLocate: () -> Void
+    let onSelectCity: (String) -> Void
 
-    private let columns = [GridItem(.adaptive(minimum: 84), spacing: 10)]
+    private var filteredCities: [PlaceCandidate] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return DemoCatalog.cities }
+        return DemoCatalog.cities.filter { $0.name.contains(q) || $0.province.contains(q) }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(DemoCatalog.cities) { city in
-                        Button(action: { onSelect(city.name) }) {
-                            Text(city.name)
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(AppColor.textTertiary)
+                        TextField("输入城市名搜索或直接添加…", text: $searchText)
+                            .font(AppFont.bodyMd)
+                            .onSubmit {
+                                let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if !trimmed.isEmpty { onSelectCity(trimmed) }
+                            }
+                    }
+                    .padding(12)
+                    .background(AppColor.bgSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+
+                    HStack {
+                        HStack(spacing: 6) {
+                            Image(systemName: "location.fill")
+                                .foregroundStyle(AppColor.primary)
+                            Text(currentCity.isEmpty ? "当前未定位" : "当前位置：\(currentCity)")
                                 .font(AppFont.labelLg)
-                                .foregroundStyle(city.name == selectedCity ? .white : AppColor.textPrimary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 44)
-                                .background(city.name == selectedCity ? AppColor.primary : AppColor.bgSoft)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                                .foregroundStyle(AppColor.textPrimary)
+                        }
+                        Spacer()
+                        Button {
+                            onAutoLocate()
+                        } label: {
+                            HStack(spacing: 4) {
+                                if isLocating {
+                                    ProgressView().scaleEffect(0.75)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                }
+                                Text(isLocating ? "定位中" : "重新定位")
+                            }
+                            .font(AppFont.labelMd)
+                            .foregroundStyle(AppColor.primary)
                         }
                         .buttonStyle(.plain)
+                    }
+                    .padding(14)
+                    .background(AppColor.primaryContainer)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+
+                    Text("热门城市")
+                        .font(AppFont.labelMd)
+                        .foregroundStyle(AppColor.textSecondary)
+
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
+                        ForEach(filteredCities) { city in
+                            let selected = city.name == currentCity
+                            Button {
+                                onSelectCity(city.name)
+                            } label: {
+                                Text(city.name)
+                                    .font(AppFont.labelMd)
+                                    .foregroundStyle(selected ? .white : AppColor.textPrimary)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 38)
+                                    .background(selected ? AppColor.primary : AppColor.bgSoft)
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
                 .padding(AppSpacing.pageMargin)
             }
-            .navigationTitle("选择常用出发城市")
+            .navigationTitle("切换当前城市")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
         }
     }
 }

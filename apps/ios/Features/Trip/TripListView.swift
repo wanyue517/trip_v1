@@ -93,26 +93,30 @@ public struct TripDetailView: View {
     public var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                AppCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            AppTag("已确认正式行程", icon: "checkmark.seal.fill", tone: .success)
-                            AppTag("V\(trip.currentVersion)", tone: .primary)
+                AppCard(padding: 16, style: .elevated) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(trip.title)
+                                .font(AppFont.headlineLg)
+                                .foregroundStyle(AppColor.textPrimary)
+                            Spacer()
+                            if let minB = trip.budgetMin {
+                                Text("¥\(Int(minB))起")
+                                    .font(AppFont.monoMd)
+                                    .foregroundStyle(AppColor.primary)
+                            }
                         }
-                        Text(trip.title)
-                            .font(AppFont.headlineMd)
-                            .foregroundStyle(AppColor.textPrimary)
+
                         Text(trip.routeSummary)
                             .font(AppFont.bodyMd)
                             .foregroundStyle(AppColor.textSecondary)
-                        HStack(spacing: 16) {
-                            Label("\(trip.startDate ?? "灵活日期") · \(trip.totalDays)天", systemImage: "calendar")
-                            if let minB = trip.budgetMin, let maxB = trip.budgetMax {
-                                Label("¥\(Int(minB))–\(Int(maxB))", systemImage: "yensign.circle")
-                            }
+
+                        HStack(spacing: 12) {
+                            AppTag(trip.state == "ACTIVE" ? "进行中" : "已确认", tone: trip.state == "ACTIVE" ? .success : .neutral)
+                            Text("\(trip.startDate ?? "灵活日期") · \(trip.totalDays)天")
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.textSecondary)
                         }
-                        .font(AppFont.labelMd)
-                        .foregroundStyle(AppColor.primary)
 
                         NavigationLink {
                             TravelModeView(trip: trip)
@@ -127,7 +131,7 @@ public struct TripDetailView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16)
                             .frame(height: 44)
-                            .background(AppColor.aiGradient01)
+                            .background(AppColor.primary)
                             .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                         }
                         .buttonStyle(.plain)

@@ -1,26 +1,48 @@
 import SwiftUI
 
+public enum AppCardStyle {
+    /// Clean white card with subtle 0.5pt hairline border and zero heavy shadow (default for lists & secondary sections)
+    case standard
+    /// Primary focus / hero card with light elevation
+    case elevated
+    /// Flat tonal container for nested strips or metadata
+    case subtle
+}
+
 public struct AppCard<Content: View>: View {
     private let padding: CGFloat
     private let cornerRadius: CGFloat
+    private let style: AppCardStyle
     private let content: Content
 
     public init(
         padding: CGFloat = AppSpacing.lg,
-        cornerRadius: CGFloat = AppRadius.xl,
+        cornerRadius: CGFloat = AppRadius.lg,
+        style: AppCardStyle = .standard,
         @ViewBuilder content: () -> Content
     ) {
         self.padding = padding
         self.cornerRadius = cornerRadius
+        self.style = style
         self.content = content()
     }
 
     public var body: some View {
+        let bg: Color = (style == .subtle) ? AppColor.bgSoft : AppColor.surfaceCard
         content
             .padding(padding)
-            .background(AppColor.surfaceCard)
+            .background(bg)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .shadow(color: AppColor.textPrimary.opacity(0.07), radius: 14, x: 0, y: 6)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(style == .subtle ? Color.clear : AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
+            )
+            .shadow(
+                color: style == .elevated ? AppColor.textPrimary.opacity(0.05) : Color.clear,
+                radius: style == .elevated ? 12 : 0,
+                x: 0,
+                y: style == .elevated ? 4 : 0
+            )
     }
 }
 
@@ -45,20 +67,20 @@ public struct AppTag: View {
     }
 
     public var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .semibold))
             }
             Text(text)
-                .font(AppFont.labelMd)
+                .font(.system(size: 11.5, weight: .medium))
                 .lineLimit(1)
         }
         .foregroundStyle(fgColor)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
         .background(bgColor)
-        .clipShape(Capsule())
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
     private var fgColor: Color {
@@ -68,7 +90,7 @@ public struct AppTag: View {
         case .lavender: return AppColor.onLavenderContainer
         case .success: return AppColor.success
         case .warning: return AppColor.warning
-        case .neutral: return AppColor.textPrimary
+        case .neutral: return AppColor.textSecondary
         }
     }
 

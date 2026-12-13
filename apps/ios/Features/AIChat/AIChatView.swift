@@ -83,27 +83,29 @@ public struct AIChatView: View {
     }
 
     private var headerBar: some View {
-        VStack(spacing: AppSpacing.md) {
+        VStack(spacing: 8) {
             HStack {
                 Button(action: { dismiss() }) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(AppColor.textPrimary)
-                        .frame(width: 42, height: 42)
-                        .background(Color.white)
+                        .frame(width: 36, height: 36)
+                        .background(AppColor.bgSoft)
                         .clipShape(Circle())
-                        .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 6, x: 0, y: 2)
                 }
                 .buttonStyle(.plain)
 
                 Spacer()
 
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .foregroundStyle(AppColor.primary)
-                    Text("轻旅规划对话")
+                VStack(spacing: 1) {
+                    Text("轻旅 AI 规划")
                         .font(AppFont.titleLg)
                         .foregroundStyle(AppColor.textPrimary)
+                    if !appState.currentCity.isEmpty {
+                        Text("当前出发地：\(appState.currentCity)")
+                            .font(AppFont.labelSm)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
                 }
 
                 Spacer()
@@ -114,50 +116,42 @@ public struct AIChatView: View {
                     }
                 }) {
                     Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(vm.latestPlans.isEmpty ? AppColor.textTertiary : AppColor.primary)
-                        .frame(width: 42, height: 42)
-                        .background(Color.white)
+                        .frame(width: 36, height: 36)
+                        .background(AppColor.bgSoft)
                         .clipShape(Circle())
-                        .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 6, x: 0, y: 2)
                 }
                 .buttonStyle(.plain)
                 .disabled(vm.latestPlans.isEmpty)
             }
 
-            // Route summary strip
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AppColor.skyBlue)
+            // Quiet tonal route summary strip (no stacked shadow)
+            if !vm.latestPlans.isEmpty {
+                HStack {
                     Text(vm.routeHeaderSummary)
                         .font(AppFont.labelMd)
                         .foregroundStyle(AppColor.textPrimary)
                         .lineLimit(1)
+                    Spacer()
+                    Text(vm.constraintHeaderSummary)
+                        .font(AppFont.labelSm)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .lineLimit(1)
                 }
-                Spacer()
-                Text(vm.constraintHeaderSummary)
-                    .font(AppFont.labelSm)
-                    .foregroundStyle(AppColor.textSecondary)
-                    .lineLimit(1)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(AppColor.bgSoft)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-            .shadow(color: AppColor.textPrimary.opacity(0.05), radius: 8, x: 0, y: 3)
         }
         .padding(.horizontal, AppSpacing.pageMargin)
-        .padding(.top, AppSpacing.sm)
-        .padding(.bottom, AppSpacing.md)
-        .background(
-            LinearGradient(
-                colors: [AppColor.primaryContainer.opacity(0.75), AppColor.bgPage],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .background(Color.white)
+        .overlay(alignment: .bottom) {
+            Divider().background(AppColor.borderSubtle)
+        }
     }
 
     private var floatingVoiceBubble: some View {
@@ -229,14 +223,18 @@ public struct AIChatView: View {
             Text(text)
                 .font(AppFont.bodyMd)
                 .foregroundStyle(AppColor.textPrimary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .lineSpacing(3)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
                 .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-                .shadow(color: AppColor.textPrimary.opacity(0.05), radius: 8, x: 0, y: 3)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                        .stroke(AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
+                )
 
         case .intentSummary(let title, let badge, let chips):
-            AppCard {
+            AppCard(padding: 12, style: .subtle) {
                 VStack(alignment: .leading, spacing: AppSpacing.md) {
                     HStack {
                         Label(title, systemImage: "checkmark.circle.fill")

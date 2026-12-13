@@ -157,7 +157,13 @@ public final class AIChatViewModel {
                     conversationId = conv.conversationId
                 }
                 if let cid = conversationId {
-                    let resp = try await appState.apiClient.sendMessage(conversationId: cid, content: text, widgetResponse: widgetResponse)
+                    let liveCity = appState.currentCity.isEmpty ? nil : appState.currentCity
+                    let resp = try await appState.apiClient.sendMessage(
+                        conversationId: cid,
+                        content: text,
+                        widgetResponse: widgetResponse,
+                        currentCity: liveCity
+                    )
                     let mapped = APIClient.mapRemoteBlocks(resp.assistantMessage.blocks)
                     messages.append(AgentMessageItem(
                         id: resp.assistantMessage.messageId,

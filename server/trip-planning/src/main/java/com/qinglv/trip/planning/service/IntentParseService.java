@@ -85,6 +85,30 @@ public class IntentParseService {
         return intent;
     }
 
+    public void applyDefaultOriginFromLocation(TravelIntent intent, String currentCity) {
+        if (currentCity == null || currentCity.isBlank()) {
+            return;
+        }
+        if (intent.getOrigin() != null && !intent.getOrigin().isBlank()) {
+            return;
+        }
+        String cleaned = currentCity.trim().replace("市", "");
+        Optional<PlaceCandidate> resolved = mapGateway.findByNameOrCode(cleaned);
+        String name = resolved.map(PlaceCandidate::getName).orElse(cleaned);
+        intent.setOrigin(name);
+        intent.setOriginCode(resolved.map(PlaceCandidate::getCityCode).orElse(null));
+        if (intent.getMustVisit() != null) {
+            intent.getMustVisit().removeIf(c -> c.equals(name));
+        }
+        recalculateMissingAndAssumptions(intent);
+        if (intent.getAssumptions() != null) {
+            String note = "出发地已优先使用当前定位：" + name + "（可随时修改）";
+            if (!intent.getAssumptions().contains(note)) {
+                intent.getAssumptions().add(note);
+            }
+        }
+    }
+
     private boolean tryApplyLlmExtraction(TravelIntent intent, String text) {
         if (!modelGateway.isLiveConfigured()) {
             return false;

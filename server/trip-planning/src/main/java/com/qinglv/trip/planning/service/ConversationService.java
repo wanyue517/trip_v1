@@ -113,6 +113,12 @@ public class ConversationService {
         TravelIntent prevIntent = prevEntity == null ? null
                 : jsonCodec.fromJson(prevEntity.getPayloadJson(), TravelIntent.class);
         TravelIntent merged = intentParseService.parseAndMerge(prevIntent, request.getContent(), request.getWidgetResponse());
+        if (!isCasualGreeting(merged, request)
+                && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()
+                && (merged.getOrigin() == null || merged.getOrigin().isBlank())
+                && request.getCurrentCity() != null && !request.getCurrentCity().isBlank()) {
+            intentParseService.applyDefaultOriginFromLocation(merged, request.getCurrentCity());
+        }
 
         IntentSnapshot newSnap = new IntentSnapshot();
         newSnap.setId(IdGenerator.nextId());

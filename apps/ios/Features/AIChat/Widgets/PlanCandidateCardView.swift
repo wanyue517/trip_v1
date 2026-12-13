@@ -11,96 +11,100 @@ public struct PlanCandidateCardView: View {
     }
 
     public var body: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                // Header: strategy tag + title + budget
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            AppTag(
-                                plan.payload.strategyLabel,
-                                tone: plan.strategy == "EN_ROUTE_DEPTH" ? .secondary : .primary
-                            )
-                            if plan.payload.recommendedExtraCityCount > 0 {
-                                AppTag("含 \(plan.payload.recommendedExtraCityCount) 处顺路推荐", tone: .lavender)
-                            }
-                        }
-                        Text(plan.payload.title)
-                            .font(AppFont.titleLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                    }
+        AppCard(padding: 16, cornerRadius: AppRadius.lg, style: .elevated) {
+            VStack(alignment: .leading, spacing: 12) {
+                // Primary hierarchy: Route title + price lead visually; tags stay quiet underneath
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(plan.payload.title)
+                        .font(AppFont.headlineMd)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(2)
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("¥\(Int(plan.payload.budget.totalMin))")
-                            .font(AppFont.monoMd)
-                            .foregroundStyle(AppColor.primary)
-                        Text("\(plan.payload.totalDays)天 · \(plan.payload.paceLabel)")
+                    Text("¥\(Int(plan.payload.budget.totalMin))")
+                        .font(AppFont.monoMd)
+                        .foregroundStyle(AppColor.primary)
+                }
+
+                HStack(spacing: 6) {
+                    AppTag(
+                        plan.payload.strategyLabel,
+                        tone: plan.strategy == "EN_ROUTE_DEPTH" ? .secondary : .primary
+                    )
+                    Text("\(plan.payload.totalDays)天 · \(plan.payload.paceLabel)")
+                        .font(AppFont.labelSm)
+                        .foregroundStyle(AppColor.textSecondary)
+                    if plan.payload.recommendedExtraCityCount > 0 {
+                        Text("· 含顺路推荐")
                             .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.textTertiary)
+                            .foregroundStyle(AppColor.secondary)
                     }
                 }
 
-                // Route stop strip
+                // Compact flat route stop strip
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
                             if idx > 0 {
-                                Image(systemName: "tram.fill")
-                                    .font(.system(size: 12))
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(AppColor.textTertiary)
                             }
-                            let suffix = node.stayNights > 0 ? "(\(node.source == "ai_recommended" ? "顺路" : "")\(node.stayNights)晚)" : ""
+                            let suffix = node.stayNights > 0 ? " \(node.stayNights)晚" : ""
                             Text("\(node.name)\(suffix)")
-                                .font(AppFont.labelMd)
+                                .font(AppFont.labelSm)
                                 .foregroundStyle(
                                     node.source == "ai_recommended" ? AppColor.secondary :
-                                        (node.role == "ORIGIN" ? AppColor.textPrimary : AppColor.primary)
+                                        (node.role == "ORIGIN" ? AppColor.textSecondary : AppColor.textPrimary)
                                 )
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
                 }
                 .background(AppColor.bgSoft)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
 
                 Text(plan.payload.reasonSummary)
                     .font(AppFont.bodySm)
                     .foregroundStyle(AppColor.textSecondary)
-                    .lineLimit(3)
+                    .lineLimit(2)
 
                 Divider()
 
-                HStack(spacing: 8) {
+                // Crisp single-row action bar (no duplicate buttons)
+                HStack(spacing: 10) {
                     if let rec = recommendedNode, let onRemoveNode {
                         Button(action: { onRemoveNode(rec.key) }) {
                             Text("移除\(rec.name)")
-                                .font(AppFont.labelMd)
+                                .font(AppFont.labelSm)
                                 .foregroundStyle(AppColor.textSecondary)
-                                .padding(.horizontal, 10)
-                                .frame(height: 38)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Button(action: onTapDetail) {
-                            Text("查看详情")
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(AppColor.primary)
-                                .padding(.horizontal, 10)
-                                .frame(height: 38)
                         }
                         .buttonStyle(.plain)
                     }
 
                     Spacer()
 
-                    AppButton("详情", variant: .secondary) {
-                        onTapDetail()
+                    Button(action: onTapDetail) {
+                        Text("查看详情")
+                            .font(AppFont.labelMd)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(AppColor.bgSoft)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                     }
+                    .buttonStyle(.plain)
 
-                    AppButton("选定路线", variant: .primary) {
-                        onSelectPlan()
+                    Button(action: onSelectPlan) {
+                        Text("选定方案")
+                            .font(AppFont.labelMd)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .background(AppColor.primary)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }

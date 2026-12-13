@@ -154,10 +154,16 @@ public final class APIClient {
         try await request(path: "/api/v1/ai/conversations", method: "POST", body: ["title": title])
     }
 
-    public func sendMessage(conversationId: String, content: String?, widgetResponse: [String: Any]?) async throws -> RemoteSendMessageResponse {
+    public func sendMessage(
+        conversationId: String,
+        content: String?,
+        widgetResponse: [String: Any]?,
+        currentCity: String? = nil
+    ) async throws -> RemoteSendMessageResponse {
         var body: [String: Any] = [:]
         if let content { body["content"] = content }
         if let widgetResponse { body["widgetResponse"] = widgetResponse }
+        if let currentCity, !currentCity.isEmpty { body["currentCity"] = currentCity }
         return try await request(path: "/api/v1/ai/conversations/\(conversationId)/messages", method: "POST", body: body)
     }
 

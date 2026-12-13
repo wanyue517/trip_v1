@@ -32,9 +32,14 @@ public final class AppState {
     private static let baseURLKey = "qinglv_server_base_url"
     private static let tokenKey = "qinglv_access_token"
     private static let offlineModeKey = "qinglv_offline_demo_mode"
+    private static let currentCityKey = "qinglv_current_city"
 
     public var selectedTab: AppTab = .home
     public var isLoggedIn: Bool = false
+    public var currentCity: String = ""
+    public var isLocatingCity: Bool = false
+    public var isCityManuallySelected: Bool = false
+    private let locationManager = LocationManager()
     public var useOfflineDemoMode: Bool {
         didSet { UserDefaults.standard.set(useOfflineDemoMode, forKey: Self.offlineModeKey) }
     }
@@ -72,6 +77,9 @@ public final class AppState {
         self.serverBaseURL = resolvedURL
         self.useOfflineDemoMode = UserDefaults.standard.bool(forKey: Self.offlineModeKey) // defaults to false (real backend)
         self.apiClient = APIClient(baseURL: resolvedURL)
+        if let savedCity = UserDefaults.standard.string(forKey: Self.currentCityKey), !savedCity.isEmpty {
+            self.currentCity = savedCity
+        }
         if let savedToken = UserDefaults.standard.string(forKey: Self.tokenKey), !savedToken.isEmpty {
             self.apiClient.accessToken = savedToken
             self.isLoggedIn = true
@@ -79,6 +87,9 @@ public final class AppState {
     }
 
     public func bootstrapSession() async {
+        // Meituan-style automatic location detection on every app launch
+        Task { await autoLocateCity(force: false) }
+
         guard !useOfflineDemoMode else { return }
         isConnecting = true
         connectionError = nil
@@ -91,6 +102,25 @@ public final class AppState {
         } catch {
             connectionError = "连接 \(serverBaseURL) 失败：\(error.localizedDescription)"
         }
+    }
+
+    public func autoLocateCity(force: Bool = false) async {
+        if isCityManuallySelected && !force { return }
+        isLocatingCity = true
+        defer { isLocatingCity = false }
+        if let detected = await locationManager.detectCurrentCity(), !detected.isEmpty {
+            currentCity = detected
+            isCityManuallySelected = false
+            UserDefaults.standard.set(detected, forKey: Self.currentCityKey)
+        }
+    }
+
+    public func selectCityManually(_ city: String) {
+        let cleaned = city.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "市", with: "")
+        guard !cleaned.isEmpty else { return }
+        currentCity = cleaned
+        isCityManuallySelected = true
+        UserDefaults.standard.set(cleaned, forKey: Self.currentCityKey)
     }
 
     public func ensureAuthenticated() async throws {

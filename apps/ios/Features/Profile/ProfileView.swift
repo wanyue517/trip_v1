@@ -37,7 +37,7 @@ public struct ProfileView: View {
                                     .foregroundStyle(AppColor.textPrimary)
                                 AppTag(state.isLoggedIn ? "已登录" : "未登录", tone: state.isLoggedIn ? .success : .warning)
                             }
-                            Text("账号：\(state.currentUser.username) · 常用出发地：\(state.currentUser.preferences.homeCity ?? "武汉")")
+                            Text("账号：\(state.currentUser.username) · 当前定位：\(state.currentCity.isEmpty ? "自动定位中" : state.currentCity)")
                                 .font(AppFont.bodySm)
                                 .foregroundStyle(AppColor.textSecondary)
                         }
