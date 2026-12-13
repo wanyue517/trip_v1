@@ -12,6 +12,7 @@ import com.qinglv.trip.itinerary.domain.entity.DayPlan;
 import com.qinglv.trip.itinerary.domain.entity.HotelZone;
 import com.qinglv.trip.itinerary.domain.entity.KbCityGuideEntry;
 import com.qinglv.trip.itinerary.domain.entity.PlanItem;
+import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
 import com.qinglv.trip.itinerary.domain.entity.Trip;
 import com.qinglv.trip.itinerary.domain.entity.TripVersion;
 import com.qinglv.trip.itinerary.dto.AddPlanItemRequest;
@@ -20,6 +21,7 @@ import com.qinglv.trip.itinerary.mapper.CityStopMapper;
 import com.qinglv.trip.itinerary.mapper.DayPlanMapper;
 import com.qinglv.trip.itinerary.mapper.HotelZoneMapper;
 import com.qinglv.trip.itinerary.mapper.PlanItemMapper;
+import com.qinglv.trip.itinerary.mapper.TransportLegMapper;
 import com.qinglv.trip.itinerary.mapper.TripMapper;
 import com.qinglv.trip.itinerary.mapper.TripVersionMapper;
 import com.qinglv.trip.itinerary.vo.CityGuideVO;
@@ -48,6 +50,7 @@ public class CityPlanService {
     private final DayPlanMapper dayPlanMapper;
     private final PlanItemMapper planItemMapper;
     private final HotelZoneMapper hotelZoneMapper;
+    private final TransportLegMapper transportLegMapper;
     private final CityPlanLlmBuilder llmBuilder;
     private final CityPlanTemplateBuilder templateBuilder;
     private final KnowledgeBaseService knowledgeBaseService;
@@ -70,19 +73,28 @@ public class CityPlanService {
         LocalDate arrival = resolveArrivalDate(ctx.trip, ctx.allStops, ctx.stop);
         String normalizedPace = pace == null || pace.isBlank() ? "MODERATE" : pace.trim().toUpperCase();
 
+        TransportLeg arrivalLeg = transportLegMapper.selectOne(new LambdaQueryWrapper<TransportLeg>()
+                .eq(TransportLeg::getTripVersionId, ctx.version.getId())
+                .eq(TransportLeg::getToNodeKey, ctx.stop.getNodeKey())
+                .last("LIMIT 1"));
+        TransportLeg departureLeg = transportLegMapper.selectOne(new LambdaQueryWrapper<TransportLeg>()
+                .eq(TransportLeg::getTripVersionId, ctx.version.getId())
+                .eq(TransportLeg::getFromNodeKey, ctx.stop.getNodeKey())
+                .last("LIMIT 1"));
+
         Optional<CityPlanLlmBuilder.GeneratedPlan> llmPlan =
-                llmBuilder.tryBuild(ctx.stop, highlights, ctx.version.getId(), arrival, normalizedPace);
+                llmBuilder.tryBuild(ctx.stop, highlights, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
 
         List<CityPlanTemplateBuilder.DayDraft> drafts;
         List<HotelZone> zones;
         if (llmPlan.isPresent()) {
             drafts = llmPlan.get().days();
             zones = llmPlan.get().zones().isEmpty()
-                    ? templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId())
+                    ? templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg)
                     : llmPlan.get().zones();
         } else {
-            drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival, normalizedPace);
-            zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId());
+            drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
+            zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg);
         }
 
         for (CityPlanTemplateBuilder.DayDraft draft : drafts) {

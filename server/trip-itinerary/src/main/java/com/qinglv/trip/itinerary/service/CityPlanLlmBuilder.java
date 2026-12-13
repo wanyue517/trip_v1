@@ -8,6 +8,7 @@ import com.qinglv.trip.itinerary.domain.entity.CityStop;
 import com.qinglv.trip.itinerary.domain.entity.DayPlan;
 import com.qinglv.trip.itinerary.domain.entity.HotelZone;
 import com.qinglv.trip.itinerary.domain.entity.PlanItem;
+import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -34,7 +35,8 @@ public class CityPlanLlmBuilder {
     }
 
     public Optional<GeneratedPlan> tryBuild(CityStop stop, List<String> highlights, Long versionId,
-                                            LocalDate arrival, String pace) {
+                                            LocalDate arrival, String pace,
+                                            TransportLeg arrivalLeg, TransportLeg departureLeg) {
         if (!modelGateway.isLiveConfigured()) {
             return Optional.empty();
         }
@@ -42,10 +44,18 @@ public class CityPlanLlmBuilder {
         String systemPrompt = "Return strict JSON with keys 'days' and 'hotelZones'. "
                 + "Each day has summary, items[{type(SPOT|FOOD|REST),title,startsAt,durationMin,notes,optional}]. "
                 + "Each hotelZone has zoneName, reason, priceRange, transitConvenience, recommended. "
+                + "Factor in arrival hub transfer time on Day 1, prioritize hotel zones with direct metro/transit from arrival hub, "
+                + "and reserve departure buffer before leaving from departure hub on the final day. "
                 + "Never fabricate exact ticket prices or opening hours; mark them as to be verified.";
+        String arrivalInfo = arrivalLeg != null && arrivalLeg.getToStation() != null
+                ? arrivalLeg.getToStation() + " (city access ~" + (arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 30) + "m)"
+                : "Unspecified";
+        String departureInfo = departureLeg != null && departureLeg.getFromStation() != null
+                ? departureLeg.getFromStation() + " (city access ~" + (departureLeg.getFromAccessMin() != null ? departureLeg.getFromAccessMin() : 30) + "m)"
+                : "Unspecified";
         String userPrompt = String.format(
-                "City: %s, Days: %d, Pace: %s, Highlights: %s. Output Chinese JSON.",
-                stop.getDisplayName(), dayCount, pace == null ? "MODERATE" : pace, highlights);
+                "City: %s, Days: %d, Pace: %s, Highlights: %s, ArrivalHub: %s, DepartureHub: %s. Output Chinese JSON.",
+                stop.getDisplayName(), dayCount, pace == null ? "MODERATE" : pace, highlights, arrivalInfo, departureInfo);
 
         Optional<String> raw = modelGateway.generateJson(systemPrompt, userPrompt);
         if (raw.isEmpty()) {

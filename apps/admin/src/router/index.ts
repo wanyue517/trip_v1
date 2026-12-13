@@ -4,6 +4,7 @@ import LoginView from '@/views/LoginView.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import BannersView from '@/views/BannersView.vue'
 import KnowledgeBaseView from '@/views/KnowledgeBaseView.vue'
+import HubsView from '@/views/HubsView.vue'
 import FeedbackView from '@/views/FeedbackView.vue'
 import SkillsView from '@/views/SkillsView.vue'
 
@@ -14,6 +15,7 @@ export const router = createRouter({
     { path: '/', name: 'dashboard', component: DashboardView },
     { path: '/banners', name: 'banners', component: BannersView },
     { path: '/kb', name: 'kb', component: KnowledgeBaseView },
+    { path: '/hubs', name: 'hubs', component: HubsView },
     { path: '/feedback', name: 'feedback', component: FeedbackView },
     { path: '/skills', name: 'skills', component: SkillsView }
   ]

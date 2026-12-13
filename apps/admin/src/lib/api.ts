@@ -76,6 +76,25 @@ export interface SkillDescriptor {
   routerDescription: string
 }
 
+export interface CityHubItem {
+  id: number | string
+  cityCode: string
+  cityName: string
+  hubName: string
+  hubType: 'HSR' | 'TRAIN' | 'AIRPORT' | 'BUS' | string
+  hubTier: 'CORE' | 'MAIN' | 'SUBURB' | string
+  latitude: number
+  longitude: number
+  distanceToCenterKm: number
+  metroLines?: string
+  metroMinutes: number
+  metroCost: number
+  taxiMinutes: number
+  taxiCost: number
+  recommended: boolean
+  enabled: boolean
+}
+
 const TOKEN_KEY = 'trip_admin_token'
 const BASE_URL_KEY = 'trip_admin_base_url'
 const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'https://trip.prixz.fun'
@@ -203,6 +222,27 @@ export const adminApi = {
     return request<SkillDescriptor>(`/api/v1/admin/skills/${encodeURIComponent(skillId)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload)
+    })
+  },
+
+  listHubs(cityName?: string, hubType?: string) {
+    const params = new URLSearchParams()
+    if (cityName) params.set('cityName', cityName)
+    if (hubType) params.set('hubType', hubType)
+    const qs = params.toString()
+    return request<CityHubItem[]>(`/api/v1/admin/hubs${qs ? `?${qs}` : ''}`)
+  },
+
+  importHubs(hubs: Array<Partial<CityHubItem>>) {
+    return request<CityHubItem[]>('/api/v1/admin/hubs/import', {
+      method: 'POST',
+      body: JSON.stringify({ hubs })
+    })
+  },
+
+  deleteHub(id: number | string) {
+    return request<void>(`/api/v1/admin/hubs/${id}`, {
+      method: 'DELETE'
     })
   }
 }

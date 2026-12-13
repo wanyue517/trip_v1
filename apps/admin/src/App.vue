@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Image as ImageIcon,
   MapPin,
+  TrainFront,
   Flag,
   Cpu,
   LogOut,
@@ -22,6 +23,7 @@ const navItems = [
   { to: '/', label: '概览', icon: LayoutDashboard },
   { to: '/banners', label: '首页横幅', icon: ImageIcon },
   { to: '/kb', label: '城市知识库', icon: MapPin },
+  { to: '/hubs', label: '交通枢纽', icon: TrainFront },
   { to: '/feedback', label: '用户纠错', icon: Flag },
   { to: '/skills', label: 'AI 技能', icon: Cpu }
 ]

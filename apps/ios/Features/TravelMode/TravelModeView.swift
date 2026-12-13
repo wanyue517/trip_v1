@@ -255,11 +255,12 @@ public struct TravelModeView: View {
 
                     Spacer()
 
+                    let navTarget = trip.navigationTarget(for: stop)
                     NavigationLink {
                         InAppNavigationView(
-                            destinationName: stop.displayName,
-                            destinationCoordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
-                            subtitle: stop.province
+                            destinationName: navTarget.name,
+                            destinationCoordinate: CLLocationCoordinate2D(latitude: navTarget.latitude, longitude: navTarget.longitude),
+                            subtitle: navTarget.subtitle
                         )
                     } label: {
                         Image(systemName: "location.north.line.fill")

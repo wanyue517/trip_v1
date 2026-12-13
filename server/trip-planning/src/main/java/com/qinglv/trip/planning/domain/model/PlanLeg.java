@@ -20,6 +20,15 @@ public class PlanLeg {
     private String mode; // RAIL, FLIGHT, DRIVE, BUS
     private String fromStation;
     private String toStation;
+    private Double fromHubLat;
+    private Double fromHubLng;
+    private Double toHubLat;
+    private Double toHubLng;
+    private Integer fromAccessMin;
+    private BigDecimal fromAccessCost;
+    private Integer toAccessMin;
+    private BigDecimal toAccessCost;
+    private String hubNote;
     private Integer durationMinutes;
     private Integer transferBufferMinutes;
     private BigDecimal priceMin;

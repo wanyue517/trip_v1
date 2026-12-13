@@ -141,6 +141,15 @@ public class TripService {
             entity.setMode(leg.getMode());
             entity.setFromStation(leg.getFromStation());
             entity.setToStation(leg.getToStation());
+            entity.setFromHubLat(leg.getFromHubLat());
+            entity.setFromHubLng(leg.getFromHubLng());
+            entity.setToHubLat(leg.getToHubLat());
+            entity.setToHubLng(leg.getToHubLng());
+            entity.setFromAccessMin(leg.getFromAccessMin());
+            entity.setFromAccessCost(leg.getFromAccessCost());
+            entity.setToAccessMin(leg.getToAccessMin());
+            entity.setToAccessCost(leg.getToAccessCost());
+            entity.setHubNote(leg.getHubNote());
             entity.setDurationMin(leg.getDurationMinutes());
             entity.setPriceMin(leg.getPriceMin());
             entity.setPriceMax(leg.getPriceMax());

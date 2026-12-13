@@ -21,6 +21,15 @@ public class TransportLeg {
     private String mode;
     private String fromStation;
     private String toStation;
+    private Double fromHubLat;
+    private Double fromHubLng;
+    private Double toHubLat;
+    private Double toHubLng;
+    private Integer fromAccessMin;
+    private BigDecimal fromAccessCost;
+    private Integer toAccessMin;
+    private BigDecimal toAccessCost;
+    private String hubNote;
     private Integer durationMin;
     private BigDecimal priceMin;
     private BigDecimal priceMax;

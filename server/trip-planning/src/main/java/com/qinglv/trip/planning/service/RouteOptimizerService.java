@@ -25,6 +25,7 @@ public class RouteOptimizerService {
 
     private final MapGateway mapGateway;
     private final TransportGateway transportGateway;
+    private final CityHubService cityHubService;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
@@ -217,13 +218,28 @@ public class RouteOptimizerService {
             PlanNode to = nodes.get(i + 1);
             List<TransportOption> options = transportGateway.queryOptions(from.getName(), to.getName(), intent.getForbiddenModes());
             TransportOption chosen = pickOption(options, budgetOptimized);
+
+            CityHubService.ResolvedHub fromHub = cityHubService.selectBestHub(
+                    from.getName(), chosen.getMode(), budgetOptimized,
+                    chosen.getFromStation(), from.getLatitude(), from.getLongitude());
+            CityHubService.ResolvedHub toHub = cityHubService.selectBestHub(
+                    to.getName(), chosen.getMode(), budgetOptimized,
+                    chosen.getToStation(), to.getLatitude(), to.getLongitude());
+
+            int accessMinutes = fromHub.accessMinutes() + toHub.accessMinutes();
+            BigDecimal accessCost = fromHub.accessCost().add(toHub.accessCost());
             int legMinutes = (chosen.getDurationMinutes() != null ? chosen.getDurationMinutes() : 120)
-                    + (chosen.getTransferBufferMinutes() != null ? chosen.getTransferBufferMinutes() : 30);
+                    + (chosen.getTransferBufferMinutes() != null ? chosen.getTransferBufferMinutes() : 30)
+                    + accessMinutes;
             totalTravelMinutes += legMinutes;
-            BigDecimal pMin = chosen.getPriceMin() != null ? chosen.getPriceMin() : BigDecimal.valueOf(150);
-            BigDecimal pMax = chosen.getPriceMax() != null ? chosen.getPriceMax() : BigDecimal.valueOf(260);
-            transportMin = transportMin.add(pMin.multiply(BigDecimal.valueOf(travelers)));
-            transportMax = transportMax.add(pMax.multiply(BigDecimal.valueOf(travelers)));
+
+            BigDecimal fareAdjust = BigDecimal.valueOf(fromHub.fareAdjustment() + toHub.fareAdjustment());
+            BigDecimal pMin = (chosen.getPriceMin() != null ? chosen.getPriceMin() : BigDecimal.valueOf(150))
+                    .add(fareAdjust).max(BigDecimal.valueOf(30));
+            BigDecimal pMax = (chosen.getPriceMax() != null ? chosen.getPriceMax() : BigDecimal.valueOf(260))
+                    .add(fareAdjust).max(pMin);
+            transportMin = transportMin.add(pMin.add(accessCost).multiply(BigDecimal.valueOf(travelers)));
+            transportMax = transportMax.add(pMax.add(accessCost).multiply(BigDecimal.valueOf(travelers)));
 
             legs.add(PlanLeg.builder()
                     .key("l" + (i + 1))
@@ -232,8 +248,17 @@ public class RouteOptimizerService {
                     .fromName(from.getName())
                     .toName(to.getName())
                     .mode(chosen.getMode())
-                    .fromStation(chosen.getFromStation())
-                    .toStation(chosen.getToStation())
+                    .fromStation(fromHub.hubName())
+                    .toStation(toHub.hubName())
+                    .fromHubLat(fromHub.latitude())
+                    .fromHubLng(fromHub.longitude())
+                    .toHubLat(toHub.latitude())
+                    .toHubLng(toHub.longitude())
+                    .fromAccessMin(fromHub.accessMinutes())
+                    .fromAccessCost(fromHub.accessCost())
+                    .toAccessMin(toHub.accessMinutes())
+                    .toAccessCost(toHub.accessCost())
+                    .hubNote(fromHub.formatAccessBrief() + " → " + toHub.formatAccessBrief())
                     .durationMinutes(chosen.getDurationMinutes())
                     .transferBufferMinutes(chosen.getTransferBufferMinutes())
                     .priceMin(pMin)

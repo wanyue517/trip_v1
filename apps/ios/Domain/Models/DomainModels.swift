@@ -241,6 +241,15 @@ public struct PlanLeg: Codable, Identifiable {
     public let mode: String
     public let fromStation: String?
     public let toStation: String?
+    public let fromHubLat: Double?
+    public let fromHubLng: Double?
+    public let toHubLat: Double?
+    public let toHubLng: Double?
+    public let fromAccessMin: Int?
+    public let fromAccessCost: Double?
+    public let toAccessMin: Int?
+    public let toAccessCost: Double?
+    public let hubNote: String?
     public let durationMinutes: Int?
     public let transferBufferMinutes: Int?
     public let priceMin: Double?
@@ -315,11 +324,48 @@ public struct TransportLegItem: Codable, Identifiable {
     public let mode: String
     public let fromStation: String?
     public let toStation: String?
+    public let fromHubLat: Double?
+    public let fromHubLng: Double?
+    public let toHubLat: Double?
+    public let toHubLng: Double?
+    public let fromAccessMin: Int?
+    public let fromAccessCost: Double?
+    public let toAccessMin: Int?
+    public let toAccessCost: Double?
+    public let hubNote: String?
     public let durationMin: Int?
     public let priceMin: Double?
     public let priceMax: Double?
     public let verification: String
     public let geometryType: String
+}
+
+public struct NavigationTarget {
+    public let name: String
+    public let subtitle: String?
+    public let latitude: Double
+    public let longitude: Double
+}
+
+public extension TripDetail {
+    func navigationTarget(for stop: CityStopItem) -> NavigationTarget {
+        if stop.role == "ORIGIN",
+           let outLeg = legs.first(where: { $0.fromNodeKey == stop.nodeKey }),
+           let hub = outLeg.fromStation, !hub.isEmpty {
+            let lat = outLeg.fromHubLat ?? stop.latitude
+            let lng = outLeg.fromHubLng ?? stop.longitude
+            let sub = outLeg.fromAccessMin.map { "出发枢纽 · 市内约\($0)分" } ?? "出发枢纽"
+            return NavigationTarget(name: hub, subtitle: sub, latitude: lat, longitude: lng)
+        }
+        if let inLeg = legs.first(where: { $0.toNodeKey == stop.nodeKey }),
+           let hub = inLeg.toStation, !hub.isEmpty {
+            let lat = inLeg.toHubLat ?? stop.latitude
+            let lng = inLeg.toHubLng ?? stop.longitude
+            let sub = inLeg.toAccessMin.map { "到达枢纽 · 进城约\($0)分" } ?? "到达枢纽"
+            return NavigationTarget(name: hub, subtitle: sub, latitude: lat, longitude: lng)
+        }
+        return NavigationTarget(name: stop.displayName, subtitle: stop.province, latitude: stop.latitude, longitude: stop.longitude)
+    }
 }
 
 // MARK: - City Guide (Phase B)

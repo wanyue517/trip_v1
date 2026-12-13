@@ -1,0 +1,275 @@
+package com.qinglv.trip.planning.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qinglv.trip.common.util.IdGenerator;
+import com.qinglv.trip.infrastructure.gateway.MapGateway;
+import com.qinglv.trip.infrastructure.model.PlaceCandidate;
+import com.qinglv.trip.planning.domain.entity.KbCityHub;
+import com.qinglv.trip.planning.mapper.KbCityHubMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Multi-hub transport resolver and door-to-door hub selector.
+ * Resolves exact station/airport coordinates and urban access cost/time from kb_city_hub
+ * (admin-managed DB) or falls back to live MapGateway POI lookup when a city has no DB hubs yet.
+ */
+@Service
+@RequiredArgsConstructor
+public class CityHubService {
+
+    private final KbCityHubMapper hubMapper;
+    private final MapGateway mapGateway;
+
+    public List<KbCityHub> findEnabledHubs(String cityName, String mode) {
+        if (cityName == null || cityName.isBlank()) {
+            return List.of();
+        }
+        String normalizedCity = normalizeCityName(cityName);
+        LambdaQueryWrapper<KbCityHub> wrapper = new LambdaQueryWrapper<KbCityHub>()
+                .eq(KbCityHub::getCityName, normalizedCity)
+                .eq(KbCityHub::getEnabled, true);
+
+        if ("FLIGHT".equalsIgnoreCase(mode)) {
+            wrapper.eq(KbCityHub::getHubType, "AIRPORT");
+        } else if ("RAIL".equalsIgnoreCase(mode)) {
+            wrapper.in(KbCityHub::getHubType, List.of("HSR", "TRAIN"));
+        } else if ("BUS".equalsIgnoreCase(mode)) {
+            wrapper.eq(KbCityHub::getHubType, "BUS");
+        }
+        return hubMapper.selectList(wrapper);
+    }
+
+    /**
+     * Selects the best hub for a city under the given planning strategy by evaluating
+     * door-to-door total cost (estimated fare adjustment + urban access cost) and access time.
+     *
+     * @param cityName        City name
+     * @param mode            RAIL / FLIGHT / BUS / DRIVE
+     * @param budgetOptimized true for BUDGET_COMFORT, false for EFFICIENCY / EN_ROUTE_DEPTH
+     * @param preferredName   Optional station name hint from transport gateway
+     * @param fallbackLat     City center latitude fallback
+     * @param fallbackLng     City center longitude fallback
+     */
+    public ResolvedHub selectBestHub(String cityName,
+                                     String mode,
+                                     boolean budgetOptimized,
+                                     String preferredName,
+                                     Double fallbackLat,
+                                     Double fallbackLng) {
+        List<KbCityHub> hubs = findEnabledHubs(cityName, mode);
+        if (!hubs.isEmpty()) {
+            KbCityHub selected = hubs.stream()
+                    .min(Comparator.comparingDouble(h -> doorToDoorPenalty(h, budgetOptimized)))
+                    .orElse(hubs.get(0));
+            return toResolvedHub(selected, budgetOptimized);
+        }
+
+        // Fallback: live MapGateway POI lookup for "<city>高铁站" / "<city>机场" / "<city>站"
+        String suffix = "FLIGHT".equalsIgnoreCase(mode) ? "国际机场" : "高铁站";
+        String queryName = (preferredName != null && !preferredName.isBlank())
+                ? preferredName
+                : normalizeCityName(cityName) + suffix;
+
+        List<PlaceCandidate> poiMatches = mapGateway.searchPlaces(queryName);
+        if (!poiMatches.isEmpty()) {
+            PlaceCandidate poi = poiMatches.get(0);
+            if (poi.getLatitude() != 0.0 && poi.getLongitude() != 0.0) {
+                boolean isAirport = "FLIGHT".equalsIgnoreCase(mode);
+                return new ResolvedHub(
+                        poi.getName(),
+                        isAirport ? "AIRPORT" : "HSR",
+                        "MAIN",
+                        poi.getLatitude(),
+                        poi.getLongitude(),
+                        null,
+                        isAirport ? 45 : 25,
+                        BigDecimal.valueOf(isAirport ? 25 : 6),
+                        isAirport ? 40 : 25,
+                        BigDecimal.valueOf(isAirport ? 90 : 35),
+                        0.0
+                );
+            }
+        }
+
+        boolean isAirport = "FLIGHT".equalsIgnoreCase(mode);
+        return new ResolvedHub(
+                queryName,
+                isAirport ? "AIRPORT" : "HSR",
+                "MAIN",
+                fallbackLat,
+                fallbackLng,
+                null,
+                isAirport ? 45 : 25,
+                BigDecimal.valueOf(isAirport ? 20 : 5),
+                isAirport ? 40 : 25,
+                BigDecimal.valueOf(isAirport ? 85 : 35),
+                0.0
+        );
+    }
+
+    public Optional<KbCityHub> findByCityAndHubName(String cityName, String hubName) {
+        if (cityName == null || hubName == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(hubMapper.selectOne(new LambdaQueryWrapper<KbCityHub>()
+                .eq(KbCityHub::getCityName, normalizeCityName(cityName))
+                .eq(KbCityHub::getHubName, hubName.trim())
+                .last("LIMIT 1")));
+    }
+
+    public List<KbCityHub> listAllAdmin(String cityName, String hubType) {
+        LambdaQueryWrapper<KbCityHub> wrapper = new LambdaQueryWrapper<KbCityHub>()
+                .orderByAsc(KbCityHub::getCityName, KbCityHub::getHubType, KbCityHub::getDistanceToCenterKm);
+        if (cityName != null && !cityName.isBlank()) {
+            wrapper.eq(KbCityHub::getCityName, normalizeCityName(cityName));
+        }
+        if (hubType != null && !hubType.isBlank()) {
+            wrapper.eq(KbCityHub::getHubType, hubType.trim().toUpperCase());
+        }
+        return hubMapper.selectList(wrapper);
+    }
+
+    public KbCityHub saveOrUpdateHub(KbCityHub hub) {
+        hub.setCityName(normalizeCityName(hub.getCityName()));
+        if (hub.getId() == null) {
+            hub.setId(IdGenerator.nextId());
+        }
+        if (hub.getHubTier() == null || hub.getHubTier().isBlank()) {
+            hub.setHubTier("MAIN");
+        }
+        if (hub.getDistanceToCenterKm() == null) {
+            hub.setDistanceToCenterKm(8.0);
+        }
+        if (hub.getMetroMinutes() == null) {
+            hub.setMetroMinutes(25);
+        }
+        if (hub.getMetroCost() == null) {
+            hub.setMetroCost(BigDecimal.valueOf(5));
+        }
+        if (hub.getTaxiMinutes() == null) {
+            hub.setTaxiMinutes(25);
+        }
+        if (hub.getTaxiCost() == null) {
+            hub.setTaxiCost(BigDecimal.valueOf(35));
+        }
+        if (hub.getRecommended() == null) {
+            hub.setRecommended(true);
+        }
+        if (hub.getEnabled() == null) {
+            hub.setEnabled(true);
+        }
+        if (hub.getCreatedAt() == null) {
+            hub.setCreatedAt(Instant.now());
+        }
+        hubMapper.insert(hub);
+        return hub;
+    }
+
+    public void deleteHub(Long id) {
+        hubMapper.deleteById(id);
+    }
+
+    /**
+     * Lower penalty = better hub.
+     * Evaluates real door-to-door total cost (fare delta + urban access cost) and access time.
+     * Remote SUBURB hubs with cheap intercity tickets but expensive taxi/long metro automatically
+     * lose when their real door-to-door cost/time exceeds a CORE/MAIN hub.
+     */
+    public double doorToDoorPenalty(KbCityHub hub, boolean budgetOptimized) {
+        boolean hasMetro = hub.getMetroLines() != null && !hub.getMetroLines().isBlank();
+        double accessMin = hasMetro
+                ? (hub.getMetroMinutes() != null ? hub.getMetroMinutes() : 30)
+                : (hub.getTaxiMinutes() != null ? hub.getTaxiMinutes() : 40);
+        double accessCost = hasMetro
+                ? (hub.getMetroCost() != null ? hub.getMetroCost().doubleValue() : 6.0)
+                : (hub.getTaxiCost() != null ? hub.getTaxiCost().doubleValue() : 50.0);
+        double taxiCost = hub.getTaxiCost() != null ? hub.getTaxiCost().doubleValue() : 40.0;
+
+        // Conventional TRAIN / SUBURB hubs may have slightly lower ticket fare,
+        // represented as a small fare credit (-25 CNY) only in budget mode, while still paying full access cost!
+        double fareDelta = 0.0;
+        if (budgetOptimized && "TRAIN".equalsIgnoreCase(hub.getHubType())) {
+            fareDelta = -25.0;
+        } else if (budgetOptimized && "SUBURB".equalsIgnoreCase(hub.getHubTier())) {
+            fareDelta = -20.0;
+        }
+
+        double effectiveAccessCost = hasMetro ? (accessCost * 0.6 + taxiCost * 0.4) : taxiCost;
+        double tierPenalty = switch (hub.getHubTier() == null ? "MAIN" : hub.getHubTier().toUpperCase()) {
+            case "CORE" -> 0.0;
+            case "MAIN" -> 8.0;
+            case "SUBURB" -> budgetOptimized ? 28.0 : 55.0;
+            default -> 15.0;
+        };
+
+        if (budgetOptimized) {
+            // Budget mode weights real door-to-door money heavily, but still penalizes excessive time
+            return (fareDelta + effectiveAccessCost) * 1.4 + accessMin * 0.8 + tierPenalty;
+        } else {
+            // Efficiency/Comfort mode weights time & metro convenience heavily
+            return accessMin * 1.8 + effectiveAccessCost * 0.6 + tierPenalty + (hasMetro ? -10.0 : 18.0);
+        }
+    }
+
+    private ResolvedHub toResolvedHub(KbCityHub h, boolean budgetOptimized) {
+        boolean hasMetro = h.getMetroLines() != null && !h.getMetroLines().isBlank();
+        int accessMin = hasMetro
+                ? (h.getMetroMinutes() != null ? h.getMetroMinutes() : 25)
+                : (h.getTaxiMinutes() != null ? h.getTaxiMinutes() : 35);
+        BigDecimal accessCost = hasMetro
+                ? (h.getMetroCost() != null ? h.getMetroCost() : BigDecimal.valueOf(5))
+                : (h.getTaxiCost() != null ? h.getTaxiCost() : BigDecimal.valueOf(40));
+        double fareAdjustment = 0.0;
+        if (budgetOptimized && "TRAIN".equalsIgnoreCase(h.getHubType())) {
+            fareAdjustment = -30.0;
+        }
+        return new ResolvedHub(
+                h.getHubName(),
+                h.getHubType(),
+                h.getHubTier(),
+                h.getLatitude(),
+                h.getLongitude(),
+                h.getMetroLines(),
+                accessMin,
+                accessCost,
+                h.getTaxiMinutes() != null ? h.getTaxiMinutes() : accessMin,
+                h.getTaxiCost() != null ? h.getTaxiCost() : accessCost,
+                fareAdjustment
+        );
+    }
+
+    private String normalizeCityName(String name) {
+        String trimmed = name.trim();
+        return trimmed.endsWith("市") && trimmed.length() > 2
+                ? trimmed.substring(0, trimmed.length() - 1)
+                : trimmed;
+    }
+
+    public record ResolvedHub(
+            String hubName,
+            String hubType,
+            String hubTier,
+            Double latitude,
+            Double longitude,
+            String metroLines,
+            int accessMinutes,
+            BigDecimal accessCost,
+            int taxiMinutes,
+            BigDecimal taxiCost,
+            double fareAdjustment
+    ) {
+        public String formatAccessBrief() {
+            String via = (metroLines != null && !metroLines.isBlank())
+                    ? "地铁" + metroLines + "约" + accessMinutes + "分"
+                    : "打车约" + taxiMinutes + "分/¥" + taxiCost.intValue();
+            return hubName + "（" + via + "）";
+        }
+    }
+}

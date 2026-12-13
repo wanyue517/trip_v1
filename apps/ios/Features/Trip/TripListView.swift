@@ -285,15 +285,17 @@ public struct TripDetailView: View {
                                                 }
                                                 .buttonStyle(.plain)
                                             }
+                                            let navTarget = trip.navigationTarget(for: stop)
                                             NavigationLink {
                                                 InAppNavigationView(
-                                                    destinationName: stop.displayName,
-                                                    destinationCoordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
-                                                    subtitle: stop.province
+                                                    destinationName: navTarget.name,
+                                                    destinationCoordinate: CLLocationCoordinate2D(latitude: navTarget.latitude, longitude: navTarget.longitude),
+                                                    subtitle: navTarget.subtitle
                                                 )
                                             } label: {
-                                                Label("导航", systemImage: "location.north.line.fill")
+                                                Label(stop.role == "ORIGIN" ? navTarget.name : "导航", systemImage: "location.north.line.fill")
                                                     .font(AppFont.labelSm)
+                                                    .lineLimit(1)
                                                     .foregroundStyle(AppColor.primary)
                                                     .padding(.horizontal, 10)
                                                     .frame(height: 30)
@@ -306,22 +308,30 @@ public struct TripDetailView: View {
                                 }
 
                                 if let leg = nextLeg, !isLast {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: leg.mode == "FLIGHT" ? "airplane" : "tram.fill")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(AppColor.primary)
-                                        Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
-                                            .font(AppFont.labelSm)
-                                            .foregroundStyle(AppColor.textSecondary)
-                                            .lineLimit(1)
-                                        Spacer()
-                                        Text("约\(leg.durationMin ?? 90)分")
-                                            .font(AppFont.labelSm)
-                                            .foregroundStyle(AppColor.textTertiary)
-                                        if let minP = leg.priceMin {
-                                            Text("¥\(Int(minP))起")
-                                                .font(AppFont.labelSm)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: leg.mode == "FLIGHT" ? "airplane" : "tram.fill")
+                                                .font(.system(size: 11, weight: .semibold))
                                                 .foregroundStyle(AppColor.primary)
+                                            Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
+                                                .font(AppFont.labelSm)
+                                                .foregroundStyle(AppColor.textSecondary)
+                                                .lineLimit(1)
+                                            Spacer()
+                                            Text("约\(leg.durationMin ?? 90)分")
+                                                .font(AppFont.labelSm)
+                                                .foregroundStyle(AppColor.textTertiary)
+                                            if let minP = leg.priceMin {
+                                                Text("¥\(Int(minP))起")
+                                                    .font(AppFont.labelSm)
+                                                    .foregroundStyle(AppColor.primary)
+                                            }
+                                        }
+                                        if let note = leg.hubNote, !note.isEmpty {
+                                            Text(note)
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(AppColor.textTertiary)
+                                                .lineLimit(1)
                                         }
                                     }
                                     .padding(.horizontal, 12)

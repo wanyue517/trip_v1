@@ -6,6 +6,7 @@ import com.qinglv.trip.itinerary.domain.entity.DayPlan;
 import com.qinglv.trip.itinerary.domain.entity.HotelZone;
 import com.qinglv.trip.itinerary.domain.entity.KbCityGuideEntry;
 import com.qinglv.trip.itinerary.domain.entity.PlanItem;
+import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -23,7 +24,8 @@ public class CityPlanTemplateBuilder {
     }
 
     public List<DayDraft> buildDays(CityStop stop, List<String> highlights, List<KbCityGuideEntry> kbEntries,
-                                    Long versionId, LocalDate arrival, String pace) {
+                                    Long versionId, LocalDate arrival, String pace,
+                                    TransportLeg arrivalLeg, TransportLeg departureLeg) {
         int dayCount = Math.max(1, stop.getStayNights() == null ? 1 : stop.getStayNights());
         int spotsPerDay = "RELAXED".equals(pace) ? 1 : ("INTENSIVE".equals(pace) ? 3 : 2);
 
@@ -56,15 +58,36 @@ public class CityPlanTemplateBuilder {
 
             List<PlanItem> items = new ArrayList<>();
             int seq = 1;
-            for (int s = 0; s < spotsPerDay; s++) {
+
+            // Day 1: couple with exact arrival hub (transfer into city + drop luggage)
+            if (d == 0 && arrivalLeg != null && arrivalLeg.getToStation() != null && !arrivalLeg.getToStation().isBlank()) {
+                int accessMin = arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 30;
+                int accessCost = arrivalLeg.getToAccessCost() != null ? arrivalLeg.getToAccessCost().intValue() : 10;
+                PlanItem hubArrival = neutralItem(day, seq++, "REST",
+                        arrivalLeg.getToStation() + " → 市区酒店",
+                        "09:00", Math.max(20, accessMin), stop);
+                hubArrival.setNotes("进城接驳约 " + accessMin + " 分钟，估算 ¥" + accessCost);
+                if (arrivalLeg.getToHubLat() != null && arrivalLeg.getToHubLng() != null) {
+                    hubArrival.setLatitude(arrivalLeg.getToHubLat());
+                    hubArrival.setLongitude(arrivalLeg.getToHubLng());
+                }
+                items.add(hubArrival);
+            }
+
+            int daySpotQuota = (d == 0 && arrivalLeg != null && arrivalLeg.getToAccessMin() != null && arrivalLeg.getToAccessMin() >= 50)
+                    ? Math.max(1, spotsPerDay - 1)
+                    : spotsPerDay;
+
+            for (int s = 0; s < daySpotQuota; s++) {
+                String slotTime = (d == 0 && s == 0 && arrivalLeg != null && arrivalLeg.getToStation() != null) ? "10:30" : slots[s];
                 if (!kbSpots.isEmpty()) {
                     KbCityGuideEntry entry = kbSpots.get(spotCursor % kbSpots.size());
                     spotCursor++;
-                    items.add(fromKbEntry(day, seq++, entry, slots[s], stop));
+                    items.add(fromKbEntry(day, seq++, entry, slotTime, stop));
                 } else {
                     String name = fallbackSpots.get(spotCursor % fallbackSpots.size());
                     spotCursor++;
-                    items.add(neutralItem(day, seq++, "SPOT", name, slots[s], 120, stop));
+                    items.add(neutralItem(day, seq++, "SPOT", name, slotTime, 120, stop));
                 }
 
                 if (s == 0) {
@@ -78,22 +101,37 @@ public class CityPlanTemplateBuilder {
                 }
             }
 
-            PlanItem dinner;
-            if (kbFoods.size() > 1) {
-                KbCityGuideEntry dinnerKb = kbFoods.get(foodCursor % kbFoods.size());
-                foodCursor++;
-                dinner = fromKbEntry(day, seq, dinnerKb, "18:30", stop);
+            // Final day: couple with exact departure hub (reserve transit & security buffer)
+            if (d == dayCount - 1 && departureLeg != null && departureLeg.getFromStation() != null && !departureLeg.getFromStation().isBlank()) {
+                int accessMin = departureLeg.getFromAccessMin() != null ? departureLeg.getFromAccessMin() : 30;
+                int accessCost = departureLeg.getFromAccessCost() != null ? departureLeg.getFromAccessCost().intValue() : 10;
+                PlanItem hubDepart = neutralItem(day, seq, "REST",
+                        "前往 " + departureLeg.getFromStation(),
+                        "17:30", Math.max(30, accessMin), stop);
+                hubDepart.setNotes("返程/下一站出发，市内去站约 " + accessMin + " 分钟，估算 ¥" + accessCost);
+                if (departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null) {
+                    hubDepart.setLatitude(departureLeg.getFromHubLat());
+                    hubDepart.setLongitude(departureLeg.getFromHubLng());
+                }
+                items.add(hubDepart);
             } else {
-                dinner = neutralItem(day, seq, "FOOD", "晚餐与自由活动（可选）", "18:30", 90, stop);
+                PlanItem dinner;
+                if (kbFoods.size() > 1) {
+                    KbCityGuideEntry dinnerKb = kbFoods.get(foodCursor % kbFoods.size());
+                    foodCursor++;
+                    dinner = fromKbEntry(day, seq, dinnerKb, "18:30", stop);
+                } else {
+                    dinner = neutralItem(day, seq, "FOOD", "晚餐与自由活动（可选）", "18:30", 90, stop);
+                }
+                dinner.setOptionalItem(true);
+                items.add(dinner);
             }
-            dinner.setOptionalItem(true);
-            items.add(dinner);
             drafts.add(new DayDraft(day, items));
         }
         return drafts;
     }
 
-    public List<HotelZone> buildHotelZones(CityStop stop, List<KbCityGuideEntry> kbEntries, Long versionId) {
+    public List<HotelZone> buildHotelZones(CityStop stop, List<KbCityGuideEntry> kbEntries, Long versionId, TransportLeg arrivalLeg) {
         List<KbCityGuideEntry> kbZones = kbEntries.stream()
                 .filter(e -> "HOTEL_ZONE".equals(e.getCategory()))
                 .toList();
@@ -109,8 +147,14 @@ public class CityPlanTemplateBuilder {
                     Boolean.TRUE.equals(e.getRecommended())
             )).toList();
         }
+        String hubTransit = (arrivalLeg != null && arrivalLeg.getToStation() != null)
+                ? arrivalLeg.getToStation() + " 接驳约 " + (arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 25) + " 分"
+                : "地铁/公交便利";
+        String hubZoneName = (arrivalLeg != null && arrivalLeg.getToStation() != null)
+                ? arrivalLeg.getToStation() + "直达沿线"
+                : "交通枢纽周边";
         return List.of(
-                zone(stop, versionId, "交通枢纽周边", "便于到达与返程衔接", "参考价待查询", "地铁/公交便利", true),
+                zone(stop, versionId, hubZoneName, "到达与返程换乘最省心", "参考价待查询", hubTransit, true),
                 zone(stop, versionId, "主要游览片区周边", "缩短市内往返通勤时间", "参考价待查询", "视具体位置而定", false)
         );
     }
