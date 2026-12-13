@@ -485,7 +485,7 @@ public final class APIClient {
         let _: [String: JSONValue] = try await request(path: "/api/v1/kb/feedback", method: "POST", body: body)
     }
 
-    private func requestVoid(path: String, method: String) async throws {
+    private func requestVoid(path: String, method: String, body: [String: Any]? = nil) async throws {
         guard let url = URL(string: baseURL + path) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
         req.httpMethod = method
@@ -493,6 +493,9 @@ public final class APIClient {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token = accessToken {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
