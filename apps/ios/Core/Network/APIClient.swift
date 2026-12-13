@@ -88,12 +88,25 @@ public enum JSONValue: Codable {
     }
 }
 
+public struct SystemCapabilities: Decodable {
+    public let service: String
+    public let aiProvider: String
+    public let aiModel: String
+    public let aiLive: Bool
+    public let mapProvider: String
+    public let mapLive: Bool
+}
+
 public final class APIClient {
     public var baseURL: String
     public var accessToken: String?
 
     public init(baseURL: String = "http://127.0.0.1:8080") {
         self.baseURL = baseURL
+    }
+
+    public func fetchCapabilities() async throws -> SystemCapabilities {
+        try await request(path: "/api/v1/system/capabilities", method: "GET", requiresAuth: false)
     }
 
     public func login(username: String, password: String) async throws -> AuthTokenData {

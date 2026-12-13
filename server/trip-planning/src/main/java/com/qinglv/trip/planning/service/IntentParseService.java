@@ -1,9 +1,13 @@
 package com.qinglv.trip.planning.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinglv.trip.infrastructure.gateway.MapGateway;
+import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -18,6 +22,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class IntentParseService {
@@ -38,7 +43,29 @@ public class IntentParseService {
             "美食", "大熊猫", "熊猫", "自然", "历史", "人文", "摄影", "夜景", "古镇", "园林", "海滨", "亲子", "茶馆"
     );
 
+    private static final String INTENT_SYSTEM_PROMPT = """
+            你是中国境内旅行规划意图解析引擎。请根据已有意图 JSON 和用户最新一句话，合并输出严格 JSON 对象（不要输出任何解释或 Markdown）。
+            字段规范：
+            {
+              "origin": "出发城市名或null",
+              "mustVisit": ["必去城市名列表"],
+              "excluded": ["明确排除不去的城市名列表"],
+              "startDate": "YYYY-MM-DD或null",
+              "endDate": "YYYY-MM-DD或null",
+              "days": 整数或null,
+              "returnMode": "OPEN_JAW或ROUND_TRIP",
+              "travelers": 整数或null,
+              "budgetMax": 数字或null,
+              "forbiddenModes": ["FLIGHT","DRIVE"等禁用交通],
+              "pace": "RELAXED|MODERATE|INTENSIVE",
+              "interests": ["兴趣标签"]
+            }
+            规则：1) 保留历史有效条件，不要覆盖用户之前说过的约束；2) 明确否定的城市必须放入 excluded 且不能出现在 mustVisit；3) 不要编造用户未提及的出发地或具体日期。
+            """;
+
     private final MapGateway mapGateway;
+    private final ModelGateway modelGateway;
+    private final ObjectMapper objectMapper;
 
     public TravelIntent parseAndMerge(TravelIntent previous, String text, Map<String, Object> widgetResponse) {
         TravelIntent intent = copyOrDefault(previous);
@@ -48,11 +75,91 @@ public class IntentParseService {
         }
 
         if (text != null && !text.isBlank()) {
-            applyNaturalLanguage(intent, text);
+            boolean llmApplied = tryApplyLlmExtraction(intent, text);
+            if (!llmApplied) {
+                applyNaturalLanguage(intent, text);
+            }
         }
 
         recalculateMissingAndAssumptions(intent);
         return intent;
+    }
+
+    private boolean tryApplyLlmExtraction(TravelIntent intent, String text) {
+        if (!modelGateway.isLiveConfigured()) {
+            return false;
+        }
+        try {
+            String prevJson = objectMapper.writeValueAsString(intent);
+            String userPrompt = "当前已有意图：" + prevJson + "\n用户最新输入：" + text;
+            Optional<String> jsonOpt = modelGateway.generateJson(INTENT_SYSTEM_PROMPT, userPrompt);
+            if (jsonOpt.isEmpty()) {
+                return false;
+            }
+            JsonNode node = objectMapper.readTree(jsonOpt.get());
+
+            if (node.hasNonNull("origin") && !node.path("origin").asText().isBlank()) {
+                String origin = node.path("origin").asText().trim();
+                Optional<PlaceCandidate> resolved = mapGateway.findByNameOrCode(origin);
+                intent.setOrigin(resolved.map(PlaceCandidate::getName).orElse(origin));
+                intent.setOriginCode(resolved.map(PlaceCandidate::getCityCode).orElse(null));
+            }
+            if (node.path("excluded").isArray()) {
+                Set<String> excluded = new LinkedHashSet<>(intent.getExcluded());
+                for (JsonNode item : node.path("excluded")) {
+                    if (!item.asText().isBlank()) excluded.add(item.asText().trim());
+                }
+                intent.setExcluded(new ArrayList<>(excluded));
+            }
+            if (node.path("mustVisit").isArray()) {
+                Set<String> must = new LinkedHashSet<>(intent.getMustVisit());
+                for (JsonNode item : node.path("mustVisit")) {
+                    String city = item.asText().trim();
+                    if (!city.isBlank() && !intent.getExcluded().contains(city) && !city.equals(intent.getOrigin())) {
+                        must.add(mapGateway.findByNameOrCode(city).map(PlaceCandidate::getName).orElse(city));
+                    }
+                }
+                must.removeAll(intent.getExcluded());
+                intent.setMustVisit(new ArrayList<>(must));
+            }
+            if (node.hasNonNull("startDate") && !node.path("startDate").asText().isBlank()) {
+                intent.setStartDate(node.path("startDate").asText().trim());
+            }
+            if (node.hasNonNull("endDate") && !node.path("endDate").asText().isBlank()) {
+                intent.setEndDate(node.path("endDate").asText().trim());
+            }
+            if (node.hasNonNull("days") && node.path("days").asInt(0) > 0) {
+                intent.setDays(node.path("days").asInt());
+            }
+            if (node.hasNonNull("travelers") && node.path("travelers").asInt(0) > 0) {
+                intent.setTravelers(node.path("travelers").asInt());
+                intent.setTravelersAssumed(false);
+            }
+            if (node.hasNonNull("budgetMax") && node.path("budgetMax").asDouble(0) > 0) {
+                intent.setBudgetMax(BigDecimal.valueOf(node.path("budgetMax").asDouble()));
+            }
+            if (node.path("forbiddenModes").isArray()) {
+                Set<String> forbidden = new LinkedHashSet<>(intent.getForbiddenModes());
+                for (JsonNode item : node.path("forbiddenModes")) {
+                    if (!item.asText().isBlank()) forbidden.add(item.asText().trim().toUpperCase());
+                }
+                intent.setForbiddenModes(new ArrayList<>(forbidden));
+            }
+            if (node.hasNonNull("pace") && !node.path("pace").asText().isBlank()) {
+                intent.setPace(node.path("pace").asText().trim().toUpperCase());
+            }
+            if (node.path("interests").isArray()) {
+                Set<String> interests = new LinkedHashSet<>(intent.getInterests());
+                for (JsonNode item : node.path("interests")) {
+                    if (!item.asText().isBlank()) interests.add(item.asText().trim());
+                }
+                intent.setInterests(new ArrayList<>(interests));
+            }
+            return true;
+        } catch (Exception ex) {
+            log.warn("Failed to apply LLM intent extraction ({}), falling back to deterministic parser", ex.getMessage());
+            return false;
+        }
     }
 
     private void applyWidgetResponse(TravelIntent intent, Map<String, Object> resp) {
@@ -114,7 +221,6 @@ public class IntentParseService {
     }
 
     private void applyNaturalLanguage(TravelIntent intent, String text) {
-        // 1. Origin
         Matcher originMatcher = ORIGIN_PATTERN.matcher(text);
         if (originMatcher.find()) {
             String candidate = originMatcher.group(1);
@@ -124,7 +230,6 @@ public class IntentParseService {
             });
         }
 
-        // 2. Exclusions (must be checked before mustVisit)
         Set<String> excluded = new LinkedHashSet<>(intent.getExcluded());
         Matcher excludeMatcher = EXCLUDE_PATTERN.matcher(text);
         while (excludeMatcher.find()) {
@@ -137,7 +242,6 @@ public class IntentParseService {
         }
         intent.setExcluded(new ArrayList<>(excluded));
 
-        // 3. Must-visit cities from known catalog (excluding origin and excluded cities)
         Set<String> mustVisit = new LinkedHashSet<>(intent.getMustVisit());
         mustVisit.removeAll(excluded);
         for (PlaceCandidate city : mapGateway.listPopularCities()) {
@@ -148,7 +252,6 @@ public class IntentParseService {
                 }
             }
         }
-        // Also check non-popular cities in catalog (e.g. 乐山, 都江堰, 扬州, 丽江, 昆明, 广州)
         for (String extra : List.of("乐山", "都江堰", "扬州", "宜昌", "丽江", "昆明", "广州")) {
             if (text.contains(extra) && !extra.equals(intent.getOrigin()) && !excluded.contains(extra)
                     && !text.contains("不去" + extra) && !text.contains("移除" + extra)) {
@@ -157,7 +260,6 @@ public class IntentParseService {
         }
         intent.setMustVisit(new ArrayList<>(mustVisit));
 
-        // 4. Explicit ISO dates
         List<String> dates = new ArrayList<>();
         Matcher dateMatcher = DATE_PATTERN.matcher(text);
         while (dateMatcher.find()) {
@@ -174,7 +276,6 @@ public class IntentParseService {
             intent.setStartDate(dates.get(0));
         }
 
-        // 5. Days
         Matcher daysMatcher = DAYS_NUM_PATTERN.matcher(text);
         if (daysMatcher.find()) {
             int d = Integer.parseInt(daysMatcher.group(1));
@@ -190,7 +291,6 @@ public class IntentParseService {
             }
         }
 
-        // 6. Budget
         if (text.contains("预算") || text.contains("元") || text.contains("块") || text.contains("控制在")) {
             Matcher budgetMatcher = BUDGET_PATTERN.matcher(text);
             if (budgetMatcher.find()) {
@@ -201,7 +301,6 @@ public class IntentParseService {
             intent.setBudgetMax(current.multiply(BigDecimal.valueOf(0.8)).setScale(0, java.math.RoundingMode.HALF_UP));
         }
 
-        // 7. Forbidden transport modes
         Set<String> forbidden = new LinkedHashSet<>(intent.getForbiddenModes());
         if (text.contains("不坐飞机") || text.contains("不要飞机") || text.contains("只坐高铁")) {
             forbidden.add("FLIGHT");
@@ -211,14 +310,12 @@ public class IntentParseService {
         }
         intent.setForbiddenModes(new ArrayList<>(forbidden));
 
-        // 8. Pace
         if (text.contains("轻松") || text.contains("慢节奏") || text.contains("不想早起") || text.contains("放松")) {
             intent.setPace("RELAXED");
         } else if (text.contains("特种兵") || text.contains("紧凑") || text.contains("多玩")) {
             intent.setPace("INTENSIVE");
         }
 
-        // 9. Travelers
         Matcher travelerMatcher = TRAVELERS_PATTERN.matcher(text);
         if (travelerMatcher.find()) {
             intent.setTravelers(Integer.parseInt(travelerMatcher.group(1)));
@@ -231,7 +328,6 @@ public class IntentParseService {
             intent.setTravelersAssumed(false);
         }
 
-        // 10. Interests
         Set<String> interests = new LinkedHashSet<>(intent.getInterests());
         for (String tag : KNOWN_INTERESTS) {
             if (text.contains(tag)) {
@@ -240,7 +336,6 @@ public class IntentParseService {
         }
         intent.setInterests(new ArrayList<>(interests));
 
-        // 11. Return mode
         if (text.contains("往返") || text.contains("回程")) {
             intent.setReturnMode("ROUND_TRIP");
         }

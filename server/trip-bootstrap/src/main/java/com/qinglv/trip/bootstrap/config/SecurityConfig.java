@@ -36,6 +36,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/token/refresh",
                                 "/api/v1/places/**",
+                                "/api/v1/system/capabilities",
                                 "/actuator/health"
                         ).permitAll()
                         .anyRequest().authenticated()

@@ -12,6 +12,7 @@ public struct LocationPickerWidget: View {
 
     @State private var searchText = ""
     @State private var selectedCities: Set<String> = []
+    @State private var locationManager = LocationManager()
     @State private var cameraPosition: MapCameraPosition = .region(
         MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 31.8, longitude: 109.5),
@@ -85,20 +86,33 @@ public struct LocationPickerWidget: View {
 
                     if allowCurrentLocation {
                         Button(action: {
-                            if let wuhan = cities.first(where: { $0.name == "武汉" }) {
-                                toggleCity(wuhan)
+                            Task {
+                                if let detected = await locationManager.detectCurrentCity() {
+                                    if let matched = cities.first(where: { $0.name == detected || detected.contains($0.name) }) {
+                                        toggleCity(matched)
+                                    } else {
+                                        selectedCities = [detected]
+                                    }
+                                }
                             }
                         }) {
-                            Label("定位", systemImage: "location.fill")
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(AppColor.primary)
-                                .padding(.horizontal, 12)
-                                .frame(height: 40)
-                                .background(AppColor.primaryContainer)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                            HStack(spacing: 4) {
+                                if locationManager.isLocating {
+                                    ProgressView().scaleEffect(0.75)
+                                } else {
+                                    Image(systemName: "location.fill")
+                                }
+                                Text(locationManager.isLocating ? "定位中" : "定位")
+                            }
+                            .font(AppFont.labelMd)
+                            .foregroundStyle(AppColor.primary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(AppColor.primaryContainer)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .disabled(isSubmitted)
+                        .disabled(isSubmitted || locationManager.isLocating)
                     }
                 }
 

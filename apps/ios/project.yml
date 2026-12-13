@@ -49,5 +49,7 @@ targets:
         NSMicrophoneUsageDescription: "轻旅 AI 需要使用麦克风来实时录入您的旅行语音需求。"
         NSSpeechRecognitionUsageDescription: "轻旅 AI 需要使用语音识别将您的口述旅行计划实时转为文字。"
         NSLocationWhenInUseUsageDescription: "轻旅 AI 仅在您主动点击定位时获取出发城市或打卡位置。"
+        LSApplicationQueriesSchemes:
+          - iosamap
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

@@ -36,6 +36,9 @@ public struct FootprintPlaceholderView: View {
 
 public struct ProfileView: View {
     @Environment(AppState.self) private var appState
+    @State private var isTesting = false
+    @State private var connectionMessage: String?
+    @State private var capabilities: SystemCapabilities?
 
     public var body: some View {
         @Bindable var state = appState
@@ -77,7 +80,7 @@ public struct ProfileView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("本地演示智能体模式")
                                     .font(AppFont.bodyLg)
-                                Text("无需部署后端即可体验完整语音/地图选址/日期/推荐卡片链路")
+                                Text("关闭后将直连下方 Java 后端与真实大模型 / 高德 API")
                                     .font(AppFont.bodySm)
                                     .foregroundStyle(AppColor.textSecondary)
                             }
@@ -87,16 +90,35 @@ public struct ProfileView: View {
                         Divider()
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("后端 API 地址")
+                            Text("后端 API 地址（真机请填电脑局域网 IP 或公网域名）")
                                 .font(AppFont.labelMd)
                                 .foregroundStyle(AppColor.textSecondary)
-                            TextField("http://127.0.0.1:8080", text: $state.serverBaseURL)
+                            TextField("http://192.168.1.100:8080", text: $state.serverBaseURL)
                                 .font(AppFont.bodySm)
                                 .padding(12)
                                 .background(AppColor.bgSoft)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
+                        }
+
+                        AppButton("测试连接并登录后端", icon: "antenna.radiowaves.left.and.right", variant: .primary, fullWidth: true, isLoading: isTesting) {
+                            Task { await testAndLoginBackend() }
+                        }
+
+                        if let cap = capabilities {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 8) {
+                                    AppTag(cap.aiLive ? "AI 已接入：\(cap.aiModel)" : "AI 模拟模式", tone: cap.aiLive ? .success : .neutral)
+                                    AppTag(cap.mapLive ? "高德已接入" : "内置地图库", tone: cap.mapLive ? .success : .neutral)
+                                }
+                            }
+                        }
+
+                        if let msg = connectionMessage {
+                            Text(msg)
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(msg.contains("成功") ? AppColor.success : AppColor.error)
                         }
                     }
                 }
@@ -105,5 +127,21 @@ public struct ProfileView: View {
             .padding(.bottom, 100)
         }
         .background(AppColor.bgPage)
+    }
+
+    private func testAndLoginBackend() async {
+        isTesting = true
+        connectionMessage = nil
+        defer { isTesting = false }
+        do {
+            let cap = try await appState.apiClient.fetchCapabilities()
+            capabilities = cap
+            let token = try await appState.apiClient.login(username: "linxia", password: "123456")
+            appState.currentUser = token.user
+            appState.useOfflineDemoMode = false
+            connectionMessage = "连接并登录成功（已自动切换为真实后端模式）"
+        } catch {
+            connectionMessage = "连接失败：请确认后端已启动且地址可从手机访问"
+        }
     }
 }

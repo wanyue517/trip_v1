@@ -156,6 +156,25 @@ public struct TripDetailView: View {
                                     .font(AppFont.bodySm)
                                     .foregroundStyle(AppColor.textSecondary)
                             }
+                            HStack {
+                                Spacer()
+                                NavigationLink {
+                                    InAppNavigationView(
+                                        destinationName: stop.displayName,
+                                        destinationCoordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
+                                        subtitle: stop.province
+                                    )
+                                } label: {
+                                    Label("应用内导航", systemImage: "location.north.line.fill")
+                                        .font(AppFont.labelMd)
+                                        .foregroundStyle(AppColor.primary)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 34)
+                                        .background(AppColor.primaryContainer)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
