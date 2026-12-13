@@ -17,7 +17,7 @@ CREATE TABLE kb_city_hub (
     taxi_cost DECIMAL(8, 2) NOT NULL DEFAULT 35.00,
     recommended BOOLEAN NOT NULL DEFAULT TRUE,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_kb_hub_city ON kb_city_hub (city_name, hub_type, enabled);
