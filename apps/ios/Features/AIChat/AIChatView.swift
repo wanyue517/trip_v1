@@ -419,7 +419,7 @@ public struct AIChatView: View {
                         .clipShape(Capsule())
                 }
 
-                Text(combo.highlight)
+                Text(combo.reason)
                     .font(AppFont.bodySm)
                     .foregroundStyle(AppColor.textSecondary)
                     .multilineTextAlignment(.leading)
@@ -440,7 +440,7 @@ public struct AIChatView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppColor.surfaceElevated)
+            .background(AppColor.surfaceCard)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
