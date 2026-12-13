@@ -11,6 +11,8 @@ public final class AIChatViewModel {
     public var inputText: String = ""
     public var isSending: Bool = false
     public var latestPlans: [PlanCandidate] = []
+    public var historyConversations: [ConversationItem] = []
+    public var isLoadingHistory: Bool = false
 
     // Local intent state for seamless offline demo mode
     private var localIntent = TravelIntent(
@@ -57,6 +59,73 @@ public final class AIChatViewModel {
     public func submitWidgetResponse(_ payload: [String: Any], displayText: String) async {
         guard !isSending else { return }
         await processTurn(text: nil, widgetResponse: payload, displayText: displayText)
+    }
+
+    public func loadHistoryList() async {
+        guard !appState.useOfflineDemoMode else { return }
+        isLoadingHistory = true
+        defer { isLoadingHistory = false }
+        if let list = try? await appState.apiClient.listConversations() {
+            historyConversations = list
+        }
+    }
+
+    public func openConversation(_ item: ConversationItem) async {
+        guard !appState.useOfflineDemoMode else { return }
+        isSending = true
+        defer { isSending = false }
+        if let remoteMsgs = try? await appState.apiClient.listMessages(conversationId: item.conversationId) {
+            conversationId = item.conversationId
+            routeHeaderSummary = item.routePreview ?? item.title
+            var restored: [AgentMessageItem] = []
+            var restoredPlans: [PlanCandidate] = []
+            for m in remoteMsgs {
+                let mapped = APIClient.mapRemoteBlocks(m.blocks)
+                for b in mapped {
+                    if case .planCandidateList(_, _, let plans) = b.content, !plans.isEmpty {
+                        restoredPlans = plans
+                    }
+                }
+                restored.append(AgentMessageItem(
+                    id: m.messageId,
+                    role: m.role,
+                    content: m.content,
+                    blocks: mapped.isEmpty ? [AgentBlockItem(blockType: "TEXT", content: .text(m.content))] : mapped
+                ))
+            }
+            messages = restored.isEmpty
+                ? [AgentMessageItem(role: "ASSISTANT", content: "想去哪玩？", blocks: [AgentBlockItem(blockType: "TEXT", content: .text("想去哪玩？"))])]
+                : restored
+            latestPlans = restoredPlans
+        }
+    }
+
+    public func startNewConversation() {
+        conversationId = nil
+        latestPlans = []
+        routeHeaderSummary = ""
+        constraintHeaderSummary = ""
+        messages = [
+            AgentMessageItem(
+                role: "ASSISTANT",
+                content: "想去哪玩？",
+                blocks: [AgentBlockItem(blockType: "TEXT", content: .text("想去哪玩？"))]
+            )
+        ]
+    }
+
+    public func removeIntentChip(_ chip: IntentChip) async {
+        guard chip.removable, !isSending else { return }
+        let prompt: String
+        switch chip.key {
+        case "forbiddenFlight":
+            prompt = "取消不坐飞机的限制，重新规划"
+        case "budget":
+            prompt = "放宽预算限制，重新规划"
+        default:
+            prompt = "取消「\(chip.label)」这个限制，重新规划"
+        }
+        await sendUserText(prompt)
     }
 
     public func removeRecommendedNode(planId: String, nodeKey: String) async {

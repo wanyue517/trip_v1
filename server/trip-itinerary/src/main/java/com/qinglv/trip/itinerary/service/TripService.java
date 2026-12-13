@@ -8,12 +8,18 @@ import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.common.util.JsonCodec;
 import com.qinglv.trip.itinerary.convert.TripConvert;
 import com.qinglv.trip.itinerary.domain.entity.CityStop;
+import com.qinglv.trip.itinerary.domain.entity.DayPlan;
+import com.qinglv.trip.itinerary.domain.entity.HotelZone;
+import com.qinglv.trip.itinerary.domain.entity.PlanItem;
 import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
 import com.qinglv.trip.itinerary.domain.entity.Trip;
 import com.qinglv.trip.itinerary.domain.entity.TripVersion;
 import com.qinglv.trip.itinerary.dto.CreateTripRequest;
 import com.qinglv.trip.itinerary.dto.UpdateTripRequest;
 import com.qinglv.trip.itinerary.mapper.CityStopMapper;
+import com.qinglv.trip.itinerary.mapper.DayPlanMapper;
+import com.qinglv.trip.itinerary.mapper.HotelZoneMapper;
+import com.qinglv.trip.itinerary.mapper.PlanItemMapper;
 import com.qinglv.trip.itinerary.mapper.TransportLegMapper;
 import com.qinglv.trip.itinerary.mapper.TripMapper;
 import com.qinglv.trip.itinerary.mapper.TripVersionMapper;
@@ -41,6 +47,9 @@ public class TripService {
     private final TripVersionMapper versionMapper;
     private final CityStopMapper cityStopMapper;
     private final TransportLegMapper transportLegMapper;
+    private final DayPlanMapper dayPlanMapper;
+    private final PlanItemMapper planItemMapper;
+    private final HotelZoneMapper hotelZoneMapper;
     private final PlanningJobService planningJobService;
     private final TripConvert tripConvert;
     private final JsonCodec jsonCodec;
@@ -171,9 +180,39 @@ public class TripService {
         if (request.getState() != null && !request.getState().isBlank()) {
             trip.setState(request.getState().trim().toUpperCase());
         }
+        if (request.getStartDate() != null && !request.getStartDate().isBlank()) {
+            trip.setStartDate(LocalDate.parse(request.getStartDate().trim()));
+        }
+        if (request.getEndDate() != null && !request.getEndDate().isBlank()) {
+            trip.setEndDate(LocalDate.parse(request.getEndDate().trim()));
+        }
+        if (trip.getStartDate() != null && trip.getEndDate() != null && !trip.getEndDate().isBefore(trip.getStartDate())) {
+            int days = (int) java.time.temporal.ChronoUnit.DAYS.between(trip.getStartDate(), trip.getEndDate()) + 1;
+            trip.setTotalDays(Math.max(1, days));
+        }
         trip.setUpdatedAt(Instant.now());
         tripMapper.updateById(trip);
         return hydrateTrip(trip);
+    }
+
+    @Transactional
+    public void deleteTrip(Long ownerId, Long tripId) {
+        Trip trip = requireOwnedTrip(ownerId, tripId);
+        List<TripVersion> versions = versionMapper.selectList(
+                new LambdaQueryWrapper<TripVersion>().eq(TripVersion::getTripId, trip.getId()));
+        for (TripVersion ver : versions) {
+            List<DayPlan> days = dayPlanMapper.selectList(
+                    new LambdaQueryWrapper<DayPlan>().eq(DayPlan::getTripVersionId, ver.getId()));
+            for (DayPlan d : days) {
+                planItemMapper.delete(new LambdaQueryWrapper<PlanItem>().eq(PlanItem::getDayPlanId, d.getId()));
+            }
+            dayPlanMapper.delete(new LambdaQueryWrapper<DayPlan>().eq(DayPlan::getTripVersionId, ver.getId()));
+            hotelZoneMapper.delete(new LambdaQueryWrapper<HotelZone>().eq(HotelZone::getTripVersionId, ver.getId()));
+            cityStopMapper.delete(new LambdaQueryWrapper<CityStop>().eq(CityStop::getTripVersionId, ver.getId()));
+            transportLegMapper.delete(new LambdaQueryWrapper<TransportLeg>().eq(TransportLeg::getTripVersionId, ver.getId()));
+        }
+        versionMapper.delete(new LambdaQueryWrapper<TripVersion>().eq(TripVersion::getTripId, trip.getId()));
+        tripMapper.deleteById(trip.getId());
     }
 
     private TripDetailVO hydrateTrip(Trip trip) {

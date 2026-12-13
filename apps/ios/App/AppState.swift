@@ -31,6 +31,7 @@ public enum AppTab: Int, CaseIterable {
 public final class AppState {
     private static let baseURLKey = "qinglv_server_base_url"
     private static let tokenKey = "qinglv_access_token"
+    private static let refreshTokenKey = "qinglv_refresh_token"
     private static let offlineModeKey = "qinglv_offline_demo_mode"
     private static let currentCityKey = "qinglv_current_city"
 
@@ -86,6 +87,13 @@ public final class AppState {
         if let savedToken = UserDefaults.standard.string(forKey: Self.tokenKey), !savedToken.isEmpty {
             self.apiClient.accessToken = savedToken
             self.isLoggedIn = true
+        }
+        if let savedRefresh = UserDefaults.standard.string(forKey: Self.refreshTokenKey), !savedRefresh.isEmpty {
+            self.apiClient.refreshToken = savedRefresh
+        }
+        self.apiClient.onTokenRefreshed = { access, refresh in
+            UserDefaults.standard.set(access, forKey: Self.tokenKey)
+            UserDefaults.standard.set(refresh, forKey: Self.refreshTokenKey)
         }
     }
 
@@ -155,6 +163,7 @@ public final class AppState {
         isLoggedIn = true
         connectionError = nil
         UserDefaults.standard.set(data.accessToken, forKey: Self.tokenKey)
+        UserDefaults.standard.set(data.refreshToken, forKey: Self.refreshTokenKey)
         await refreshTrips()
         await refreshFootprints()
     }
@@ -170,8 +179,30 @@ public final class AppState {
         isLoggedIn = true
         connectionError = nil
         UserDefaults.standard.set(data.accessToken, forKey: Self.tokenKey)
+        UserDefaults.standard.set(data.refreshToken, forKey: Self.refreshTokenKey)
         await refreshTrips()
         await refreshFootprints()
+    }
+
+    public func updateTripDetails(tripId: String, title: String, startDate: String?, endDate: String?) async throws -> TripDetail {
+        let updated = try await apiClient.updateTrip(tripId: tripId, title: title, startDate: startDate, endDate: endDate)
+        if let idx = trips.firstIndex(where: { $0.tripId == tripId }) {
+            trips[idx] = updated
+        }
+        if latestConfirmedTrip?.tripId == tripId {
+            latestConfirmedTrip = updated
+        }
+        return updated
+    }
+
+    public func deleteTrip(tripId: String) async throws {
+        if !useOfflineDemoMode {
+            try await apiClient.deleteTrip(tripId: tripId)
+        }
+        trips.removeAll { $0.tripId == tripId }
+        if latestConfirmedTrip?.tripId == tripId {
+            latestConfirmedTrip = trips.first
+        }
     }
 
     public func updateUserPreferences(budgetPref: String, transportPref: String, pacePref: String) async throws {
@@ -193,12 +224,14 @@ public final class AppState {
 
     private func clearLocalSession() {
         apiClient.accessToken = nil
+        apiClient.refreshToken = nil
         isLoggedIn = false
         trips = []
         latestConfirmedTrip = nil
         footprintSummary = nil
         selectedTab = .home
         UserDefaults.standard.removeObject(forKey: Self.tokenKey)
+        UserDefaults.standard.removeObject(forKey: Self.refreshTokenKey)
     }
 
     public func refreshTrips() async {

@@ -18,6 +18,7 @@ public struct AIChatView: View {
     let onPlanConfirmed: (TripDetail) -> Void
 
     @State private var didBootstrapPrompt = false
+    @State private var showHistorySheet = false
 
     public init(
         appState: AppState,
@@ -80,6 +81,22 @@ public struct AIChatView: View {
                 await vm.sendUserText(prompt)
             }
         }
+        .sheet(isPresented: $showHistorySheet) {
+            ConversationHistorySheet(
+                conversations: vm.historyConversations,
+                isLoading: vm.isLoadingHistory,
+                activeConversationId: vm.conversationId,
+                onNewChat: {
+                    vm.startNewConversation()
+                    showHistorySheet = false
+                },
+                onSelect: { item in
+                    showHistorySheet = false
+                    Task { await vm.openConversation(item) }
+                }
+            )
+            .presentationDetents([.medium, .large])
+        }
     }
 
     private var headerBar: some View {
@@ -110,20 +127,35 @@ public struct AIChatView: View {
 
                 Spacer()
 
-                Button(action: {
-                    if !vm.latestPlans.isEmpty {
-                        onOpenAllPlans(vm.latestPlans)
+                HStack(spacing: 8) {
+                    Button(action: {
+                        showHistorySheet = true
+                        Task { await vm.loadHistoryList() }
+                    }) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(AppColor.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(AppColor.bgSoft)
+                            .clipShape(Circle())
                     }
-                }) {
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(vm.latestPlans.isEmpty ? AppColor.textTertiary : AppColor.primary)
-                        .frame(width: 36, height: 36)
-                        .background(AppColor.bgSoft)
-                        .clipShape(Circle())
+                    .buttonStyle(.plain)
+
+                    Button(action: {
+                        if !vm.latestPlans.isEmpty {
+                            onOpenAllPlans(vm.latestPlans)
+                        }
+                    }) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(vm.latestPlans.isEmpty ? AppColor.textTertiary : AppColor.primary)
+                            .frame(width: 36, height: 36)
+                            .background(AppColor.bgSoft)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(vm.latestPlans.isEmpty)
                 }
-                .buttonStyle(.plain)
-                .disabled(vm.latestPlans.isEmpty)
             }
 
             // Quiet tonal route summary strip (no stacked shadow)
@@ -230,7 +262,16 @@ public struct AIChatView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(chips) { chip in
-                                AppTag(chip.label, tone: mapTone(chip.tone))
+                                if chip.removable {
+                                    Button {
+                                        Task { await vm.removeIntentChip(chip) }
+                                    } label: {
+                                        AppTag(chip.label, icon: "xmark", tone: mapTone(chip.tone))
+                                    }
+                                    .buttonStyle(.plain)
+                                } else {
+                                    AppTag(chip.label, tone: mapTone(chip.tone))
+                                }
                             }
                         }
                     }
@@ -490,6 +531,68 @@ public struct AIChatView: View {
         case "neutral": return .neutral
         case "success": return .success
         default: return .primary
+        }
+    }
+}
+
+private struct ConversationHistorySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let conversations: [ConversationItem]
+    let isLoading: Bool
+    let activeConversationId: String?
+    let onNewChat: () -> Void
+    let onSelect: (ConversationItem) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if isLoading {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                } else if conversations.isEmpty {
+                    Text("暂无历史对话")
+                        .font(AppFont.bodyMd)
+                        .foregroundStyle(AppColor.textSecondary)
+                } else {
+                    ForEach(conversations) { item in
+                        Button {
+                            onSelect(item)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.title)
+                                        .font(AppFont.labelLg)
+                                        .foregroundStyle(AppColor.textPrimary)
+                                    if let preview = item.routePreview, !preview.isEmpty {
+                                        Text(preview)
+                                            .font(AppFont.bodySm)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                    }
+                                }
+                                Spacer()
+                                if item.conversationId == activeConversationId {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(AppColor.primary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .navigationTitle("历史对话")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("新对话") { onNewChat() }
+                }
+            }
         }
     }
 }

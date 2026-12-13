@@ -109,6 +109,8 @@ public final class APIClient {
         }
     }
     public var accessToken: String?
+    public var refreshToken: String?
+    public var onTokenRefreshed: ((String, String) -> Void)?
 
     public init(baseURL: String = APIClient.defaultBaseURL) {
         self.baseURL = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
@@ -122,6 +124,7 @@ public final class APIClient {
         let body: [String: Any] = ["username": username, "password": password]
         let data: AuthTokenData = try await request(path: "/api/v1/auth/login", method: "POST", body: body, requiresAuth: false)
         self.accessToken = data.accessToken
+        self.refreshToken = data.refreshToken
         return data
     }
 
@@ -134,6 +137,24 @@ public final class APIClient {
         ]
         let data: AuthTokenData = try await request(path: "/api/v1/auth/register", method: "POST", body: body, requiresAuth: false)
         self.accessToken = data.accessToken
+        self.refreshToken = data.refreshToken
+        return data
+    }
+
+    public func refreshSessionToken() async throws -> AuthTokenData {
+        guard let rt = refreshToken, !rt.isEmpty else {
+            throw NSError(domain: "TripAPI", code: 40101, userInfo: [NSLocalizedDescriptionKey: "登录已过期，请重新登录"])
+        }
+        let data: AuthTokenData = try await request(
+            path: "/api/v1/auth/token/refresh",
+            method: "POST",
+            body: ["refreshToken": rt],
+            requiresAuth: false,
+            allowRefresh: false
+        )
+        self.accessToken = data.accessToken
+        self.refreshToken = data.refreshToken
+        onTokenRefreshed?(data.accessToken, data.refreshToken)
         return data
     }
 
@@ -174,6 +195,14 @@ public final class APIClient {
 
     public func createConversation(title: String = "轻旅规划对话") async throws -> ConversationItem {
         try await request(path: "/api/v1/ai/conversations", method: "POST", body: ["title": title])
+    }
+
+    public func listConversations() async throws -> [ConversationItem] {
+        try await request(path: "/api/v1/ai/conversations", method: "GET")
+    }
+
+    public func listMessages(conversationId: String) async throws -> [RemoteAgentMessage] {
+        try await request(path: "/api/v1/ai/conversations/\(conversationId)/messages", method: "GET")
     }
 
     public func sendMessage(
@@ -267,6 +296,18 @@ public final class APIClient {
         try await request(path: "/api/v1/trips/\(tripId)", method: "PATCH", body: ["state": state])
     }
 
+    public func updateTrip(tripId: String, title: String?, startDate: String?, endDate: String?) async throws -> TripDetail {
+        var body: [String: Any] = [:]
+        if let title, !title.isEmpty { body["title"] = title }
+        if let startDate, !startDate.isEmpty { body["startDate"] = startDate }
+        if let endDate, !endDate.isEmpty { body["endDate"] = endDate }
+        return try await request(path: "/api/v1/trips/\(tripId)", method: "PATCH", body: body)
+    }
+
+    public func deleteTrip(tripId: String) async throws {
+        try await requestVoid(path: "/api/v1/trips/\(tripId)", method: "DELETE")
+    }
+
     public func createCheckin(
         tripId: String,
         nodeKey: String,
@@ -353,14 +394,15 @@ public final class APIClient {
         method: String,
         body: [String: Any]? = nil,
         requiresAuth: Bool = true,
-        extraHeaders: [String: String] = [:]
+        extraHeaders: [String: String] = [:],
+        allowRefresh: Bool = true
     ) async throws -> T {
         guard let url = URL(string: baseURL + path) else {
             throw URLError(.badURL)
         }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 12
+        req.timeoutInterval = 15
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if requiresAuth, let token = accessToken {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -375,6 +417,17 @@ public final class APIClient {
         let (data, response) = try await URLSession.shared.data(for: req)
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
+        }
+        if http.statusCode == 401 && requiresAuth && allowRefresh, refreshToken != nil {
+            _ = try await refreshSessionToken()
+            return try await request(
+                path: path,
+                method: method,
+                body: body,
+                requiresAuth: requiresAuth,
+                extraHeaders: extraHeaders,
+                allowRefresh: false
+            )
         }
         if !(200..<300).contains(http.statusCode) {
             if let errEnv = try? JSONDecoder().decode(APIResponse<String?>.self, from: data), !errEnv.message.isEmpty {

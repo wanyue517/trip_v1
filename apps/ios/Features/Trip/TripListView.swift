@@ -129,8 +129,16 @@ public struct TripListView: View {
 }
 
 public struct TripDetailView: View {
-    let trip: TripDetail
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+    @State private var trip: TripDetail
     @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var showEditSheet = false
+    @State private var showDeleteConfirm = false
+
+    public init(trip: TripDetail) {
+        self._trip = State(initialValue: trip)
+    }
 
     private var coords: [CLLocationCoordinate2D] {
         trip.stops.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
@@ -300,5 +308,115 @@ public struct TripDetailView: View {
         .background(AppColor.bgPage)
         .navigationTitle("行程总览")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button {
+                        showEditSheet = true
+                    } label: {
+                        Label("编辑行程", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        showDeleteConfirm = true
+                    } label: {
+                        Label("删除行程", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(AppColor.textPrimary)
+                }
+            }
+        }
+        .sheet(isPresented: $showEditSheet) {
+            EditTripSheet(trip: trip) { updated in
+                trip = updated
+            }
+            .presentationDetents([.medium])
+        }
+        .alert("删除该行程？", isPresented: $showDeleteConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("删除", role: .destructive) {
+                Task {
+                    try? await appState.deleteTrip(tripId: trip.tripId)
+                    dismiss()
+                }
+            }
+        }
+    }
+}
+
+private struct EditTripSheet: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+    let trip: TripDetail
+    let onSaved: (TripDetail) -> Void
+
+    @State private var title: String = ""
+    @State private var startDate: Date = Date()
+    @State private var endDate: Date = Calendar.current.date(byAdding: .day, value: 4, to: Date()) ?? Date()
+    @State private var isSaving = false
+    @State private var errorMsg: String?
+
+    private static let df: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("基本信息") {
+                    TextField("行程名称", text: $title)
+                    DatePicker("出发日期", selection: $startDate, displayedComponents: .date)
+                    DatePicker("结束日期", selection: $endDate, in: startDate..., displayedComponents: .date)
+                }
+                if let errorMsg {
+                    Text(errorMsg)
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(AppColor.error)
+                }
+            }
+            .navigationTitle("编辑行程")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isSaving ? "保存中…" : "保存") {
+                        Task { await save() }
+                    }
+                    .disabled(isSaving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear {
+                title = trip.title
+                if let s = trip.startDate, let parsed = Self.df.date(from: s) {
+                    startDate = parsed
+                }
+                if let e = trip.endDate, let parsed = Self.df.date(from: e) {
+                    endDate = max(startDate, parsed)
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        errorMsg = nil
+        defer { isSaving = false }
+        do {
+            let updated = try await appState.updateTripDetails(
+                tripId: trip.tripId,
+                title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                startDate: Self.df.string(from: startDate),
+                endDate: Self.df.string(from: endDate)
+            )
+            onSaved(updated)
+            dismiss()
+        } catch {
+            errorMsg = error.localizedDescription
+        }
     }
 }

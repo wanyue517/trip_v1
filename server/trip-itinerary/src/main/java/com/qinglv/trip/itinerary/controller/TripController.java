@@ -8,6 +8,7 @@ import com.qinglv.trip.itinerary.service.TripService;
 import com.qinglv.trip.itinerary.vo.TripDetailVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,5 +50,11 @@ public class TripController {
     public R<TripDetailVO> updateTrip(@PathVariable("id") Long tripId,
                                       @RequestBody UpdateTripRequest request) {
         return R.ok(tripService.updateTrip(SecurityContextHelper.requireCurrentUserId(), tripId, request));
+    }
+
+    @DeleteMapping("/{id}")
+    public R<Void> deleteTrip(@PathVariable("id") Long tripId) {
+        tripService.deleteTrip(SecurityContextHelper.requireCurrentUserId(), tripId);
+        return R.ok(null);
     }
 }
