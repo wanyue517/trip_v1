@@ -16,7 +16,7 @@
 
 ## 2. Backend & Data Architecture
 - Strict MVC modular structure (`controller` / `service` / `mapper` / `domain` / `dto` / `vo` / `convert`).
-- **No hardcoded business/guide content in code**: destination guides and POIs must come from the database knowledge base (`kb_city_guide_entry` admin import API) or live third-party gateways (LLM / Amap).
+- **DB-First / Grounded AI (Strictly Enforced)**: All city facts, transport hubs (`kb_city_hub`), POIs/landmarks (`kb_city_guide_entry`), city cost profiles (`kb_city_cost_profile`), and dynamic advisories (`kb_dynamic_advisory`) MUST come from the database or live Map/Amap POI gateways. **NEVER** let LLM hallucinate or fabricate city names, stations, attractions, or coordinates directly in output; AI acts strictly as the intent/constraint reasoning & tool-orchestration layer over grounded DB/gateway data.
 - Origin (`ORIGIN`) and return (`RETURN`) stops never display tourist attractions.
 
 ## 3. Interaction Performance

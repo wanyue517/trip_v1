@@ -4,8 +4,12 @@ import Observation
 @MainActor
 @Observable
 public final class CityGuideViewModel {
+    private static var guideCache: [String: CityGuide] = [:]
+
     public let trip: TripDetail
     public let stop: CityStopItem
+
+    private var cacheKey: String { "\(trip.tripId)_\(stop.nodeKey)" }
 
     public var guide: CityGuide?
     public var selectedDayIndex: Int = 0
@@ -26,15 +30,21 @@ public final class CityGuideViewModel {
 
     public func loadIfNeeded(appState: AppState) async {
         if guide != nil { return }
+        if let cached = Self.guideCache[cacheKey], cached.generated {
+            guide = cached
+            return
+        }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         if !appState.useOfflineDemoMode {
             do {
+                try await appState.ensureAuthenticated()
                 let fetched = try await appState.apiClient.getCityGuide(tripId: trip.tripId, nodeKey: stop.nodeKey)
                 if fetched.generated {
                     guide = fetched
+                    Self.guideCache[cacheKey] = fetched
                     return
                 }
                 let generated = try await appState.apiClient.generateCityGuide(
@@ -43,9 +53,10 @@ public final class CityGuideViewModel {
                     pace: selectedPace
                 )
                 guide = generated
+                Self.guideCache[cacheKey] = generated
                 return
             } catch {
-                errorMessage = "后端暂不可达，已切换本地预览模式"
+                errorMessage = "加载失败：\(error.localizedDescription)"
             }
         }
         guide = buildLocalGuide(pace: selectedPace)
@@ -59,15 +70,18 @@ public final class CityGuideViewModel {
 
         if !appState.useOfflineDemoMode {
             do {
-                guide = try await appState.apiClient.generateCityGuide(
+                try await appState.ensureAuthenticated()
+                let regenerated = try await appState.apiClient.generateCityGuide(
                     tripId: trip.tripId,
                     nodeKey: stop.nodeKey,
                     pace: pace
                 )
+                guide = regenerated
+                Self.guideCache[cacheKey] = regenerated
                 selectedDayIndex = 0
                 return
             } catch {
-                errorMessage = "生成失败，已回退本地模板"
+                errorMessage = "重新生成失败：\(error.localizedDescription)"
             }
         }
         guide = buildLocalGuide(pace: pace)

@@ -6,6 +6,8 @@ import com.qinglv.trip.common.error.BizException;
 import com.qinglv.trip.common.error.ErrorCode;
 import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.common.util.JsonCodec;
+import com.qinglv.trip.infrastructure.gateway.MapGateway;
+import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.itinerary.convert.CityPlanConvert;
 import com.qinglv.trip.itinerary.domain.entity.CityStop;
 import com.qinglv.trip.itinerary.domain.entity.DayPlan;
@@ -54,6 +56,7 @@ public class CityPlanService {
     private final CityPlanLlmBuilder llmBuilder;
     private final CityPlanTemplateBuilder templateBuilder;
     private final KnowledgeBaseService knowledgeBaseService;
+    private final MapGateway mapGateway;
     private final CityPlanConvert convert;
     private final JsonCodec jsonCodec;
 
@@ -82,19 +85,51 @@ public class CityPlanService {
                 .eq(TransportLeg::getFromNodeKey, ctx.stop.getNodeKey())
                 .last("LIMIT 1"));
 
-        Optional<CityPlanLlmBuilder.GeneratedPlan> llmPlan =
-                llmBuilder.tryBuild(ctx.stop, highlights, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
+        // DB-First & Grounded POI Architecture:
+        // 1. Prefer admin/DB knowledge base entries (kb_city_guide_entry) as the single source of truth (<50ms, zero hallucination).
+        // 2. If DB has no entries for this city yet, ground real POIs via live MapGateway (Amap) search.
+        // 3. Only fall back to LLM when both DB and live MapGateway return no POIs.
+        List<KbCityGuideEntry> groundedEntries = kbEntries;
+        if (groundedEntries.isEmpty()) {
+            List<PlaceCandidate> livePois = mapGateway.searchPlaces(ctx.stop.getDisplayName() + "景点");
+            if (!livePois.isEmpty()) {
+                groundedEntries = livePois.stream().limit(8).map(p -> {
+                    KbCityGuideEntry e = new KbCityGuideEntry();
+                    e.setCityCode(ctx.stop.getCityCode());
+                    e.setCityName(ctx.stop.getDisplayName());
+                    e.setCategory("SPOT");
+                    e.setTitle(p.getName());
+                    e.setSummary(p.getHighlights() != null && !p.getHighlights().isEmpty()
+                            ? String.join(" · ", p.getHighlights())
+                            : ctx.stop.getDisplayName() + "实景地标");
+                    e.setTicketInfo("票价以现场或官方渠道为准");
+                    e.setOpenHoursStatus("建议出行前核实当日开放时间");
+                    e.setDurationMin(120);
+                    e.setLatitude(p.getLatitude() != 0.0 ? p.getLatitude() : ctx.stop.getLatitude());
+                    e.setLongitude(p.getLongitude() != 0.0 ? p.getLongitude() : ctx.stop.getLongitude());
+                    e.setRecommended(true);
+                    return e;
+                }).toList();
+            }
+        }
 
         List<CityPlanTemplateBuilder.DayDraft> drafts;
         List<HotelZone> zones;
-        if (llmPlan.isPresent()) {
-            drafts = llmPlan.get().days();
-            zones = llmPlan.get().zones().isEmpty()
-                    ? templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg)
-                    : llmPlan.get().zones();
+        if (!groundedEntries.isEmpty()) {
+            drafts = templateBuilder.buildDays(ctx.stop, highlights, groundedEntries, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
+            zones = templateBuilder.buildHotelZones(ctx.stop, groundedEntries, ctx.version.getId(), arrivalLeg);
         } else {
-            drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
-            zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg);
+            Optional<CityPlanLlmBuilder.GeneratedPlan> llmPlan =
+                    llmBuilder.tryBuild(ctx.stop, highlights, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
+            if (llmPlan.isPresent()) {
+                drafts = llmPlan.get().days();
+                zones = llmPlan.get().zones().isEmpty()
+                        ? templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg)
+                        : llmPlan.get().zones();
+            } else {
+                drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
+                zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg);
+            }
         }
 
         for (CityPlanTemplateBuilder.DayDraft draft : drafts) {
