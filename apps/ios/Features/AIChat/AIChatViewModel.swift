@@ -5,8 +5,8 @@ import Observation
 @Observable
 public final class AIChatViewModel {
     public var conversationId: String?
-    public var routeHeaderSummary: String = "告诉我你想去哪里，我来帮你规划"
-    public var constraintHeaderSummary: String = "语音或点选卡片即可完成"
+    public var routeHeaderSummary: String = ""
+    public var constraintHeaderSummary: String = ""
     public var messages: [AgentMessageItem] = []
     public var inputText: String = ""
     public var isSending: Bool = false
@@ -39,9 +39,9 @@ public final class AIChatViewModel {
         self.messages = [
             AgentMessageItem(
                 role: "ASSISTANT",
-                content: "你好！直接告诉我你想去哪里玩，如果信息不全我会弹出地图或日历卡片让你点选，不用打一大段字。",
+                content: "想去哪玩？",
                 blocks: [
-                    AgentBlockItem(blockType: "TEXT", content: .text("你好！直接告诉我你想去哪里玩，如果信息不全我会弹出地图或日历卡片让你点选，不用打一大段字。"))
+                    AgentBlockItem(blockType: "TEXT", content: .text("想去哪玩？"))
                 ]
             )
         ]
@@ -216,7 +216,7 @@ public final class AIChatViewModel {
                         blocks: [
                             AgentBlockItem(blockType: "PLAN_CANDIDATE_LIST", content: .planCandidateList(
                                 jobId: jobId,
-                                summary: "为你生成了 \(plans.count) 套差异化方案，可点击卡片查看详情或直接选定：",
+                                summary: "为你整理了 \(plans.count) 套方案",
                                 plans: plans
                             )),
                             AgentBlockItem(blockType: "FOLLOWUP_SUGGESTIONS", content: .followupSuggestions(defaultFollowups()))

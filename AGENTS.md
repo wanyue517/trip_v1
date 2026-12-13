@@ -1,0 +1,23 @@
+# Project Development Standards (Mandatory)
+
+## 1. Zero Explanatory / Meta UI Copy (Strictly Enforced)
+- **NEVER** write explanatory, instructional, meta, or developer-mindset copy anywhere in the UI or AI system responses.
+- **Forbidden examples** (never include text like these):
+  - `"如果信息不全我会弹出地图或日历卡片让你点选，不用打一大段字"`
+  - `"正在聆听 · 松开填入输入框"` / `"上滑取消"` / `"松开手指，取消语音输入"`
+  - `"说出想法，AI 为你排好顺路城际与每日日程"` / `"告诉 AI 想去的城市与天数，快速生成可比较的路线方案"`
+  - `"点击地图标点或下方城市快捷选定"` / `"支持锁定与拖拽排序"`
+  - `"仅主动前台定位或手动确认的打卡才会点亮足迹地图，途经中转不误计"`
+  - `"仅限个人与受邀好友使用 · 登录即代表同意..."`
+- **Required principle**:
+  - Communicate meaning through **UI layout, icons, color states, visual hierarchy, and interactive controls** — never through paragraphs of explanation.
+  - Keep titles, labels, and button text crisp and action-oriented (2–6 characters where possible).
+  - Keep AI chat messages natural and human-like, without explaining how the UI widgets work.
+
+## 2. Backend & Data Architecture
+- Strict MVC modular structure (`controller` / `service` / `mapper` / `domain` / `dto` / `vo` / `convert`).
+- **No hardcoded business/guide content in code**: destination guides and POIs must come from the database knowledge base (`kb_city_guide_entry` admin import API) or live third-party gateways (LLM / Amap).
+- Origin (`ORIGIN`) and return (`RETURN`) stops never display tourist attractions.
+
+## 3. Interaction Performance
+- Touch interactions (especially hold-to-speak) must update UI on the first touch frame (0ms main-thread block); heavy audio/speech engine initialization must run off the main thread.

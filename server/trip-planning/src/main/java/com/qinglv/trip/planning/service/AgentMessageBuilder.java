@@ -73,7 +73,7 @@ public class AgentMessageBuilder {
                     .blockType("TEXT")
                     .payload(Map.of("text", reply))
                     .build());
-            blocks.add(buildLocationPickerBlock("mustVisit", "选择想去的目的地（可多选）", "点选城市即可加入行程，不用手动打字", true, null));
+            blocks.add(buildLocationPickerBlock("mustVisit", "选择目的地", "", true, null));
             return blocks;
         }
 
@@ -85,7 +85,7 @@ public class AgentMessageBuilder {
                     .blockType("TEXT")
                     .payload(Map.of("text", reply))
                     .build());
-            blocks.add(buildLocationPickerBlock("origin", "确认你的出发城市", "可直接使用当前定位，或在下方地图自由切换", false, intent.getOrigin()));
+            blocks.add(buildLocationPickerBlock("origin", "选择出发地", "", false, intent.getOrigin()));
             return blocks;
         }
 
@@ -253,8 +253,8 @@ public class AgentMessageBuilder {
         LocalDate nextWeekend = LocalDate.now().plusDays(7);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("field", "dateRange");
-        payload.put("title", "选择出行日期与天数");
-        payload.put("subtitle", "可在日历选起止日期，或直接点选快捷天数");
+        payload.put("title", "选择出行日期");
+        payload.put("subtitle", "");
         payload.put("defaultStartDate", intent.getStartDate() != null ? intent.getStartDate() : nextWeekend.toString());
         payload.put("quickPresets", List.of(
                 Map.of("label", "周末 2 天", "days", 2),

@@ -30,14 +30,9 @@ public struct DatePickerWidget: View {
                     Image(systemName: "calendar.badge.clock")
                         .font(.system(size: 20))
                         .foregroundStyle(AppColor.mintTeal)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(AppFont.titleLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Text(subtitle)
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.textSecondary)
-                    }
+                    Text(title)
+                        .font(AppFont.titleLg)
+                        .foregroundStyle(AppColor.textPrimary)
                 }
 
                 // Quick duration presets (1-tap!)

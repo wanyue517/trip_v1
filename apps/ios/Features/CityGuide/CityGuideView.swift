@@ -84,7 +84,7 @@ public struct CityGuideView: View {
                         Text(viewModel.stop.displayName)
                             .font(AppFont.headlineMd)
                             .foregroundStyle(AppColor.textPrimary)
-                        Text("建议停留 \(max(1, viewModel.stop.stayNights)) 天 · 支持锁定与拖拽排序")
+                        Text("停留 \(max(1, viewModel.stop.stayNights)) 天")
                             .font(AppFont.bodySm)
                             .foregroundStyle(AppColor.textSecondary)
                     }

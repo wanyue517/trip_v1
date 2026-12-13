@@ -112,9 +112,6 @@ public struct TravelModeView: View {
                 Text(trip.title)
                     .font(AppFont.headlineMd)
                     .foregroundStyle(AppColor.textPrimary)
-                Text("仅主动前台定位或手动确认的打卡才会点亮足迹地图，途经中转不误计。")
-                    .font(AppFont.bodySm)
-                    .foregroundStyle(AppColor.textSecondary)
 
                 HStack(spacing: 10) {
                     if tripState != "ACTIVE" {

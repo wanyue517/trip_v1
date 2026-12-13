@@ -39,14 +39,9 @@ public struct LocationPickerWidget: View {
                     Image(systemName: "map.circle.fill")
                         .font(.system(size: 20))
                         .foregroundStyle(AppColor.skyBlue)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(AppFont.titleLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Text(subtitle)
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.textSecondary)
-                    }
+                    Text(title)
+                        .font(AppFont.titleLg)
+                        .foregroundStyle(AppColor.textPrimary)
                 }
 
                 // Humanized auto-located origin confirmation prompt
@@ -95,16 +90,7 @@ public struct LocationPickerWidget: View {
                         .background(AppColor.primaryContainer)
                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                     } else if locationManager.isLocating {
-                        HStack(spacing: 8) {
-                            ProgressView().scaleEffect(0.8)
-                            Text("正在获取你当前所在城市…")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(AppColor.bgSoft)
-                        .clipShape(Capsule())
+                        ProgressView().scaleEffect(0.8)
                     }
                 }
 

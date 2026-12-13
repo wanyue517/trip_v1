@@ -58,10 +58,6 @@ public struct TripListView: View {
                             Text(selectedFilter == "ALL" ? "还没有旅行计划" : "该状态下暂无行程")
                                 .font(AppFont.titleLg)
                                 .foregroundStyle(AppColor.textPrimary)
-                            Text("告诉 AI 想去的城市与天数，快速生成可比较的路线方案")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
-                                .multilineTextAlignment(.center)
                             AppButton("去生成旅行计划", variant: .primary) {
                                 onStartNewAIPlan()
                             }

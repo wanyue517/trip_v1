@@ -155,43 +155,26 @@ public struct AIChatView: View {
     }
 
     private var floatingVoiceBubble: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(isCancelingVoice ? AppColor.error : AppColor.mintTeal)
-                    .frame(width: 10, height: 10)
-                Image(systemName: isCancelingVoice ? "xmark.circle.fill" : "waveform")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(isCancelingVoice ? AppColor.error : AppColor.skyBlue)
-                Text(isCancelingVoice ? "松开手指，取消语音输入" : "正在聆听 · 松开填入输入框")
-                    .font(AppFont.labelMd)
-                    .foregroundStyle(isCancelingVoice ? AppColor.error : AppColor.textPrimary)
-                Spacer()
-                Text("上滑取消")
-                    .font(AppFont.labelSm)
-                    .foregroundStyle(AppColor.textTertiary)
-            }
+        HStack(spacing: 10) {
+            Image(systemName: isCancelingVoice ? "xmark.circle.fill" : "waveform")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(isCancelingVoice ? AppColor.error : AppColor.primary)
 
-            Text(speechManager.transcript.isEmpty ? "请说出想去的地方、天数或预算…" : speechManager.transcript)
+            Text(speechManager.transcript.isEmpty ? "…" : speechManager.transcript)
                 .font(AppFont.bodyMd)
-                .foregroundStyle(speechManager.transcript.isEmpty ? AppColor.textTertiary : AppColor.textPrimary)
+                .foregroundStyle(isCancelingVoice ? AppColor.error : AppColor.textPrimary)
+                .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(minHeight: 44, alignment: .topLeading)
-                .padding(12)
-                .background(isCancelingVoice ? AppColor.errorContainer.opacity(0.55) : AppColor.bgSoft)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
         }
-        .padding(14)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(isCancelingVoice ? AppColor.errorContainer : Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
-                .stroke(
-                    isCancelingVoice ? AnyShapeStyle(AppColor.error.opacity(0.45)) : AnyShapeStyle(AppColor.aiGradient01),
-                    lineWidth: 1.5
-                )
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .stroke(isCancelingVoice ? AppColor.error.opacity(0.4) : AppColor.borderSubtle, lineWidth: 1)
         )
-        .shadow(color: AppColor.skyBlue.opacity(0.22), radius: 18, x: 0, y: 8)
+        .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 10, x: 0, y: 4)
     }
 
     @ViewBuilder
@@ -379,24 +362,22 @@ public struct AIChatView: View {
             .buttonStyle(.plain)
 
             if isVoiceBarMode && vm.inputText.isEmpty {
-                // Doubao-style Hold-to-Speak / Tap-to-Type bar
                 HStack(spacing: 8) {
                     Image(systemName: isHoldingVoice ? "waveform" : "mic.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(isHoldingVoice ? .white : AppColor.primary)
-                    Text(isHoldingVoice ? (isCancelingVoice ? "松开取消" : "正在说话，松开填入…") : "按住说话 · 点击打字")
+                    Text(isHoldingVoice ? (isCancelingVoice ? "松开取消" : "松开结束") : "按住说话")
                         .font(AppFont.labelLg)
                         .foregroundStyle(isHoldingVoice ? .white : AppColor.textPrimary)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
-                .background(isHoldingVoice ? AnyShapeStyle(AppColor.aiGradient01) : AnyShapeStyle(AppColor.bgSoft))
+                .background(isHoldingVoice ? AnyShapeStyle(AppColor.primary) : AnyShapeStyle(AppColor.bgSoft))
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                 .contentShape(Rectangle())
                 .gesture(holdToSpeakGesture(allowTapToSwitchToText: true))
             } else {
-                // Text input field (populated automatically after voice release!)
-                TextField("发消息或长按右侧话筒说话…", text: $vm.inputText, axis: .vertical)
+                TextField("发消息…", text: $vm.inputText, axis: .vertical)
                     .font(AppFont.bodyMd)
                     .foregroundStyle(AppColor.textPrimary)
                     .lineLimit(1...4)
@@ -450,16 +431,13 @@ public struct AIChatView: View {
                 if !isHoldingVoice {
                     holdStartedAt = Date()
                     isCancelingVoice = false
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
-                        isHoldingVoice = true
-                    }
+                    isHoldingVoice = true
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     speechManager.startListening()
                 }
                 let shouldCancel = value.translation.height < -60
                 if shouldCancel != isCancelingVoice {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        isCancelingVoice = shouldCancel
-                    }
+                    isCancelingVoice = shouldCancel
                 }
             }
             .onEnded { _ in

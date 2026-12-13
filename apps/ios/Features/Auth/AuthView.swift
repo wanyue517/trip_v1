@@ -30,12 +30,6 @@ public struct AuthView: View {
                         .padding(.top, 44)
 
                     formCard
-
-                    Text("仅限个人与受邀好友使用 · 登录即代表同意本地数据隐私保护说明")
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(AppColor.textTertiary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
                 .padding(.bottom, 40)
@@ -58,17 +52,11 @@ public struct AuthView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { handleSecretTap() }
 
-            VStack(spacing: 4) {
-                Text("轻旅 AI")
-                    .font(AppFont.headlineLg)
-                    .foregroundStyle(AppColor.textPrimary)
-                    .contentShape(Rectangle())
-                    .onTapGesture { handleSecretTap() }
-
-                Text("自然对话，轻松规划每一次出发")
-                    .font(AppFont.bodySm)
-                    .foregroundStyle(AppColor.textSecondary)
-            }
+            Text("轻旅 AI")
+                .font(AppFont.headlineLg)
+                .foregroundStyle(AppColor.textPrimary)
+                .contentShape(Rectangle())
+                .onTapGesture { handleSecretTap() }
         }
     }
 

@@ -149,7 +149,7 @@ public class CityPlanTemplateBuilder {
         it.setStartsAt(start);
         it.setDurationMin(duration);
         it.setTicketInfo("票价待核实");
-        it.setOpenHoursStatus("开放时间待核实，出发前请查看官方渠道");
+        it.setOpenHoursStatus("时间待核实");
         it.setLocked(false);
         it.setOptionalItem(false);
         it.setLatitude(stop.getLatitude());

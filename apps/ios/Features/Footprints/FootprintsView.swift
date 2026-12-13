@@ -41,10 +41,6 @@ public struct FootprintsView: View {
                             Text("还没有点亮的城市足迹")
                                 .font(AppFont.titleLg)
                                 .foregroundStyle(AppColor.textPrimary)
-                            Text("进入任意行程开启「旅行模式」完成到访打卡，即可点亮你的真实足迹地图。")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
-                                .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)

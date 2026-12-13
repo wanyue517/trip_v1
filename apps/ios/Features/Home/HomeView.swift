@@ -84,27 +84,17 @@ public struct HomeView: View {
     private var aiHeroCard: some View {
         AppCard(padding: 18, cornerRadius: AppRadius.xl, style: .elevated) {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("下一站想去哪里？")
-                        .font(AppFont.headlineMd)
-                        .foregroundStyle(AppColor.textPrimary)
-                    Text(
-                        appState.currentCity.isEmpty
-                            ? "说出想法，AI 为你排好顺路城际与每日日程"
-                            : "默认从「\(appState.currentCity)」出发，也可在对话中随时更换"
-                    )
-                    .font(AppFont.bodySm)
-                    .foregroundStyle(AppColor.textSecondary)
-                }
+                Text("下一站想去哪里？")
+                    .font(AppFont.headlineMd)
+                    .foregroundStyle(AppColor.textPrimary)
 
-                // Clean tonal input entry bar (no stacked shadow)
                 Button(action: { onOpenChat(nil) }) {
                     HStack(spacing: 10) {
                         Image(systemName: "mic.fill")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(AppColor.primary)
 
-                        Text("说说想去哪、玩几天，或直接按住说话…")
+                        Text("想去哪玩？")
                             .font(AppFont.bodyMd)
                             .foregroundStyle(AppColor.textTertiary)
                             .lineLimit(1)
@@ -210,14 +200,9 @@ public struct HomeView: View {
             } else {
                 AppCard(padding: 16, style: .standard) {
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("还没有行程计划")
-                                .font(AppFont.labelLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                            Text("告诉 AI 你的想法，几秒钟生成可对比的路线方案")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
-                        }
+                        Text("还没有行程计划")
+                            .font(AppFont.labelLg)
+                            .foregroundStyle(AppColor.textPrimary)
                         Spacer()
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 24))
