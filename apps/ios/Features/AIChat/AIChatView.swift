@@ -362,103 +362,115 @@ public struct AIChatView: View {
             }
 
         case .regionRecommendList(let region, let days, let combos):
-            AppCard(padding: 14) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("\(region)热门路线")
-                            .font(AppFont.titleLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Spacer()
-                        AppTag("\(days)天推荐", tone: .primary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
+            regionRecommendCard(region: region, days: days, combos: combos)
 
-                    VStack(spacing: 10) {
-                        ForEach(combos) { combo in
-                            Button {
-                                let payload: [String: Any] = [
-                                    "field": "mustVisit",
-                                    "values": combo.cities
-                                ]
-                                Task {
-                                    await vm.submitWidgetResponse(
-                                        payload,
-                                        displayText: combo.cities.joined(separator: " → ")
-                                    )
-                                }
-                            } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(alignment: .firstTextBaseline) {
-                                        Text(combo.title)
-                                            .font(AppFont.labelLg)
-                                            .foregroundStyle(AppColor.textPrimary)
-                                        Spacer()
-                                        Text("\(combo.days)天")
-                                            .font(AppFont.labelSm)
-                                            .foregroundStyle(AppColor.primary)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(AppColor.primaryContainer)
-                                            .clipShape(Capsule())
-                                    }
+        case .followupSuggestions(let suggestions):
+            followupSuggestionsView(suggestions)
+        }
+    }
 
-                                    Text(combo.highlight)
-                                        .font(AppFont.bodySm)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .multilineTextAlignment(.leading)
+    private func regionRecommendCard(region: String, days: Int, combos: [RegionComboOption]) -> some View {
+        AppCard(padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("\(region)热门路线")
+                        .font(AppFont.titleLg)
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    AppTag("\(days)天推荐", tone: .primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
 
-                                    FlowLayout(spacing: 6, lineSpacing: 6) {
-                                        ForEach(combo.cities, id: \.self) { city in
-                                            Text(city)
-                                                .font(AppFont.labelSm)
-                                                .lineLimit(1)
-                                                .fixedSize(horizontal: true, vertical: false)
-                                                .foregroundStyle(AppColor.textPrimary)
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 3)
-                                                .background(AppColor.bgSoft)
-                                                .clipShape(Capsule())
-                                        }
-                                    }
-                                }
-                                .padding(12)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(AppColor.surfaceElevated)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
-                                        .stroke(AppColor.borderSubtle, lineWidth: 1)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
+                VStack(spacing: 10) {
+                    ForEach(combos) { combo in
+                        regionComboRow(combo)
                     }
                 }
             }
+        }
+    }
 
-        case .followupSuggestions(let suggestions):
-            FlowLayout(spacing: 8, lineSpacing: 8) {
-                ForEach(suggestions) { item in
-                    Button(action: {
-                        Task { await vm.sendUserText(item.prompt) }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 12))
-                            Text(item.label)
-                                .font(AppFont.labelMd)
-                                .lineLimit(1)
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(AppColor.onLavenderContainer)
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
-                        .background(AppColor.lavenderContainer)
+    private func regionComboRow(_ combo: RegionComboOption) -> some View {
+        Button {
+            let payload: [String: Any] = [
+                "field": "mustVisit",
+                "values": combo.cities
+            ]
+            Task {
+                await vm.submitWidgetResponse(
+                    payload,
+                    displayText: combo.cities.joined(separator: " → ")
+                )
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(combo.title)
+                        .font(AppFont.labelLg)
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    Text("\(combo.days)天")
+                        .font(AppFont.labelSm)
+                        .foregroundStyle(AppColor.primary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(AppColor.primaryContainer)
                         .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }
+
+                Text(combo.highlight)
+                    .font(AppFont.bodySm)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .multilineTextAlignment(.leading)
+
+                FlowLayout(spacing: 6, lineSpacing: 6) {
+                    ForEach(combo.cities, id: \.self) { city in
+                        Text(city)
+                            .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(AppColor.bgSoft)
+                            .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppColor.surfaceElevated)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                    .stroke(AppColor.borderSubtle, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func followupSuggestionsView(_ suggestions: [FollowupSuggestion]) -> some View {
+        FlowLayout(spacing: 8, lineSpacing: 8) {
+            ForEach(suggestions) { item in
+                Button(action: {
+                    Task { await vm.sendUserText(item.prompt) }
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 12))
+                        Text(item.label)
+                            .font(AppFont.labelMd)
+                            .lineLimit(1)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(AppColor.onLavenderContainer)
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(AppColor.lavenderContainer)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
