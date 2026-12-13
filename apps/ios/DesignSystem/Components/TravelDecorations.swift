@@ -1,0 +1,272 @@
+import SwiftUI
+
+// MARK: - Ticket Stub Card (Flighty-style functional boarding pass card)
+public struct TicketStubCard<TopContent: View, BottomContent: View>: View {
+    private let topContent: TopContent
+    private let bottomContent: BottomContent
+
+    public init(
+        @ViewBuilder top: () -> TopContent,
+        @ViewBuilder bottom: () -> BottomContent
+    ) {
+        self.topContent = top()
+        self.bottomContent = bottom()
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            topContent
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 14)
+
+            // Perforation line with left/right semicircular ticket notches
+            ZStack {
+                TicketDashedLine()
+                    .stroke(AppColor.borderSubtle, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    .frame(height: 1)
+                    .padding(.horizontal, 14)
+
+                HStack {
+                    Circle()
+                        .fill(AppColor.bgPage)
+                        .frame(width: 16, height: 16)
+                        .overlay(
+                            Circle()
+                                .stroke(AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
+                        )
+                        .offset(x: -8)
+                    Spacer()
+                    Circle()
+                        .fill(AppColor.bgPage)
+                        .frame(width: 16, height: 16)
+                        .overlay(
+                            Circle()
+                                .stroke(AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
+                        )
+                        .offset(x: 8)
+                }
+            }
+            .frame(height: 16)
+
+            bottomContent
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
+        }
+        .background(AppColor.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
+                .stroke(AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
+        )
+        .shadow(color: AppColor.textPrimary.opacity(0.045), radius: 10, x: 0, y: 4)
+    }
+}
+
+private struct TicketDashedLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
+    }
+}
+
+// MARK: - Route Timeline Rail (continuous vertical thread with semantic node dots)
+public enum RouteNodeStyle {
+    case origin
+    case destination
+    case recommended
+    case spot
+    case food
+    case rest
+
+    var color: Color {
+        switch self {
+        case .origin: return AppColor.textSecondary
+        case .destination, .spot: return AppColor.primary
+        case .recommended, .rest: return AppColor.secondary
+        case .food: return AppColor.sunlightOrange
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .origin: return "circle.inset.filled"
+        case .destination: return "mappin.circle.fill"
+        case .recommended: return "sparkles"
+        case .spot: return "camera.fill"
+        case .food: return "fork.knife"
+        case .rest: return "cup.and.saucer.fill"
+        }
+    }
+}
+
+public struct RouteTimelineRow<Content: View>: View {
+    let style: RouteNodeStyle
+    let isFirst: Bool
+    let isLast: Bool
+    let dashedBelow: Bool
+    let content: Content
+
+    public init(
+        style: RouteNodeStyle,
+        isFirst: Bool,
+        isLast: Bool,
+        dashedBelow: Bool = false,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.style = style
+        self.isFirst = isFirst
+        self.isLast = isLast
+        self.dashedBelow = dashedBelow
+        self.content = content()
+    }
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(isFirst ? Color.clear : AppColor.borderSubtle)
+                    .frame(width: 2, height: 14)
+
+                ZStack {
+                    Circle()
+                        .fill(style.color.opacity(0.14))
+                        .frame(width: 26, height: 26)
+                    Image(systemName: style.icon)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(style.color)
+                }
+
+                if !isLast {
+                    if dashedBelow {
+                        VerticalDashedLine()
+                            .stroke(AppColor.borderSubtle, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                            .frame(width: 2)
+                            .frame(maxHeight: .infinity)
+                    } else {
+                        Rectangle()
+                            .fill(AppColor.borderSubtle)
+                            .frame(width: 2)
+                            .frame(maxHeight: .infinity)
+                    }
+                }
+            }
+            .frame(width: 26)
+
+            content
+                .padding(.bottom, isLast ? 0 : 12)
+        }
+    }
+}
+
+private struct VerticalDashedLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        return path
+    }
+}
+
+// MARK: - Passport Stamp Badge (for Footprints visited cities)
+public struct PassportStampBadge: View {
+    let cityName: String
+    let count: Int
+    let tiltDegrees: Double
+
+    public init(cityName: String, count: Int, tiltDegrees: Double = -5) {
+        self.cityName = cityName
+        self.count = count
+        self.tiltDegrees = tiltDegrees
+    }
+
+    public var body: some View {
+        VStack(spacing: 3) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(AppColor.secondary)
+            Text(cityName)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(AppColor.textPrimary)
+                .lineLimit(1)
+            Text("\(count)次")
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(AppColor.secondary)
+        }
+        .frame(width: 82, height: 82)
+        .background(AppColor.secondaryContainer.opacity(0.45))
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .stroke(AppColor.secondary.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [4, 2]))
+                .padding(3)
+        )
+        .overlay(
+            Circle()
+                .stroke(AppColor.secondary.opacity(0.35), lineWidth: 1)
+        )
+        .rotationEffect(.degrees(tiltDegrees))
+    }
+}
+
+// MARK: - Pulsing Live Status Dot
+public struct PulsingStatusDot: View {
+    let color: Color
+    @State private var isPulsing = false
+
+    public init(color: Color = AppColor.success) {
+        self.color = color
+    }
+
+    public var body: some View {
+        ZStack {
+            Circle()
+                .fill(color.opacity(0.28))
+                .frame(width: 14, height: 14)
+                .scaleEffect(isPulsing ? 1.45 : 0.85)
+                .opacity(isPulsing ? 0.0 : 0.8)
+                .animation(.easeOut(duration: 1.5).repeatForever(autoreverses: false), value: isPulsing)
+
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+        }
+        .onAppear { isPulsing = true }
+    }
+}
+
+// MARK: - Subtle Geometric Flight Arc Ornament
+public struct FlightArcDecoration: View {
+    let tint: Color
+
+    public init(tint: Color = AppColor.primary) {
+        self.tint = tint
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: w * 0.05, y: h * 0.82))
+                    path.addQuadCurve(
+                        to: CGPoint(x: w * 0.92, y: h * 0.24),
+                        control: CGPoint(x: w * 0.45, y: -h * 0.12)
+                    )
+                }
+                .stroke(tint.opacity(0.14), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+
+                Image(systemName: "airplane")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(tint.opacity(0.26))
+                    .rotationEffect(.degrees(-22))
+                    .position(x: w * 0.88, y: h * 0.27)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}

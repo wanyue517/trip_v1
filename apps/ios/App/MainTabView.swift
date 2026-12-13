@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 public enum AppRoute: Hashable {
     case aiChat(initialPrompt: String?)
@@ -84,30 +85,43 @@ public struct MainTabView: View {
     }
 
     private var customTabBar: some View {
-        HStack {
+        HStack(spacing: 4) {
             ForEach(AppTab.allCases, id: \.self) { tab in
                 let active = appState.selectedTab == tab
-                Button(action: { appState.selectedTab = tab }) {
-                    VStack(spacing: 4) {
+                Button {
+                    if appState.selectedTab != tab {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                            appState.selectedTab = tab
+                        }
+                    }
+                } label: {
+                    VStack(spacing: 3) {
                         Image(systemName: tab.icon)
-                            .font(.system(size: 21, weight: active ? .semibold : .regular))
+                            .font(.system(size: 19, weight: active ? .semibold : .regular))
                         Text(tab.title)
-                            .font(AppFont.labelSm)
+                            .font(.system(size: 11, weight: active ? .semibold : .medium))
                     }
                     .foregroundStyle(active ? AppColor.primary : AppColor.textSecondary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
+                    .frame(height: 50)
+                    .background(
+                        active ? AppColor.primaryContainer.opacity(0.85) : Color.clear
+                    )
+                    .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
-        .background(Color.white)
-        .overlay(alignment: .top) {
-            Divider().background(AppColor.borderSubtle)
-        }
-        .shadow(color: AppColor.textPrimary.opacity(0.04), radius: 12, x: 0, y: -4)
+        .padding(6)
+        .background(.ultraThinMaterial)
+        .clipShape(Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Color.white.opacity(0.7), lineWidth: 0.75)
+        )
+        .shadow(color: AppColor.textPrimary.opacity(0.08), radius: 16, x: 0, y: 6)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8)
     }
 }

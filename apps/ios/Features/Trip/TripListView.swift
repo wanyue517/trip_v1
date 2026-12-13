@@ -67,12 +67,17 @@ public struct TripListView: View {
                     }
                 } else {
                     ForEach(filteredTrips) { trip in
-                        AppCard(padding: 16, style: .standard) {
-                            VStack(alignment: .leading, spacing: 10) {
+                        TicketStubCard {
+                            VStack(alignment: .leading, spacing: 8) {
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(trip.title)
-                                        .font(AppFont.headlineMd)
-                                        .foregroundStyle(AppColor.textPrimary)
+                                    HStack(spacing: 6) {
+                                        if trip.state == "ACTIVE" {
+                                            PulsingStatusDot(color: AppColor.success)
+                                        }
+                                        Text(trip.title)
+                                            .font(AppFont.headlineMd)
+                                            .foregroundStyle(AppColor.textPrimary)
+                                    }
                                     Spacer()
                                     if let minB = trip.budgetMin {
                                         Text("¥\(Int(minB))起")
@@ -90,24 +95,20 @@ public struct TripListView: View {
                                         .font(AppFont.bodySm)
                                         .foregroundStyle(AppColor.textSecondary)
                                 }
-
-                                HStack(spacing: 6) {
-                                    Image(systemName: "tram.fill")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(AppColor.textTertiary)
-                                    Text(trip.routeSummary)
-                                        .font(AppFont.labelMd)
-                                        .foregroundStyle(AppColor.textPrimary)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(AppColor.textTertiary)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(AppColor.bgSoft)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                            }
+                        } bottom: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "tram.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(AppColor.primary)
+                                Text(trip.routeSummary)
+                                    .font(AppFont.labelMd)
+                                    .foregroundStyle(AppColor.textPrimary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(AppColor.textTertiary)
                             }
                         }
                         .contentShape(Rectangle())
@@ -230,90 +231,104 @@ public struct TripDetailView: View {
                 .frame(height: 210)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
 
-                Text("城市停留安排")
+                Text("旅程路线")
                     .font(AppFont.titleLg)
                     .foregroundStyle(AppColor.textPrimary)
 
-                ForEach(trip.stops) { stop in
-                    AppCard(padding: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("\(stop.seq). \(stop.displayName)")
-                                    .font(AppFont.titleLg)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                if stop.role == "ORIGIN" {
-                                    AppTag("出发地", tone: .neutral)
-                                } else if stop.source == "ai_recommended" {
-                                    AppTag("顺路推荐", tone: .lavender)
-                                }
-                                Spacer()
-                                if stop.stayNights > 0 {
-                                    Text("住 \(stop.stayNights) 晚")
-                                        .font(AppFont.labelMd)
-                                        .foregroundStyle(AppColor.primary)
-                                }
-                            }
-                            if stop.role != "ORIGIN", let highlights = stop.highlights, !highlights.isEmpty {
-                                Text(highlights.joined(separator: " · "))
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                            }
-                            HStack(spacing: 10) {
-                                Spacer()
-                                if stop.role != "ORIGIN" {
-                                    NavigationLink {
-                                        CityGuideView(trip: trip, stop: stop)
-                                    } label: {
-                                        Label("每日攻略", systemImage: "list.bullet.rectangle.portrait")
-                                            .font(AppFont.labelMd)
-                                            .foregroundStyle(AppColor.secondary)
-                                            .padding(.horizontal, 12)
-                                            .frame(height: 34)
-                                            .background(AppColor.secondaryContainer)
-                                            .clipShape(Capsule())
+                VStack(spacing: 0) {
+                    ForEach(Array(trip.stops.enumerated()), id: \.element.id) { idx, stop in
+                        let isFirst = idx == 0
+                        let isLast = idx == trip.stops.count - 1
+                        let nodeStyle: RouteNodeStyle = stop.role == "ORIGIN"
+                            ? .origin
+                            : (stop.source == "ai_recommended" ? .recommended : .destination)
+                        let nextLeg = trip.legs.first(where: { $0.fromNodeKey == stop.nodeKey })
+
+                        RouteTimelineRow(style: nodeStyle, isFirst: isFirst, isLast: isLast, dashedBelow: nextLeg != nil) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                AppCard(padding: 14) {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        HStack {
+                                            Text(stop.displayName)
+                                                .font(AppFont.titleLg)
+                                                .foregroundStyle(AppColor.textPrimary)
+                                            if stop.role == "ORIGIN" {
+                                                AppTag("出发地", tone: .neutral)
+                                            } else if stop.source == "ai_recommended" {
+                                                AppTag("顺路推荐", tone: .secondary)
+                                            }
+                                            Spacer()
+                                            if stop.stayNights > 0 {
+                                                Text("住 \(stop.stayNights) 晚")
+                                                    .font(AppFont.labelMd)
+                                                    .foregroundStyle(AppColor.primary)
+                                            }
+                                        }
+                                        if stop.role != "ORIGIN", let highlights = stop.highlights, !highlights.isEmpty {
+                                            Text(highlights.joined(separator: " · "))
+                                                .font(AppFont.bodySm)
+                                                .foregroundStyle(AppColor.textSecondary)
+                                        }
+                                        HStack(spacing: 8) {
+                                            Spacer()
+                                            if stop.role != "ORIGIN" {
+                                                NavigationLink {
+                                                    CityGuideView(trip: trip, stop: stop)
+                                                } label: {
+                                                    Label("每日攻略", systemImage: "list.bullet.rectangle.portrait")
+                                                        .font(AppFont.labelSm)
+                                                        .foregroundStyle(AppColor.secondary)
+                                                        .padding(.horizontal, 10)
+                                                        .frame(height: 30)
+                                                        .background(AppColor.secondaryContainer)
+                                                        .clipShape(Capsule())
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                            NavigationLink {
+                                                InAppNavigationView(
+                                                    destinationName: stop.displayName,
+                                                    destinationCoordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
+                                                    subtitle: stop.province
+                                                )
+                                            } label: {
+                                                Label("导航", systemImage: "location.north.line.fill")
+                                                    .font(AppFont.labelSm)
+                                                    .foregroundStyle(AppColor.primary)
+                                                    .padding(.horizontal, 10)
+                                                    .frame(height: 30)
+                                                    .background(AppColor.primaryContainer)
+                                                    .clipShape(Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
                                     }
-                                    .buttonStyle(.plain)
                                 }
-                                NavigationLink {
-                                    InAppNavigationView(
-                                        destinationName: stop.displayName,
-                                        destinationCoordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
-                                        subtitle: stop.province
-                                    )
-                                } label: {
-                                    Label("应用内导航", systemImage: "location.north.line.fill")
-                                        .font(AppFont.labelMd)
-                                        .foregroundStyle(AppColor.primary)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 34)
-                                        .background(AppColor.primaryContainer)
-                                        .clipShape(Capsule())
+
+                                if let leg = nextLeg, !isLast {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: leg.mode == "FLIGHT" ? "airplane" : "tram.fill")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(AppColor.primary)
+                                        Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
+                                            .font(AppFont.labelSm)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Text("约\(leg.durationMin ?? 90)分")
+                                            .font(AppFont.labelSm)
+                                            .foregroundStyle(AppColor.textTertiary)
+                                        if let minP = leg.priceMin {
+                                            Text("¥\(Int(minP))起")
+                                                .font(AppFont.labelSm)
+                                                .foregroundStyle(AppColor.primary)
+                                        }
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(AppColor.bgSoft)
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                                 }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-
-                Text("城际交通")
-                    .font(AppFont.titleLg)
-                    .foregroundStyle(AppColor.textPrimary)
-
-                ForEach(trip.legs) { leg in
-                    AppCard(padding: 14) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(leg.fromName) → \(leg.toName)")
-                                    .font(AppFont.labelLg)
-                                Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName) · 约 \(leg.durationMin ?? 90) 分钟")
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                            }
-                            Spacer()
-                            if let minP = leg.priceMin {
-                                Text("¥\(Int(minP))起")
-                                    .font(AppFont.monoMd)
-                                    .foregroundStyle(AppColor.primary)
                             }
                         }
                     }

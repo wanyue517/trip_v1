@@ -70,32 +70,38 @@ public struct ProfileView: View {
 
     private var userHeaderCard: some View {
         AppCard(padding: 18, style: .elevated) {
-            HStack(spacing: 14) {
-                Circle()
-                    .fill(AppColor.primary)
-                    .frame(width: 56, height: 56)
-                    .overlay(
-                        Text(String((appState.currentUser.displayName.isEmpty ? "旅" : appState.currentUser.displayName).prefix(1)))
-                            .font(AppFont.headlineMd)
-                            .foregroundStyle(.white)
-                    )
+            ZStack(alignment: .topTrailing) {
+                FlightArcDecoration(tint: AppColor.primary)
+                    .frame(width: 170, height: 64)
+                    .offset(x: 10, y: -10)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(appState.currentUser.displayName.isEmpty ? appState.currentUser.username : appState.currentUser.displayName)
-                        .font(AppFont.headlineMd)
-                        .foregroundStyle(AppColor.textPrimary)
-                    HStack(spacing: 8) {
-                        if !appState.currentUser.username.isEmpty {
-                            Text("@\(appState.currentUser.username)")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
-                        }
-                        if !appState.currentCity.isEmpty {
-                            AppTag(appState.currentCity, icon: "location.fill", tone: .primary)
+                HStack(spacing: 14) {
+                    Circle()
+                        .fill(AppColor.primary)
+                        .frame(width: 56, height: 56)
+                        .overlay(
+                            Text(String((appState.currentUser.displayName.isEmpty ? "旅" : appState.currentUser.displayName).prefix(1)))
+                                .font(AppFont.headlineMd)
+                                .foregroundStyle(.white)
+                        )
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(appState.currentUser.displayName.isEmpty ? appState.currentUser.username : appState.currentUser.displayName)
+                            .font(AppFont.headlineMd)
+                            .foregroundStyle(AppColor.textPrimary)
+                        HStack(spacing: 8) {
+                            if !appState.currentUser.username.isEmpty {
+                                Text("@\(appState.currentUser.username)")
+                                    .font(AppFont.bodySm)
+                                    .foregroundStyle(AppColor.textSecondary)
+                            }
+                            if !appState.currentCity.isEmpty {
+                                AppTag(appState.currentCity, icon: "location.fill", tone: .primary)
+                            }
                         }
                     }
+                    Spacer()
                 }
-                Spacer()
             }
         }
     }

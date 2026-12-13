@@ -42,21 +42,27 @@ public struct AuthView: View {
     }
 
     private var brandHeader: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "airplane.departure")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 68, height: 68)
-                .background(AppColor.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .contentShape(Rectangle())
-                .onTapGesture { handleSecretTap() }
+        ZStack {
+            FlightArcDecoration(tint: AppColor.primary)
+                .frame(height: 110)
 
-            Text("轻旅 AI")
-                .font(AppFont.headlineLg)
-                .foregroundStyle(AppColor.textPrimary)
-                .contentShape(Rectangle())
-                .onTapGesture { handleSecretTap() }
+            VStack(spacing: 12) {
+                Image(systemName: "airplane.departure")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 68, height: 68)
+                    .background(AppColor.primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .shadow(color: AppColor.primary.opacity(0.22), radius: 12, x: 0, y: 6)
+                    .contentShape(Rectangle())
+                    .onTapGesture { handleSecretTap() }
+
+                Text("轻旅 AI")
+                    .font(AppFont.headlineLg)
+                    .foregroundStyle(AppColor.textPrimary)
+                    .contentShape(Rectangle())
+                    .onTapGesture { handleSecretTap() }
+            }
         }
     }
 

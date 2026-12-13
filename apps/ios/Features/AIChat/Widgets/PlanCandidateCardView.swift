@@ -11,9 +11,8 @@ public struct PlanCandidateCardView: View {
     }
 
     public var body: some View {
-        AppCard(padding: 16, cornerRadius: AppRadius.lg, style: .elevated) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Primary hierarchy: Route title + price lead visually; tags stay quiet underneath
+        TicketStubCard {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(plan.payload.title)
                         .font(AppFont.headlineMd)
@@ -40,7 +39,6 @@ public struct PlanCandidateCardView: View {
                     }
                 }
 
-                // Compact flat route stop strip
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
@@ -63,15 +61,14 @@ public struct PlanCandidateCardView: View {
                 }
                 .background(AppColor.bgSoft)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
-
+            }
+        } bottom: {
+            VStack(alignment: .leading, spacing: 10) {
                 Text(plan.payload.reasonSummary)
                     .font(AppFont.bodySm)
                     .foregroundStyle(AppColor.textSecondary)
                     .lineLimit(2)
 
-                Divider()
-
-                // Crisp single-row action bar (no duplicate buttons)
                 HStack(spacing: 10) {
                     if let rec = recommendedNode, let onRemoveNode {
                         Button(action: { onRemoveNode(rec.key) }) {
@@ -85,7 +82,7 @@ public struct PlanCandidateCardView: View {
                     Spacer()
 
                     Button(action: onTapDetail) {
-                        Text("查看详情")
+                        Text("详情")
                             .font(AppFont.labelMd)
                             .foregroundStyle(AppColor.textPrimary)
                             .padding(.horizontal, 14)

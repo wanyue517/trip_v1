@@ -139,18 +139,43 @@ public struct TravelModeView: View {
     }
 
     private var executionHeaderCard: some View {
-        AppCard {
+        let totalStops = max(1, destinationStops.count)
+        let confirmedStopCount = destinationStops.filter { stop in
+            checkins.contains { $0.nodeKey == stop.nodeKey && $0.status == "CONFIRMED" }
+        }.count
+        let progress = Double(confirmedStopCount) / Double(totalStops)
+
+        return AppCard(padding: 16, style: .elevated) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    AppTag(stateDisplayText(tripState), icon: "figure.walk.motion", tone: tripState == "ACTIVE" ? .success : .primary)
+                    HStack(spacing: 6) {
+                        if tripState == "ACTIVE" {
+                            PulsingStatusDot(color: AppColor.success)
+                        }
+                        AppTag(stateDisplayText(tripState), icon: "figure.walk.motion", tone: tripState == "ACTIVE" ? .success : .primary)
+                    }
                     Spacer()
-                    Text("已确认打卡 \(checkins.filter { $0.status == "CONFIRMED" }.count) 次")
+                    Text("\(confirmedStopCount) / \(totalStops) 站已打卡")
                         .font(AppFont.labelSm)
                         .foregroundStyle(AppColor.textSecondary)
                 }
+
                 Text(trip.title)
                     .font(AppFont.headlineMd)
                     .foregroundStyle(AppColor.textPrimary)
+
+                // Thin functional progress rail
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(AppColor.bgSoft)
+                            .frame(height: 6)
+                        Capsule()
+                            .fill(AppColor.primary)
+                            .frame(width: max(8, geo.size.width * progress), height: 6)
+                    }
+                }
+                .frame(height: 6)
 
                 HStack(spacing: 10) {
                     if tripState != "ACTIVE" {

@@ -80,56 +80,61 @@ public struct HomeView: View {
         .padding(.vertical, 4)
     }
 
-    // Single primary visual focus on Home: crisp elevated card, zero nested shadows
+    // Single primary visual focus on Home: crisp elevated card with subtle flight arc accent
     private var aiHeroCard: some View {
         AppCard(padding: 18, cornerRadius: AppRadius.xl, style: .elevated) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("下一站想去哪里？")
-                    .font(AppFont.headlineMd)
-                    .foregroundStyle(AppColor.textPrimary)
+            ZStack(alignment: .topTrailing) {
+                FlightArcDecoration(tint: AppColor.primary)
+                    .frame(width: 180, height: 68)
+                    .offset(x: 8, y: -10)
 
-                Button(action: { onOpenChat(nil) }) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "mic.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppColor.primary)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("下一站想去哪里？")
+                        .font(AppFont.headlineMd)
+                        .foregroundStyle(AppColor.textPrimary)
 
-                        Text("想去哪玩？")
-                            .font(AppFont.bodyMd)
-                            .foregroundStyle(AppColor.textTertiary)
-                            .lineLimit(1)
+                    Button(action: { onOpenChat(nil) }) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppColor.primary)
 
-                        Spacer()
+                            Text("想去哪玩？")
+                                .font(AppFont.bodyMd)
+                                .foregroundStyle(AppColor.textTertiary)
+                                .lineLimit(1)
 
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(AppColor.primary)
-                            .clipShape(Circle())
+                            Spacer()
+
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(AppColor.primary)
+                                .clipShape(Circle())
+                        }
+                        .padding(.leading, 14)
+                        .padding(.trailing, 6)
+                        .frame(height: 48)
+                        .background(AppColor.bgSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                     }
-                    .padding(.leading, 14)
-                    .padding(.trailing, 6)
-                    .frame(height: 48)
-                    .background(AppColor.bgSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                }
-                .buttonStyle(.plain)
+                    .buttonStyle(.plain)
 
-                // Flat quick presets
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(quickPresets, id: \.label) { preset in
-                            Button(action: { onOpenChat(preset.prompt) }) {
-                                Text(preset.label)
-                                    .font(AppFont.labelSm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 30)
-                                    .background(AppColor.bgSoft)
-                                    .clipShape(Capsule())
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(quickPresets, id: \.label) { preset in
+                                Button(action: { onOpenChat(preset.prompt) }) {
+                                    Text(preset.label)
+                                        .font(AppFont.labelSm)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 30)
+                                        .background(AppColor.bgSoft)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -153,46 +158,44 @@ public struct HomeView: View {
             }
 
             if let trip = appState.trips.first {
-                AppCard(padding: 16, style: .standard) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 4) {
+                TicketStubCard {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                if trip.state == "ACTIVE" {
+                                    PulsingStatusDot(color: AppColor.success)
+                                }
                                 Text(trip.title)
                                     .font(AppFont.headlineMd)
                                     .foregroundStyle(AppColor.textPrimary)
-                                Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
                             }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 4) {
-                                if let minB = trip.budgetMin {
-                                    Text("¥\(Int(minB))")
-                                        .font(AppFont.monoMd)
-                                        .foregroundStyle(AppColor.primary)
-                                }
-                                AppTag(trip.state == "ACTIVE" ? "进行中" : "待出发", tone: trip.state == "ACTIVE" ? .success : .neutral)
+                            Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.textSecondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 4) {
+                            if let minB = trip.budgetMin {
+                                Text("¥\(Int(minB))")
+                                    .font(AppFont.monoMd)
+                                    .foregroundStyle(AppColor.primary)
                             }
+                            AppTag(trip.state == "ACTIVE" ? "进行中" : "待出发", tone: trip.state == "ACTIVE" ? .success : .neutral)
                         }
-
-                        // Quiet tonal route strip
-                        HStack(spacing: 6) {
-                            Image(systemName: "tram.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(AppColor.textTertiary)
-                            Text(trip.routeSummary)
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(AppColor.textPrimary)
-                                .lineLimit(1)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppColor.textTertiary)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(AppColor.bgSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                    }
+                } bottom: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tram.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(AppColor.primary)
+                        Text(trip.routeSummary)
+                            .font(AppFont.labelMd)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppColor.textTertiary)
                     }
                 }
                 .contentShape(Rectangle())

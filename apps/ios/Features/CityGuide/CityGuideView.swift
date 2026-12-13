@@ -194,8 +194,15 @@ public struct CityGuideView: View {
                 .buttonStyle(.plain)
             }
 
-            ForEach(Array(day.items.enumerated()), id: \.element.id) { idx, item in
-                planItemCard(item: item, isFirst: idx == 0, isLast: idx == day.items.count - 1)
+            VStack(spacing: 0) {
+                ForEach(Array(day.items.enumerated()), id: \.element.id) { idx, item in
+                    let nodeStyle: RouteNodeStyle = item.type == "FOOD"
+                        ? .food
+                        : (item.type == "REST" ? .rest : .spot)
+                    RouteTimelineRow(style: nodeStyle, isFirst: idx == 0, isLast: idx == day.items.count - 1) {
+                        planItemCard(item: item, isFirst: idx == 0, isLast: idx == day.items.count - 1)
+                    }
+                }
             }
         }
     }
@@ -306,27 +313,39 @@ public struct CityGuideView: View {
                 .font(AppFont.titleLg)
                 .foregroundStyle(AppColor.textPrimary)
 
-            ForEach(zones) { zone in
-                AppCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(zone.zoneName)
-                                .font(AppFont.labelLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                            if zone.recommended {
-                                AppTag("优先推荐", tone: .success)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(zones) { zone in
+                        AppCard(padding: 14, style: .standard) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(zone.zoneName)
+                                        .font(AppFont.labelLg)
+                                        .foregroundStyle(AppColor.textPrimary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if zone.recommended {
+                                        AppTag("推荐", tone: .success)
+                                    }
+                                }
+                                Text(zone.reason)
+                                    .font(AppFont.bodySm)
+                                    .foregroundStyle(AppColor.textSecondary)
+                                    .lineLimit(2)
+                                Spacer(minLength: 4)
+                                HStack {
+                                    Label(zone.transitConvenience, systemImage: "tram.fill")
+                                        .font(AppFont.labelSm)
+                                        .foregroundStyle(AppColor.textTertiary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(zone.priceRange)
+                                        .font(AppFont.labelSm)
+                                        .foregroundStyle(AppColor.primary)
+                                }
                             }
-                            Spacer()
-                            Text(zone.priceRange)
-                                .font(AppFont.labelSm)
-                                .foregroundStyle(AppColor.primary)
+                            .frame(width: 240, alignment: .leading)
                         }
-                        Text(zone.reason)
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.textSecondary)
-                        Label(zone.transitConvenience, systemImage: "tram.fill")
-                            .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.textTertiary)
                     }
                 }
             }

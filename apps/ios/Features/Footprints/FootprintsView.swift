@@ -46,25 +46,22 @@ public struct FootprintsView: View {
                         .padding(.vertical, 16)
                     }
                 } else {
-                    Text("已点亮城市")
+                    Text("城市印章")
                         .font(AppFont.titleLg)
                         .foregroundStyle(AppColor.textPrimary)
 
-                    ForEach(data.cities) { city in
-                        AppCard(padding: 14) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(city.cityName)
-                                        .font(AppFont.titleLg)
-                                        .foregroundStyle(AppColor.textPrimary)
-                                    Text("已确认到访打卡 \(city.checkinCount) 次")
-                                        .font(AppFont.bodySm)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                }
-                                Spacer()
-                                AppTag("已点亮", icon: "checkmark.seal.fill", tone: .success)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(Array(data.cities.enumerated()), id: \.element.id) { idx, city in
+                                PassportStampBadge(
+                                    cityName: city.cityName,
+                                    count: city.checkinCount,
+                                    tiltDegrees: idx % 2 == 0 ? -6 : 5
+                                )
                             }
                         }
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 4)
                     }
                 }
 
