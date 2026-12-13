@@ -16,7 +16,6 @@ public struct VoiceCaptureOverlay: View {
                 }
 
             VStack(spacing: AppSpacing.lg) {
-                // Header
                 HStack(spacing: 10) {
                     Circle()
                         .fill(speechManager.isListening ? AppColor.mintTeal : AppColor.primary)
@@ -24,7 +23,7 @@ public struct VoiceCaptureOverlay: View {
                         .scaleEffect(speechManager.isListening ? 1.25 : 1.0)
                         .animation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true), value: speechManager.isListening)
 
-                    Text(speechManager.statusText)
+                    Text("语音输入")
                         .font(AppFont.titleLg)
                         .foregroundStyle(AppColor.textPrimary)
 
@@ -41,18 +40,10 @@ public struct VoiceCaptureOverlay: View {
                     .buttonStyle(.plain)
                 }
 
-                // Live editable transcript box
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
                         .fill(AppColor.bgSoft)
                         .frame(minHeight: 120, maxHeight: 160)
-
-                    if speechManager.transcript.isEmpty {
-                        Text("请按住话筒说出想去的地方、天数与预算…")
-                            .font(AppFont.bodyMd)
-                            .foregroundStyle(AppColor.textTertiary)
-                            .padding(14)
-                    }
 
                     TextEditor(text: $speechManager.transcript)
                         .font(AppFont.bodyMd)
@@ -62,17 +53,12 @@ public struct VoiceCaptureOverlay: View {
                         .frame(minHeight: 120, maxHeight: 160)
                 }
 
-                Text(speechManager.hintText)
-                    .font(AppFont.bodySm)
-                    .foregroundStyle(AppColor.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
                 HStack(spacing: 12) {
                     AppButton("取消", variant: .ghost) {
                         onCancel()
                     }
                     AppButton(
-                        "确认并生成路线",
+                        "发送",
                         icon: "arrow.right",
                         variant: .primary,
                         fullWidth: true,
@@ -85,7 +71,6 @@ public struct VoiceCaptureOverlay: View {
             .padding(AppSpacing.pageMargin)
             .background(Color.white)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.xxl, style: .continuous))
-            .shadow(color: AppColor.textPrimary.opacity(0.18), radius: 24, x: 0, y: 12)
             .padding(.horizontal, AppSpacing.pageMargin)
             .padding(.bottom, 80)
         }
