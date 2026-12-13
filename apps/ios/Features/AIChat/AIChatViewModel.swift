@@ -260,11 +260,15 @@ public final class AIChatViewModel {
     }
 
     private func pollRemoteJob(jobId: String) async {
+        defer {
+            removeProgressBlocks(forJobId: jobId)
+        }
         for _ in 0..<40 {
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard let job = try? await appState.apiClient.getJob(jobId: jobId) else { continue }
             if job.state == "FAILED" {
-                let msg = "本次路线规划任务执行失败，请调整条件后重试。"
+                removeProgressBlocks(forJobId: jobId)
+                let msg = "本次路线规划未成功，请调整条件后重试。"
                 messages.append(AgentMessageItem(
                     role: "ASSISTANT",
                     content: msg,
@@ -273,15 +277,16 @@ public final class AIChatViewModel {
                 return
             }
             if job.state == "SUCCEEDED" {
+                removeProgressBlocks(forJobId: jobId)
                 if let plans = try? await appState.apiClient.listPlans(jobId: jobId) {
                     latestPlans = plans
                     if let first = plans.first {
                         routeHeaderSummary = first.payload.routeSummary
-                        constraintHeaderSummary = "\(first.payload.totalDays)天 · 已生成 \(plans.count) 套方案"
+                        constraintHeaderSummary = "\(first.payload.totalDays)天 · \(plans.count)套方案"
                     }
                     messages.append(AgentMessageItem(
                         role: "ASSISTANT",
-                        content: "为你生成了 \(plans.count) 套差异化方案",
+                        content: "为你整理了 \(plans.count) 套方案",
                         blocks: [
                             AgentBlockItem(blockType: "PLAN_CANDIDATE_LIST", content: .planCandidateList(
                                 jobId: jobId,
@@ -293,6 +298,20 @@ public final class AIChatViewModel {
                     ))
                 }
                 return
+            }
+        }
+    }
+
+    private func removeProgressBlocks(forJobId jobId: String) {
+        for idx in messages.indices.reversed() {
+            messages[idx].blocks.removeAll { block in
+                if case .planningProgress(let jid, _, _, _) = block.content {
+                    return jid == jobId || jid.isEmpty
+                }
+                return false
+            }
+            if messages[idx].blocks.isEmpty {
+                messages.remove(at: idx)
             }
         }
     }

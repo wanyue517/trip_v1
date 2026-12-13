@@ -126,17 +126,56 @@ public struct LocationPickerWidget: View {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(AppColor.textTertiary)
-                        TextField("搜索城市名，如 武汉、成都…", text: $searchText)
+                        TextField("搜索任意城市或景点…", text: $searchText)
                             .font(AppFont.bodySm)
                             .task(id: searchText) {
                                 let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                guard !q.isEmpty, !appState.useOfflineDemoMode else {
+                                guard !q.isEmpty else {
                                     remoteSearchResults = []
                                     return
                                 }
                                 try? await Task.sleep(nanoseconds: 250_000_000)
-                                if let found = try? await appState.apiClient.searchPlaces(query: q) {
-                                    remoteSearchResults = found
+                                var combined: [PlaceCandidate] = []
+                                if !appState.useOfflineDemoMode,
+                                   let found = try? await appState.apiClient.searchPlaces(query: q) {
+                                    combined.append(contentsOf: found)
+                                }
+                                // Apple native MKLocalSearch fallback so ANY city/county/scenic spot in China is selectable!
+                                if combined.isEmpty {
+                                    let req = MKLocalSearch.Request()
+                                    req.naturalLanguageQuery = q
+                                    req.region = MKCoordinateRegion(
+                                        center: CLLocationCoordinate2D(latitude: 35.0, longitude: 105.0),
+                                        span: MKCoordinateSpan(latitudeDelta: 35, longitudeDelta: 45)
+                                    )
+                                    if let resp = try? await MKLocalSearch(request: req).start() {
+                                        combined = resp.mapItems.prefix(6).enumerated().map { idx, item in
+                                            let coord = item.placemark.coordinate
+                                            let rawName = item.placemark.locality ?? item.name ?? q
+                                            let cleanName = rawName.replacingOccurrences(of: "市", with: "")
+                                            let prov = item.placemark.administrativeArea ?? "中国"
+                                            return PlaceCandidate(
+                                                cityCode: "mk_\(idx)_\(cleanName)",
+                                                name: cleanName,
+                                                province: prov,
+                                                region: nil,
+                                                latitude: coord.latitude,
+                                                longitude: coord.longitude,
+                                                crs: "GCJ-02",
+                                                highlights: nil,
+                                                tags: nil
+                                            )
+                                        }
+                                    }
+                                }
+                                remoteSearchResults = combined
+                                if let first = combined.first {
+                                    withAnimation {
+                                        cameraPosition = .region(MKCoordinateRegion(
+                                            center: CLLocationCoordinate2D(latitude: first.latitude, longitude: first.longitude),
+                                            span: MKCoordinateSpan(latitudeDelta: 4, longitudeDelta: 4)
+                                        ))
+                                    }
                                 }
                             }
                     }

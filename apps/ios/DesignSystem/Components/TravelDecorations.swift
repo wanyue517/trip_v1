@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Ticket Stub Card (Flighty-style functional boarding pass card)
 public struct TicketStubCard<TopContent: View, BottomContent: View>: View {
@@ -268,5 +269,79 @@ public struct FlightArcDecoration: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Wrapping FlowLayout (chips wrap as whole units, never splitting text inside a chip)
+public struct FlowLayout: Layout {
+    public var spacing: CGFloat
+    public var lineSpacing: CGFloat
+
+    public init(spacing: CGFloat = 8, lineSpacing: CGFloat = 8) {
+        self.spacing = spacing
+        self.lineSpacing = lineSpacing
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > maxWidth {
+                x = 0
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxWidth.isFinite ? maxWidth : x, height: y + rowHeight)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
+// MARK: - Reserved Custom Icon Slot (replaces generic colored-circle SF Symbols; drop in custom asset by name later)
+public struct CustomIconSlot: View {
+    let assetName: String
+    let fallbackSymbol: String
+
+    public init(assetName: String, fallbackSymbol: String) {
+        self.assetName = assetName
+        self.fallbackSymbol = fallbackSymbol
+    }
+
+    public var body: some View {
+        Group {
+            if UIImage(named: assetName) != nil {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Image(systemName: fallbackSymbol)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(AppColor.textPrimary)
+            }
+        }
+        .frame(width: 24, height: 24)
     }
 }

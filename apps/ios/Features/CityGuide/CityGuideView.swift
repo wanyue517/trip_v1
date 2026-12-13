@@ -5,6 +5,9 @@ public struct CityGuideView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel: CityGuideViewModel
     @State private var showAddSheet = false
+    @State private var feedbackItem: PlanItem?
+    @State private var feedbackType: String = "HOURS_WRONG"
+    @State private var feedbackDetail: String = ""
     @State private var cameraPosition: MapCameraPosition = .automatic
 
     public init(trip: TripDetail, stop: CityStopItem) {
@@ -73,6 +76,46 @@ public struct CityGuideView: View {
                 }
             }
             .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $feedbackItem) { item in
+            NavigationStack {
+                Form {
+                    Section(item.title) {
+                        Picker("问题类型", selection: $feedbackType) {
+                            Text("已停业").tag("CLOSED")
+                            Text("闭馆/时间有误").tag("HOURS_WRONG")
+                            Text("踩坑提醒").tag("PITFALL")
+                            Text("地址有误").tag("LOCATION_WRONG")
+                        }
+                        TextField("补充说明（选填）", text: $feedbackDetail)
+                    }
+                }
+                .navigationTitle("信息纠错")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { feedbackItem = nil }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("提交") {
+                            let target = item
+                            let type = feedbackType
+                            let detail = feedbackDetail
+                            Task {
+                                try? await appState.apiClient.submitPoiFeedback(
+                                    cityName: viewModel.stop.displayName,
+                                    poiTitle: target.title,
+                                    feedbackType: type,
+                                    detail: detail
+                                )
+                            }
+                            feedbackDetail = ""
+                            feedbackItem = nil
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 
@@ -280,6 +323,15 @@ public struct CityGuideView: View {
                             .foregroundStyle(item.locked ? AppColor.textTertiary.opacity(0.4) : AppColor.error)
                     }
                     .disabled(item.locked)
+                    .buttonStyle(.plain)
+
+                    Button {
+                        feedbackItem = item
+                    } label: {
+                        Image(systemName: "flag")
+                            .font(.system(size: 13))
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
                     .buttonStyle(.plain)
 
                     Spacer()

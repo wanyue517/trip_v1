@@ -429,6 +429,20 @@ public final class APIClient {
         try await requestVoid(path: "/api/v1/trips/\(tripId)/shares/\(shareId)", method: "DELETE")
     }
 
+    public func fetchHomeBanners() async throws -> [HomeBannerItem] {
+        try await request(path: "/api/v1/app/banners", method: "GET", requiresAuth: false)
+    }
+
+    public func submitPoiFeedback(cityName: String, poiTitle: String, feedbackType: String, detail: String?) async throws {
+        var body: [String: Any] = [
+            "cityName": cityName,
+            "poiTitle": poiTitle,
+            "feedbackType": feedbackType
+        ]
+        if let detail, !detail.isEmpty { body["detail"] = detail }
+        let _: [String: JSONValue] = try await request(path: "/api/v1/kb/feedback", method: "POST", body: body)
+    }
+
     private func requestVoid(path: String, method: String) async throws {
         guard let url = URL(string: baseURL + path) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
@@ -544,6 +558,12 @@ public final class APIClient {
                 let stages = block.payload["stages"]?.decode([PlanningStageItem].self) ?? []
                 return AgentBlockItem(id: block.blockId, blockType: block.blockType,
                                       content: .planningProgress(jobId: jobId, stage: stage, message: msg, stages: stages))
+            case "REGION_RECOMMEND_LIST":
+                let region = block.payload["region"]?.stringValue ?? ""
+                let days = block.payload["days"]?.intValue ?? 5
+                let combos = block.payload["combos"]?.decode([RegionComboOption].self) ?? []
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType,
+                                      content: .regionRecommendList(region: region, days: days, combos: combos))
             case "PLAN_CANDIDATE_LIST":
                 let jobId = block.payload["jobId"]?.stringValue ?? ""
                 let summary = block.payload["summary"]?.stringValue ?? "为你生成了以下推荐方案："

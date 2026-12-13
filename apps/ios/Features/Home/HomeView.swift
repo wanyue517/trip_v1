@@ -3,41 +3,77 @@ import SwiftUI
 public struct HomeView: View {
     @Environment(AppState.self) private var appState
     @State private var showCityPicker = false
+    @State private var banners: [HomeBannerItem] = []
 
     let onOpenChat: (String?) -> Void
     let onOpenTrip: (TripDetail) -> Void
 
-    private let quickPresets: [(label: String, prompt: String)] = [
-        ("成都 · 重庆 5 天", "想去成都和重庆玩5天，不坐飞机，看大熊猫和吃美食"),
-        ("南京 · 苏州 3 天", "想去南京和苏州玩3天，不去杭州，节奏轻松点"),
-        ("周末高铁 2 小时圈", "周末想坐高铁2小时内去周边轻松玩2天")
-    ]
+    private var activeTrip: TripDetail? {
+        appState.trips.first(where: { $0.state.uppercased() == "ACTIVE" })
+    }
+
+    private var displayBanners: [HomeBannerItem] {
+        if !banners.isEmpty { return banners }
+        return [
+            HomeBannerItem(id: -1, title: "晋善晋美 · 山西古建", subtitle: "太原 · 平遥 · 大同 7日", imageUrl: nil, gradientStart: "#1D63ED", gradientEnd: "#0D7A68", actionPrompt: "从西安去山西玩7天"),
+            HomeBannerItem(id: -2, title: "川渝冬日漫游", subtitle: "成都 · 乐山 · 重庆 5日", imageUrl: nil, gradientStart: "#2563EB", gradientEnd: "#7C3AED", actionPrompt: "想去成都和重庆玩5天，看大熊猫和吃美食"),
+            HomeBannerItem(id: -3, title: "江南园林慢游", subtitle: "南京 · 苏州 · 杭州 4日", imageUrl: nil, gradientStart: "#0D7A68", gradientEnd: "#1D63ED", actionPrompt: "想去南京和苏州玩4天，节奏轻松")
+        ]
+    }
 
     public var body: some View {
-        ZStack {
-            AppColor.bgPage.ignoresSafeArea()
+        ZStack(alignment: .bottom) {
+            // Bold atmospheric top-to-bottom ambient background
+            ZStack(alignment: .top) {
+                AppColor.bgPage.ignoresSafeArea()
+                LinearGradient(
+                    colors: [
+                        Color(hex: 0xDBEAFE).opacity(0.85),
+                        Color(hex: 0xCCFBF1).opacity(0.45),
+                        AppColor.bgPage
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .frame(height: 360)
+                .ignoresSafeArea(edges: .top)
+
+                FlightArcDecoration(tint: AppColor.primary)
+                    .frame(height: 160)
+                    .padding(.top, 18)
+            }
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                VStack(alignment: .leading, spacing: 18) {
                     topBar
-                    aiHeroCard
-                    recentTripSection
-                    inspirationSection
+                    bannerCarousel
+                    topQuickActions
+
+                    // Only show ACTIVE (in-progress) trip on Home; all trips live in Trips tab & Profile
+                    if let trip = activeTrip {
+                        activeTripCard(trip: trip)
+                    }
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.top, AppSpacing.md)
-                .padding(.bottom, 108)
+                .padding(.top, 8)
+                .padding(.bottom, 220)
+            }
+
+            // Amap-style bottom docked "下一站去哪玩" entry card right above the floating TabBar
+            bottomAmapStyleEntry
+                .padding(.horizontal, AppSpacing.pageMargin)
+                .padding(.bottom, 76)
+        }
+        .task {
+            if let remote = try? await appState.apiClient.fetchHomeBanners(), !remote.isEmpty {
+                banners = remote
             }
         }
         .sheet(isPresented: $showCityPicker) {
             LiveCitySwitcherSheet(
                 currentCity: appState.currentCity,
                 isLocating: appState.isLocatingCity,
-                onAutoLocate: {
-                    Task {
-                        await appState.autoLocateCity(force: true)
-                    }
-                },
+                onAutoLocate: { Task { await appState.autoLocateCity(force: true) } },
                 onSelectCity: { city in
                     appState.selectCityManually(city)
                     showCityPicker = false
@@ -47,7 +83,6 @@ public struct HomeView: View {
         }
     }
 
-    // Meituan-style clean top bar: live auto-located city on the left, clean greeting on the right
     private var topBar: some View {
         HStack(alignment: .center) {
             Button(action: { showCityPicker = true }) {
@@ -55,15 +90,9 @@ public struct HomeView: View {
                     Image(systemName: "location.fill")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(AppColor.primary)
-                    if appState.isLocatingCity && appState.currentCity.isEmpty {
-                        Text("定位中…")
-                            .font(AppFont.labelLg)
-                            .foregroundStyle(AppColor.textSecondary)
-                    } else {
-                        Text(appState.currentCity.isEmpty ? "选择城市" : appState.currentCity)
-                            .font(AppFont.titleLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                    }
+                    Text(appState.currentCity.isEmpty ? (appState.isLocatingCity ? "定位中" : "选择城市") : appState.currentCity)
+                        .font(AppFont.titleLg)
+                        .foregroundStyle(AppColor.textPrimary)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AppColor.textSecondary)
@@ -80,194 +109,201 @@ public struct HomeView: View {
         .padding(.vertical, 4)
     }
 
-    // Single primary visual focus on Home: crisp elevated card with subtle flight arc accent
-    private var aiHeroCard: some View {
-        AppCard(padding: 18, cornerRadius: AppRadius.xl, style: .elevated) {
-            ZStack(alignment: .topTrailing) {
-                FlightArcDecoration(tint: AppColor.primary)
-                    .frame(width: 180, height: 68)
-                    .offset(x: 8, y: -10)
-
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("下一站想去哪里？")
-                        .font(AppFont.headlineMd)
-                        .foregroundStyle(AppColor.textPrimary)
-
-                    Button(action: { onOpenChat(nil) }) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(AppColor.primary)
-
-                            Text("想去哪玩？")
-                                .font(AppFont.bodyMd)
-                                .foregroundStyle(AppColor.textTertiary)
-                                .lineLimit(1)
-
-                            Spacer()
-
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 34, height: 34)
-                                .background(AppColor.primary)
-                                .clipShape(Circle())
-                        }
-                        .padding(.leading, 14)
-                        .padding(.trailing, 6)
-                        .frame(height: 48)
-                        .background(AppColor.bgSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(quickPresets, id: \.label) { preset in
-                                Button(action: { onOpenChat(preset.prompt) }) {
-                                    Text(preset.label)
-                                        .font(AppFont.labelSm)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 30)
-                                        .background(AppColor.bgSoft)
-                                        .clipShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
+    private var bannerCarousel: some View {
+        TabView {
+            ForEach(displayBanners) { banner in
+                Button {
+                    onOpenChat(banner.actionPrompt)
+                } label: {
+                    ZStack(alignment: .bottomLeading) {
+                        if let img = banner.imageUrl, !img.isEmpty, let url = appState.apiClient.absoluteMediaURL(img) {
+                            AsyncImage(url: url) { image in
+                                image.resizable().scaledToFill()
+                            } placeholder: {
+                                bannerGradient(banner)
                             }
+                        } else {
+                            bannerGradient(banner)
                         }
-                    }
-                }
-            }
-        }
-    }
 
-    @ViewBuilder
-    private var recentTripSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("我的行程")
-                    .font(AppFont.titleLg)
-                    .foregroundStyle(AppColor.textPrimary)
-                Spacer()
-                Button("全部") {
-                    appState.selectedTab = .trips
-                }
-                .font(AppFont.labelMd)
-                .foregroundStyle(AppColor.textSecondary)
-            }
+                        FlightArcDecoration(tint: .white)
+                            .frame(height: 110)
 
-            if let trip = appState.trips.first {
-                TicketStubCard {
-                    HStack(alignment: .top) {
+                        LinearGradient(
+                            colors: [.clear, Color.black.opacity(0.45)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                if trip.state == "ACTIVE" {
-                                    PulsingStatusDot(color: AppColor.success)
-                                }
-                                Text(trip.title)
-                                    .font(AppFont.headlineMd)
-                                    .foregroundStyle(AppColor.textPrimary)
+                            Text(banner.title)
+                                .font(AppFont.headlineMd)
+                                .foregroundStyle(.white)
+                            if let sub = banner.subtitle, !sub.isEmpty {
+                                Text(sub)
+                                    .font(AppFont.bodySm)
+                                    .foregroundStyle(.white.opacity(0.9))
                             }
-                            Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
                         }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 4) {
-                            if let minB = trip.budgetMin {
-                                Text("¥\(Int(minB))")
-                                    .font(AppFont.monoMd)
-                                    .foregroundStyle(AppColor.primary)
-                            }
-                            AppTag(trip.state == "ACTIVE" ? "进行中" : "待出发", tone: trip.state == "ACTIVE" ? .success : .neutral)
-                        }
+                        .padding(18)
                     }
-                } bottom: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "tram.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(AppColor.primary)
-                        Text(trip.routeSummary)
-                            .font(AppFont.labelMd)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .lineLimit(1)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AppColor.textTertiary)
-                    }
+                    .frame(height: 152)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { onOpenTrip(trip) }
-            } else {
-                AppCard(padding: 16, style: .standard) {
-                    HStack {
-                        Text("还没有行程计划")
-                            .font(AppFont.labelLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Spacer()
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 24))
-                            .foregroundStyle(AppColor.primary)
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { onOpenChat(nil) }
+                .buttonStyle(.plain)
             }
         }
+        .tabViewStyle(.page(indexDisplayMode: .automatic))
+        .frame(height: 162)
     }
 
-    private var inspirationSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("快捷入口")
-                .font(AppFont.titleLg)
-                .foregroundStyle(AppColor.textPrimary)
+    private func bannerGradient(_ b: HomeBannerItem) -> some View {
+        LinearGradient(
+            colors: [
+                Color(hex: parseHex(b.gradientStart) ?? 0x1D63ED),
+                Color(hex: parseHex(b.gradientEnd) ?? 0x0D7A68)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 
-            HStack(spacing: 12) {
-                quickTile(
-                    icon: "map.fill",
-                    tint: AppColor.secondary,
-                    title: "旅行足迹",
-                    subtitle: "查看点亮城市"
-                ) {
-                    appState.selectedTab = .footprints
-                }
-                quickTile(
-                    icon: "sparkles",
-                    tint: AppColor.primary,
-                    title: "自由问答",
-                    subtitle: "天气穿衣随时问"
-                ) {
-                    onOpenChat(nil)
-                }
+    // Compact top quick actions with reserved CustomIconSlot (no colored-circle generic icon filler)
+    private var topQuickActions: some View {
+        HStack(spacing: 12) {
+            quickActionButton(asset: "icon_ai_plan", symbol: "sparkles", label: "AI 规划") {
+                onOpenChat(nil)
+            }
+            quickActionButton(asset: "icon_weekend", symbol: "tram", label: "周边2日") {
+                onOpenChat("周末想坐高铁2小时内去周边轻松玩2天")
+            }
+            quickActionButton(asset: "icon_trips", symbol: "suitcase", label: "行程") {
+                appState.selectedTab = .trips
+            }
+            quickActionButton(asset: "icon_footprints", symbol: "map", label: "足迹") {
+                appState.selectedTab = .footprints
             }
         }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .stroke(Color.white.opacity(0.7), lineWidth: 0.75)
+        )
     }
 
-    private func quickTile(icon: String, tint: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+    private func quickActionButton(asset: String, symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            AppCard(padding: 14, style: .standard) {
-                HStack(spacing: 10) {
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(tint)
-                        .frame(width: 36, height: 36)
-                        .background(tint.opacity(0.1))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(AppFont.labelLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Text(subtitle)
-                            .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.textSecondary)
-                    }
-                    Spacer(minLength: 0)
-                }
+            VStack(spacing: 5) {
+                CustomIconSlot(assetName: asset, fallbackSymbol: symbol)
+                Text(label)
+                    .font(AppFont.labelSm)
+                    .foregroundStyle(AppColor.textPrimary)
+                    .lineLimit(1)
             }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
+    }
+
+    private func activeTripCard(trip: TripDetail) -> some View {
+        TicketStubCard {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        PulsingStatusDot(color: AppColor.success)
+                        Text(trip.title)
+                            .font(AppFont.headlineMd)
+                            .foregroundStyle(AppColor.textPrimary)
+                    }
+                    Text("\(trip.startDate ?? "") · 共 \(trip.totalDays) 天")
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(AppColor.textSecondary)
+                }
+                Spacer()
+                AppTag("进行中", tone: .success)
+            }
+        } bottom: {
+            HStack(spacing: 6) {
+                Image(systemName: "tram.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppColor.primary)
+                Text(trip.routeSummary)
+                    .font(AppFont.labelMd)
+                    .foregroundStyle(AppColor.textPrimary)
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppColor.textTertiary)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onOpenTrip(trip) }
+    }
+
+    // Amap-style bottom docked search/voice card
+    private var bottomAmapStyleEntry: some View {
+        AppCard(padding: 14, cornerRadius: AppRadius.xl, style: .elevated) {
+            VStack(alignment: .leading, spacing: 10) {
+                Button(action: { onOpenChat(nil) }) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(AppColor.primary)
+
+                        Text("下一站想去哪？")
+                            .font(AppFont.bodyLg)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .lineLimit(1)
+
+                        Spacer()
+
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(AppColor.primary)
+                            .clipShape(Circle())
+                    }
+                    .padding(.leading, 14)
+                    .padding(.trailing, 6)
+                    .frame(height: 46)
+                    .background(AppColor.bgSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(["山西 7 日", "川渝 5 日", "江浙沪 4 日", "周末周边"], id: \.self) { label in
+                            Button {
+                                onOpenChat("想去\(label)玩")
+                            } label: {
+                                Text(label)
+                                    .font(AppFont.labelSm)
+                                    .foregroundStyle(AppColor.textSecondary)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 28)
+                                    .background(AppColor.bgSoft)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func parseHex(_ raw: String?) -> UInt32? {
+        guard let raw else { return nil }
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
+        return UInt32(clean, radix: 16)
     }
 }
 
@@ -292,7 +328,7 @@ private struct LiveCitySwitcherSheet: View {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(AppColor.textTertiary)
-                        TextField("输入城市名搜索或直接添加…", text: $searchText)
+                        TextField("搜索城市", text: $searchText)
                             .font(AppFont.bodyMd)
                             .onSubmit {
                                 let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -307,7 +343,7 @@ private struct LiveCitySwitcherSheet: View {
                         HStack(spacing: 6) {
                             Image(systemName: "location.fill")
                                 .foregroundStyle(AppColor.primary)
-                            Text(currentCity.isEmpty ? "当前未定位" : "当前位置：\(currentCity)")
+                            Text(currentCity.isEmpty ? "未定位" : currentCity)
                                 .font(AppFont.labelLg)
                                 .foregroundStyle(AppColor.textPrimary)
                         }
@@ -332,10 +368,6 @@ private struct LiveCitySwitcherSheet: View {
                     .background(AppColor.primaryContainer)
                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
 
-                    Text("热门城市")
-                        .font(AppFont.labelMd)
-                        .foregroundStyle(AppColor.textSecondary)
-
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
                         ForEach(filteredCities) { city in
                             let selected = city.name == currentCity
@@ -356,7 +388,7 @@ private struct LiveCitySwitcherSheet: View {
                 }
                 .padding(AppSpacing.pageMargin)
             }
-            .navigationTitle("切换当前城市")
+            .navigationTitle("切换城市")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

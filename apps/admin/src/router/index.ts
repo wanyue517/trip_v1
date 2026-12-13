@@ -1,0 +1,27 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+import { getAccessToken } from '@/lib/api'
+import LoginView from '@/views/LoginView.vue'
+import DashboardView from '@/views/DashboardView.vue'
+import BannersView from '@/views/BannersView.vue'
+import KnowledgeBaseView from '@/views/KnowledgeBaseView.vue'
+import FeedbackView from '@/views/FeedbackView.vue'
+import SkillsView from '@/views/SkillsView.vue'
+
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
+    { path: '/', name: 'dashboard', component: DashboardView },
+    { path: '/banners', name: 'banners', component: BannersView },
+    { path: '/kb', name: 'kb', component: KnowledgeBaseView },
+    { path: '/feedback', name: 'feedback', component: FeedbackView },
+    { path: '/skills', name: 'skills', component: SkillsView }
+  ]
+})
+
+router.beforeEach((to) => {
+  if (!to.meta.public && !getAccessToken()) {
+    return { name: 'login' }
+  }
+  return true
+})

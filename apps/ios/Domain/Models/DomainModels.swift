@@ -99,11 +99,31 @@ public struct PlanningStageItem: Codable, Identifiable {
     public let label: String
 }
 
+public struct RegionComboOption: Codable, Identifiable {
+    public let id: String
+    public let title: String
+    public let tag: String
+    public let cities: [String]
+    public let days: Int
+    public let reason: String
+}
+
+public struct HomeBannerItem: Codable, Identifiable {
+    public let id: Int64
+    public let title: String
+    public let subtitle: String?
+    public let imageUrl: String?
+    public let gradientStart: String?
+    public let gradientEnd: String?
+    public let actionPrompt: String
+}
+
 public enum AgentBlockContent: Equatable {
     case text(String)
     case intentSummary(title: String, statusBadge: String, chips: [IntentChip])
     case locationPicker(field: String, title: String, subtitle: String, multiSelect: Bool, allowCurrentLocation: Bool, cities: [PlaceCandidate])
     case datePicker(field: String, title: String, subtitle: String, defaultStartDate: String, presets: [DatePreset])
+    case regionRecommendList(region: String, days: Int, combos: [RegionComboOption])
     case planningProgress(jobId: String, stage: String, message: String, stages: [PlanningStageItem])
     case planCandidateList(jobId: String, summary: String, plans: [PlanCandidate])
     case followupSuggestions([FollowupSuggestion])

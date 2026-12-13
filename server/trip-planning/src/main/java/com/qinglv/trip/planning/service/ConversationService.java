@@ -18,6 +18,8 @@ import com.qinglv.trip.planning.dto.SendMessageRequest;
 import com.qinglv.trip.planning.mapper.AiConversationMapper;
 import com.qinglv.trip.planning.mapper.AiMessageMapper;
 import com.qinglv.trip.planning.mapper.IntentSnapshotMapper;
+import com.qinglv.trip.planning.skill.AgentIntentRouter;
+import com.qinglv.trip.planning.skill.AgentSkill;
 import com.qinglv.trip.planning.vo.AgentMessageVO;
 import com.qinglv.trip.planning.vo.ConversationVO;
 import com.qinglv.trip.planning.vo.IntentSnapshotVO;
@@ -43,6 +45,7 @@ public class ConversationService {
     private final AgentMessageBuilder agentMessageBuilder;
     private final PlanningJobService planningJobService;
     private final PlanningConvert planningConvert;
+    private final AgentIntentRouter intentRouter;
     private final ModelGateway modelGateway;
     private final JsonCodec jsonCodec;
 
@@ -138,26 +141,29 @@ public class ConversationService {
 
         List<String> recentHistory = loadRecentHistory(conversationId);
 
-        List<AgentBlock> assistantBlocks;
-        String assistantText;
-        String activeJobId = null;
+        AgentSkill.SkillContext skillCtx = AgentSkill.SkillContext.builder()
+                .ownerId(ownerId)
+                .conversationId(conversationId)
+                .intentSnapshotId(newSnap.getId())
+                .intentVersionNo(newSnap.getVersionNo())
+                .latestUserText(request.getContent())
+                .currentCity(request.getCurrentCity())
+                .widgetResponse(request.getWidgetResponse())
+                .previousIntent(prevIntent)
+                .mergedIntent(merged)
+                .recentHistory(recentHistory)
+                .build();
 
-        if (isCasualGreeting(merged, request)) {
-            assistantBlocks = agentMessageBuilder.buildGreetingBlocks(request.getContent());
-            assistantText = extractFirstTextBlock(assistantBlocks, "你好呀！这次想去哪里玩呢？");
-        } else if (isGeneralTravelQuestion(prevIntent, merged, request)) {
-            assistantBlocks = agentMessageBuilder.buildConversationalQaBlocks(merged, request.getContent(), recentHistory);
-            assistantText = extractFirstTextBlock(assistantBlocks, "已为你解答，有需要可以继续问我。");
-        } else if (merged.getMissingFields() != null && !merged.getMissingFields().isEmpty()) {
-            assistantBlocks = agentMessageBuilder.buildClarificationBlocks(merged, request.getContent(), recentHistory);
-            assistantText = extractFirstTextBlock(assistantBlocks, "还需要补充一点信息，请直接点选下方卡片：");
-        } else {
-            PlanningJobVO job = planningJobService.createJob(
-                    ownerId, conversationId, newSnap.getId(), "conv_" + conversationId + "_v" + newSnap.getVersionNo());
-            activeJobId = job.getJobId();
-            assistantBlocks = agentMessageBuilder.buildPlanningStartedBlocks(merged, activeJobId);
-            assistantText = "条件已齐全，正在为你实时规划多套差异化路线方案…";
-        }
+        AgentIntentRouter.RouteDecision decision = intentRouter.route(skillCtx);
+        skillCtx.setDetectedRegion(decision.detectedRegion());
+        skillCtx.setConflictReason(decision.conflictReason());
+
+        AgentSkill skill = intentRouter.resolveSkill(decision.skillId());
+        AgentSkill.SkillResult skillResult = skill.execute(skillCtx);
+
+        List<AgentBlock> assistantBlocks = skillResult.getBlocks();
+        String assistantText = skillResult.getSummaryText();
+        String activeJobId = skillResult.getActiveJobId();
 
         AiMessage assistantMsg = new AiMessage();
         assistantMsg.setId(IdGenerator.nextId());

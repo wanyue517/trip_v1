@@ -259,19 +259,21 @@ public struct AIChatView: View {
                         AppTag(badge, tone: .success)
                     }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(chips) { chip in
-                                if chip.removable {
-                                    Button {
-                                        Task { await vm.removeIntentChip(chip) }
-                                    } label: {
-                                        AppTag(chip.label, icon: "xmark", tone: mapTone(chip.tone))
-                                    }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    AppTag(chip.label, tone: mapTone(chip.tone))
+                    FlowLayout(spacing: 8, lineSpacing: 8) {
+                        ForEach(chips) { chip in
+                            if chip.removable {
+                                Button {
+                                    Task { await vm.removeIntentChip(chip) }
+                                } label: {
+                                    AppTag(chip.label, icon: "xmark", tone: mapTone(chip.tone))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                 }
+                                .buttonStyle(.plain)
+                            } else {
+                                AppTag(chip.label, tone: mapTone(chip.tone))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                         }
                     }
@@ -310,10 +312,12 @@ public struct AIChatView: View {
                             .font(AppFont.labelLg)
                             .foregroundStyle(AppColor.textPrimary)
                     }
-                    HStack(spacing: 6) {
+                    FlowLayout(spacing: 6, lineSpacing: 6) {
                         ForEach(stages) { st in
                             Text(st.label)
                                 .font(AppFont.labelSm)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(AppColor.onPrimaryContainer)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
@@ -357,27 +361,103 @@ public struct AIChatView: View {
                 }
             }
 
-        case .followupSuggestions(let suggestions):
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(suggestions) { item in
-                        Button(action: {
-                            Task { await vm.sendUserText(item.prompt) }
-                        }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 12))
-                                Text(item.label)
-                                    .font(AppFont.labelMd)
-                            }
-                            .foregroundStyle(AppColor.onLavenderContainer)
-                            .padding(.horizontal, 12)
-                            .frame(height: 36)
-                            .background(AppColor.lavenderContainer)
-                            .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
+        case .regionRecommendList(let region, let subtitle, let combos):
+            AppCard(padding: 14) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("\(region)热门路线")
+                            .font(AppFont.titleLg)
+                            .foregroundStyle(AppColor.textPrimary)
+                        Spacer()
+                        AppTag(subtitle, tone: .primary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
+
+                    VStack(spacing: 10) {
+                        ForEach(combos) { combo in
+                            Button {
+                                let payload: [String: Any] = [
+                                    "field": "mustVisit",
+                                    "values": combo.cities
+                                ]
+                                Task {
+                                    await vm.submitWidgetResponse(
+                                        payload,
+                                        displayText: combo.cities.joined(separator: " → ")
+                                    )
+                                }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(alignment: .firstTextBaseline) {
+                                        Text(combo.title)
+                                            .font(AppFont.labelLg)
+                                            .foregroundStyle(AppColor.textPrimary)
+                                        Spacer()
+                                        Text("\(combo.days)天")
+                                            .font(AppFont.labelSm)
+                                            .foregroundStyle(AppColor.primary)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(AppColor.primaryContainer)
+                                            .clipShape(Capsule())
+                                    }
+
+                                    Text(combo.highlight)
+                                        .font(AppFont.bodySm)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .multilineTextAlignment(.leading)
+
+                                    FlowLayout(spacing: 6, lineSpacing: 6) {
+                                        ForEach(combo.cities, id: \.self) { city in
+                                            Text(city)
+                                                .font(AppFont.labelSm)
+                                                .lineLimit(1)
+                                                .fixedSize(horizontal: true, vertical: false)
+                                                .foregroundStyle(AppColor.textPrimary)
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 3)
+                                                .background(AppColor.bgSoft)
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AppColor.surfaceElevated)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                                        .stroke(AppColor.borderSubtle, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+        case .followupSuggestions(let suggestions):
+            FlowLayout(spacing: 8, lineSpacing: 8) {
+                ForEach(suggestions) { item in
+                    Button(action: {
+                        Task { await vm.sendUserText(item.prompt) }
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 12))
+                            Text(item.label)
+                                .font(AppFont.labelMd)
+                                .lineLimit(1)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(AppColor.onLavenderContainer)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(AppColor.lavenderContainer)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
