@@ -361,7 +361,7 @@ public struct AIChatView: View {
                 }
             }
 
-        case .regionRecommendList(let region, let subtitle, let combos):
+        case .regionRecommendList(let region, let days, let combos):
             AppCard(padding: 14) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -369,7 +369,7 @@ public struct AIChatView: View {
                             .font(AppFont.titleLg)
                             .foregroundStyle(AppColor.textPrimary)
                         Spacer()
-                        AppTag(subtitle, tone: .primary)
+                        AppTag("\(days)天推荐", tone: .primary)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
