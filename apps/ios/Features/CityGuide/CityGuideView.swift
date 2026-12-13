@@ -206,12 +206,24 @@ public struct CityGuideView: View {
             ForEach(mappableItems) { item in
                 if let lat = item.latitude, let lon = item.longitude {
                     Annotation(item.title, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)) {
-                        Text("\(item.seq)")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                            .background(item.type == "FOOD" ? AppColor.sunlightOrange : AppColor.primary)
-                            .clipShape(Circle())
+                        Group {
+                            if item.type == "HOTEL" {
+                                Image(systemName: "bed.double.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 28, height: 28)
+                                    .background(AppColor.lavender)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                            } else {
+                                Text("\(item.seq)")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 26, height: 26)
+                                    .background(item.type == "FOOD" ? AppColor.sunlightOrange : (item.type == "REST" ? AppColor.mintTeal : AppColor.primary))
+                                    .clipShape(Circle())
+                            }
+                        }
                     }
                 }
             }
@@ -417,6 +429,7 @@ public struct CityGuideView: View {
         switch type.uppercased() {
         case "FOOD": return .warning
         case "REST": return .secondary
+        case "HOTEL": return .lavender
         default: return .primary
         }
     }
