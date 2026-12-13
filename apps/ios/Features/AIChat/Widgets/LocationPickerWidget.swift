@@ -15,6 +15,8 @@ public struct LocationPickerWidget: View {
     @State private var remoteSearchResults: [PlaceCandidate] = []
     @State private var selectedCities: Set<String> = []
     @State private var locationManager = LocationManager()
+    @State private var detectedOriginCity: String?
+    @State private var dismissedAutoOrigin = false
     @State private var cameraPosition: MapCameraPosition = .region(
         MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: 31.8, longitude: 109.5),
@@ -44,6 +46,65 @@ public struct LocationPickerWidget: View {
                         Text(subtitle)
                             .font(AppFont.bodySm)
                             .foregroundStyle(AppColor.textSecondary)
+                    }
+                }
+
+                // Humanized auto-located origin confirmation prompt
+                if field == "origin", !isSubmitted, !dismissedAutoOrigin {
+                    if let detected = detectedOriginCity {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "location.circle.fill")
+                                    .foregroundStyle(AppColor.primary)
+                                Text("定位到你当前在「\(detected)」，是否直接设为出发地？")
+                                    .font(AppFont.bodySm)
+                                    .foregroundStyle(AppColor.textPrimary)
+                            }
+                            HStack(spacing: 10) {
+                                Button {
+                                    isSubmitted = true
+                                    selectedCities = [detected]
+                                    onSubmit(["field": field, "value": detected], "从\(detected)出发")
+                                } label: {
+                                    Text("就从\(detected)出发")
+                                        .font(AppFont.labelMd)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 14)
+                                        .frame(height: 34)
+                                        .background(AppColor.primary)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    dismissedAutoOrigin = true
+                                } label: {
+                                    Text("换其他城市")
+                                        .font(AppFont.labelMd)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 34)
+                                        .background(Color.white)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AppColor.primaryContainer)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                    } else if locationManager.isLocating {
+                        HStack(spacing: 8) {
+                            ProgressView().scaleEffect(0.8)
+                            Text("正在获取你当前所在城市…")
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.textSecondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(AppColor.bgSoft)
+                        .clipShape(Capsule())
                     }
                 }
 
@@ -171,6 +232,12 @@ public struct LocationPickerWidget: View {
                         }
                     }
                 }
+            }
+        }
+        .task {
+            guard field == "origin", allowCurrentLocation, !isSubmitted, detectedOriginCity == nil else { return }
+            if let city = await locationManager.detectCurrentCity(), !city.isEmpty {
+                detectedOriginCity = city
             }
         }
     }

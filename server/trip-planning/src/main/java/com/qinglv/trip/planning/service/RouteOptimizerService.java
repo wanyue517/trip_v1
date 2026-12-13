@@ -34,17 +34,23 @@ public class RouteOptimizerService {
 
         List<PlanPayload> candidates = new ArrayList<>();
 
-        // 1. Direct Efficiency Baseline Plan
-        List<PlanNode> baseNodes = buildBaseNodes(originName, mustVisit, totalDays, "ROUND_TRIP".equals(intent.getReturnMode()));
+        // 1. Optimize visit order geographically from origin to avoid backtracking
+        List<String> optimizedMustVisit = optimizeCityOrder(originName, mustVisit);
+        boolean reordered = !optimizedMustVisit.equals(mustVisit);
+        String efficiencyReason = reordered
+                ? "已按地理方位为你优化游览顺序（" + String.join(" → ", optimizedMustVisit) + "），减少折返绕路，把更多时间留给核心体验。"
+                : "全程直达不绕路，把更多时间留给必去城市的核心体验。";
+
+        List<PlanNode> baseNodes = buildBaseNodes(originName, optimizedMustVisit, totalDays, "ROUND_TRIP".equals(intent.getReturnMode()));
         PlanPayload efficiencyPlan = assemblePlan(
                 "EFFICIENCY", "直达效率方案",
-                "全程直达不绕路，把更多时间留给必去城市的核心体验。",
+                efficiencyReason,
                 baseNodes, intent, intentVersion, travelers, false
         );
         candidates.add(efficiencyPlan);
 
         // 2. En-Route Depth Plan (only when a valid non-excluded en-route city exists and days >= 4)
-        Optional<PlaceCandidate> enRouteOpt = findBestEnRouteCity(originName, mustVisit, intent.getExcluded());
+        Optional<PlaceCandidate> enRouteOpt = findBestEnRouteCity(originName, optimizedMustVisit, intent.getExcluded());
         if (enRouteOpt.isPresent() && totalDays >= 4) {
             PlaceCandidate extra = enRouteOpt.get();
             List<PlanNode> depthNodes = insertEnRouteNode(baseNodes, extra, totalDays);
@@ -60,7 +66,7 @@ public class RouteOptimizerService {
         // 3. Budget / Comfort Plan
         boolean isBudgetFocused = intent.getBudgetMax() != null || !"INTENSIVE".equals(intent.getPace());
         if (isBudgetFocused) {
-            List<PlanNode> comfortNodes = buildBaseNodes(originName, mustVisit, totalDays, "ROUND_TRIP".equals(intent.getReturnMode()));
+            List<PlanNode> comfortNodes = buildBaseNodes(originName, optimizedMustVisit, totalDays, "ROUND_TRIP".equals(intent.getReturnMode()));
             PlanPayload comfortPlan = assemblePlan(
                     "BUDGET_COMFORT",
                     intent.getBudgetMax() != null ? "高性价比方案" : "轻松慢游方案",
@@ -326,9 +332,57 @@ public class RouteOptimizerService {
         return options.get(0);
     }
 
+    private List<String> optimizeCityOrder(String originName, List<String> mustVisit) {
+        if (mustVisit == null || mustVisit.size() <= 1) {
+            return mustVisit == null ? List.of() : mustVisit;
+        }
+        Optional<PlaceCandidate> originPlace = mapGateway.findByNameOrCode(originName);
+        if (originPlace.isEmpty()) {
+            return mustVisit;
+        }
+        List<String> remaining = new ArrayList<>(mustVisit);
+        List<String> ordered = new ArrayList<>();
+        double curLat = originPlace.get().getLatitude();
+        double curLon = originPlace.get().getLongitude();
+
+        while (!remaining.isEmpty()) {
+            int bestIdx = 0;
+            double bestDist = Double.MAX_VALUE;
+            double bestLat = curLat;
+            double bestLon = curLon;
+            for (int i = 0; i < remaining.size(); i++) {
+                Optional<PlaceCandidate> cand = mapGateway.findByNameOrCode(remaining.get(i));
+                if (cand.isPresent()) {
+                    double d = haversineKm(curLat, curLon, cand.get().getLatitude(), cand.get().getLongitude());
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestIdx = i;
+                        bestLat = cand.get().getLatitude();
+                        bestLon = cand.get().getLongitude();
+                    }
+                }
+            }
+            ordered.add(remaining.remove(bestIdx));
+            curLat = bestLat;
+            curLon = bestLon;
+        }
+        return ordered;
+    }
+
+    private double haversineKm(double lat1, double lon1, double lat2, double lon2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
     private PlanNode toPlanNode(String key, String name, String role, String source,
                                 boolean required, int stayNights, String recReason) {
         Optional<PlaceCandidate> place = mapGateway.findByNameOrCode(name);
+        boolean isOriginOrReturn = "ORIGIN".equals(role) || "RETURN".equals(role);
         return PlanNode.builder()
                 .key(key)
                 .cityCode(place.map(PlaceCandidate::getCityCode).orElse("000000"))
@@ -341,7 +395,7 @@ public class RouteOptimizerService {
                 .latitude(place.map(PlaceCandidate::getLatitude).orElse(30.5928))
                 .longitude(place.map(PlaceCandidate::getLongitude).orElse(114.3055))
                 .crs("GCJ-02")
-                .highlights(place.map(PlaceCandidate::getHighlights).orElse(List.of(name + "核心地标")))
+                .highlights(isOriginOrReturn ? List.of() : place.map(PlaceCandidate::getHighlights).orElse(List.of()))
                 .recommendationReason(recReason)
                 .build();
     }

@@ -124,4 +124,72 @@ class EndToEndPlanningPipelineTest {
         assertThat(tripData.path("stops").size()).isGreaterThanOrEqualTo(3);
         assertThat(tripData.path("legs").size()).isGreaterThanOrEqualTo(2);
     }
+
+    @Test
+    void greetingDoesNotForcePickerAndMultiCityRouteIsOptimizedWithoutOriginHighlights() throws Exception {
+        MvcResult loginRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"linxia\",\"password\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = objectMapper.readTree(loginRes.getResponse().getContentAsString())
+                .path("data").path("accessToken").asText();
+
+        MvcResult convRes = mockMvc.perform(post("/api/v1/ai/conversations")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"人性化对话与顺序优化\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String convId = objectMapper.readTree(convRes.getResponse().getContentAsString())
+                .path("data").path("conversationId").asText();
+
+        // 1. Casual greeting "你好" must NOT shove a location picker immediately
+        MvcResult greetRes = mockMvc.perform(post("/api/v1/ai/conversations/" + convId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"你好\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String greetBlocks = objectMapper.readTree(greetRes.getResponse().getContentAsString())
+                .path("data").path("assistantMessage").path("blocks").toString();
+        assertThat(greetBlocks).doesNotContain("WIDGET_LOCATION_PICKER");
+        assertThat(greetBlocks).contains("FOLLOWUP_SUGGESTIONS");
+
+        // 2. User lists cities out of geographic order: from Wuhan to Shanghai, Nanjing, Suzhou
+        MvcResult planReq = mockMvc.perform(post("/api/v1/ai/conversations/" + convId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"2026-12-20到2026-12-25从武汉出发去上海、南京、苏州玩6天\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String jobId = objectMapper.readTree(planReq.getResponse().getContentAsString())
+                .path("data").path("activeJobId").asText();
+        assertThat(jobId).isNotBlank();
+
+        for (int i = 0; i < 30; i++) {
+            MvcResult poll = mockMvc.perform(get("/api/v1/planning/jobs/" + jobId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            if ("SUCCEEDED".equals(objectMapper.readTree(poll.getResponse().getContentAsString())
+                    .path("data").path("state").asText())) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+
+        MvcResult plansRes = mockMvc.perform(get("/api/v1/planning/jobs/" + jobId + "/plans")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode firstPlan = objectMapper.readTree(plansRes.getResponse().getContentAsString())
+                .path("data").get(0).path("payload");
+        // Geographic order from Wuhan: Nanjing -> Suzhou -> Shanghai (no backtracking)
+        assertThat(firstPlan.path("routeSummary").asText()).isEqualTo("武汉 → 南京 → 苏州 → 上海");
+        // Origin node must NOT have tourist highlights
+        JsonNode originNode = firstPlan.path("nodes").get(0);
+        assertThat(originNode.path("role").asText()).isEqualTo("ORIGIN");
+        assertThat(originNode.path("highlights").size()).isEqualTo(0);
+    }
 }

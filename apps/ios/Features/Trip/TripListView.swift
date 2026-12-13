@@ -166,7 +166,9 @@ public struct TripDetailView: View {
                                 Text("\(stop.seq). \(stop.displayName)")
                                     .font(AppFont.titleLg)
                                     .foregroundStyle(AppColor.textPrimary)
-                                if stop.source == "ai_recommended" {
+                                if stop.role == "ORIGIN" {
+                                    AppTag("出发地", tone: .neutral)
+                                } else if stop.source == "ai_recommended" {
                                     AppTag("顺路推荐", tone: .lavender)
                                 }
                                 Spacer()
@@ -176,7 +178,7 @@ public struct TripDetailView: View {
                                         .foregroundStyle(AppColor.primary)
                                 }
                             }
-                            if let highlights = stop.highlights, !highlights.isEmpty {
+                            if stop.role != "ORIGIN", let highlights = stop.highlights, !highlights.isEmpty {
                                 Text(highlights.joined(separator: " · "))
                                     .font(AppFont.bodySm)
                                     .foregroundStyle(AppColor.textSecondary)

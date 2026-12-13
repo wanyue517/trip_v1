@@ -130,16 +130,20 @@ public class ConversationService {
         conv.setUpdatedAt(Instant.now());
         conversationMapper.updateById(conv);
 
+        List<String> recentHistory = loadRecentHistory(conversationId);
+
         List<AgentBlock> assistantBlocks;
         String assistantText;
         String activeJobId = null;
 
-        boolean isGeneralQuestion = isGeneralTravelQuestion(prevIntent, merged, request);
-        if (isGeneralQuestion) {
-            assistantBlocks = agentMessageBuilder.buildConversationalQaBlocks(merged, request.getContent());
+        if (isCasualGreeting(merged, request)) {
+            assistantBlocks = agentMessageBuilder.buildGreetingBlocks(request.getContent());
+            assistantText = extractFirstTextBlock(assistantBlocks, "你好呀！这次想去哪里玩呢？");
+        } else if (isGeneralTravelQuestion(prevIntent, merged, request)) {
+            assistantBlocks = agentMessageBuilder.buildConversationalQaBlocks(merged, request.getContent(), recentHistory);
             assistantText = extractFirstTextBlock(assistantBlocks, "已为你解答，有需要可以继续问我。");
         } else if (merged.getMissingFields() != null && !merged.getMissingFields().isEmpty()) {
-            assistantBlocks = agentMessageBuilder.buildClarificationBlocks(merged, request.getContent());
+            assistantBlocks = agentMessageBuilder.buildClarificationBlocks(merged, request.getContent(), recentHistory);
             assistantText = extractFirstTextBlock(assistantBlocks, "还需要补充一点信息，请直接点选下方卡片：");
         } else {
             PlanningJobVO job = planningJobService.createJob(
@@ -256,6 +260,41 @@ public class ConversationService {
             return intent.getOrigin() + " → " + String.join(" · ", intent.getMustVisit());
         }
         return "";
+    }
+
+    private List<String> loadRecentHistory(Long conversationId) {
+        List<AiMessage> recent = messageMapper.selectList(new LambdaQueryWrapper<AiMessage>()
+                .eq(AiMessage::getConversationId, conversationId)
+                .orderByDesc(AiMessage::getCreatedAt)
+                .last("LIMIT 6"));
+        java.util.Collections.reverse(recent);
+        return recent.stream()
+                .map(m -> ("USER".equals(m.getRole()) ? "用户：" : "助手：") + m.getContent())
+                .toList();
+    }
+
+    private boolean isCasualGreeting(TravelIntent merged, SendMessageRequest request) {
+        if (request.getWidgetResponse() != null && !request.getWidgetResponse().isEmpty()) {
+            return false;
+        }
+        String text = request.getContent();
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        boolean noSlotsYet = (merged.getOrigin() == null || merged.getOrigin().isBlank())
+                && (merged.getMustVisit() == null || merged.getMustVisit().isEmpty())
+                && merged.getDays() == null
+                && merged.getStartDate() == null;
+        if (!noSlotsYet) {
+            return false;
+        }
+        String normalized = text.trim().toLowerCase().replaceAll("[!！?？.,，。~～\\s]", "");
+        return normalized.length() <= 12 && (
+                normalized.equals("你好") || normalized.equals("您好") || normalized.equals("嗨")
+                        || normalized.equals("哈喽") || normalized.equals("在吗") || normalized.equals("hi")
+                        || normalized.equals("hello") || normalized.equals("早上好") || normalized.equals("下午好")
+                        || normalized.equals("晚上好") || normalized.equals("你好呀") || normalized.contains("打招呼")
+        );
     }
 
     private boolean isGeneralTravelQuestion(TravelIntent prev, TravelIntent merged, SendMessageRequest request) {
