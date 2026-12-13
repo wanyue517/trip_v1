@@ -408,3 +408,49 @@ public struct FootprintSummary: Codable {
     public let recentCheckins: [CheckinRecord]
     public let recentPhotos: [TravelPhoto]
 }
+
+// MARK: - P1 Checklist, Expenses, Sharing & Media
+public struct ChecklistItem: Codable, Identifiable {
+    public var id: String { itemId }
+    public let itemId: String
+    public let tripId: String
+    public let category: String
+    public let title: String
+    public var checked: Bool
+    public let sortOrder: Int
+}
+
+public struct ExpenseItem: Codable, Identifiable {
+    public var id: String { expenseId }
+    public let expenseId: String
+    public let tripId: String
+    public let category: String
+    public let title: String
+    public let amount: Double
+    public let currency: String
+    public let note: String?
+    public let spentAt: String?
+}
+
+public struct ExpenseSummary: Codable {
+    public let totalSpent: Double
+    public let budgetMax: Double?
+    public let byCategory: [String: Double]
+    public let items: [ExpenseItem]
+}
+
+public struct TripShare: Codable, Identifiable {
+    public var id: String { shareId }
+    public let shareId: String
+    public let tripId: String
+    public let role: String
+    public let inviteToken: String
+    public let memberName: String?
+    public let joined: Bool
+    public let joinedAt: String?
+}
+
+public struct MediaUploadResult: Codable {
+    public let fileName: String
+    public let url: String
+}

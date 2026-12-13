@@ -190,6 +190,23 @@ public struct TripDetailView: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 4)
+
+                        HStack(spacing: 8) {
+                            ForEach(TripPrepTab.allCases, id: \.self) { tab in
+                                NavigationLink {
+                                    TripPrepView(trip: trip, initialTab: tab)
+                                } label: {
+                                    Text(tab.title)
+                                        .font(AppFont.labelMd)
+                                        .foregroundStyle(AppColor.textPrimary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 36)
+                                        .background(AppColor.bgSoft)
+                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
                 }
 

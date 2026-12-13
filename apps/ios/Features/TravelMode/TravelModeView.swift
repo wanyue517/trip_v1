@@ -1,5 +1,7 @@
 import CoreLocation
+import PhotosUI
 import SwiftUI
+import UIKit
 
 public struct TravelModeView: View {
     @Environment(AppState.self) private var appState
@@ -12,6 +14,9 @@ public struct TravelModeView: View {
     @State private var statusBanner: String?
     @State private var activePhotoCity: String?
     @State private var photoCaption: String = ""
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var selectedPhotoData: Data?
+    @State private var isUploadingPhoto = false
     @State private var showPhotoSheet = false
 
     public init(trip: TripDetail) {
@@ -72,30 +77,64 @@ public struct TravelModeView: View {
         .sheet(isPresented: $showPhotoSheet) {
             NavigationStack {
                 Form {
-                    Section("记录旅行瞬间 · \(activePhotoCity ?? "")") {
-                        TextField("写下此刻感受或拍到的风景…", text: $photoCaption)
+                    Section(activePhotoCity ?? "照片") {
+                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .foregroundStyle(AppColor.primary)
+                                Text(selectedPhotoData == nil ? "从相册选择照片" : "重新选择照片")
+                                    .foregroundStyle(AppColor.textPrimary)
+                            }
+                        }
+                        .onChange(of: selectedPhotoItem) { _, newItem in
+                            Task {
+                                if let raw = try? await newItem?.loadTransferable(type: Data.self),
+                                   let uiImg = UIImage(data: raw),
+                                   let jpeg = uiImg.jpegData(compressionQuality: 0.72) {
+                                    selectedPhotoData = jpeg
+                                }
+                            }
+                        }
+
+                        if let data = selectedPhotoData, let img = UIImage(data: data) {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(height: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                        }
+
+                        TextField("备注（选填）", text: $photoCaption)
                     }
                 }
-                .navigationTitle("添加旅行照片记忆")
+                .navigationTitle("记录照片")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("取消") { showPhotoSheet = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("保存") {
-                            let city = activePhotoCity ?? destinationStops.first?.displayName ?? "旅途"
-                            let cap = photoCaption.trimmingCharacters(in: .whitespacesAndNewlines)
-                            Task {
-                                await addPhoto(cityName: city, caption: cap.isEmpty ? "\(city)旅行留念" : cap)
-                            }
-                            photoCaption = ""
+                        Button("取消") {
+                            selectedPhotoItem = nil
+                            selectedPhotoData = nil
                             showPhotoSheet = false
                         }
                     }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(isUploadingPhoto ? "上传中…" : "保存") {
+                            let city = activePhotoCity ?? destinationStops.first?.displayName ?? "旅途"
+                            let cap = photoCaption.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let data = selectedPhotoData
+                            Task {
+                                await addPhoto(cityName: city, caption: cap.isEmpty ? city : cap, imageData: data)
+                                photoCaption = ""
+                                selectedPhotoItem = nil
+                                selectedPhotoData = nil
+                                showPhotoSheet = false
+                            }
+                        }
+                        .disabled(isUploadingPhoto)
+                    }
                 }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
         }
     }
 
@@ -348,26 +387,33 @@ public struct TravelModeView: View {
         statusBanner = "已撤销该次打卡，足迹地图将同步更新"
     }
 
-    private func addPhoto(cityName: String, caption: String) async {
-        let placeholderUrl = "local://memory/\(UUID().uuidString)"
-        if !appState.useOfflineDemoMode,
-           let created = try? await appState.apiClient.addTravelPhoto(
-            tripId: trip.tripId,
-            checkinId: checkins.first?.checkinId,
-            cityName: cityName,
-            fileUrl: placeholderUrl,
-            caption: caption
-           ) {
-            photos.insert(created, at: 0)
-            statusBanner = "已保存 \(cityName) 旅行照片记忆"
-            return
+    private func addPhoto(cityName: String, caption: String, imageData: Data?) async {
+        isUploadingPhoto = true
+        defer { isUploadingPhoto = false }
+
+        var finalUrl = "local://memory/\(UUID().uuidString)"
+        if !appState.useOfflineDemoMode {
+            if let imageData, let uploaded = try? await appState.apiClient.uploadMedia(imageData: imageData) {
+                finalUrl = uploaded.url
+            }
+            if let created = try? await appState.apiClient.addTravelPhoto(
+                tripId: trip.tripId,
+                checkinId: checkins.first?.checkinId,
+                cityName: cityName,
+                fileUrl: finalUrl,
+                caption: caption
+            ) {
+                photos.insert(created, at: 0)
+                statusBanner = "已保存 \(cityName) 照片"
+                return
+            }
         }
         let local = TravelPhoto(
             photoId: "ph_\(Int(Date().timeIntervalSince1970 * 1000))",
             tripId: trip.tripId,
             checkinId: checkins.first?.checkinId,
             cityName: cityName,
-            fileUrl: placeholderUrl,
+            fileUrl: finalUrl,
             thumbnailUrl: nil,
             caption: caption,
             latitude: nil,
@@ -376,7 +422,7 @@ public struct TravelModeView: View {
         )
         photos.insert(local, at: 0)
         appState.localPhotos.insert(local, at: 0)
-        statusBanner = "已保存 \(cityName) 旅行照片记忆"
+        statusBanner = "已保存 \(cityName) 照片"
     }
 
     private func stateDisplayText(_ state: String) -> String {

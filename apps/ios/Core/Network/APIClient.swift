@@ -370,6 +370,65 @@ public final class APIClient {
         try await request(path: "/api/v1/footprints", method: "GET")
     }
 
+    public func uploadMedia(imageData: Data) async throws -> MediaUploadResult {
+        let b64 = imageData.base64EncodedString()
+        return try await request(path: "/api/v1/media/upload", method: "POST", body: ["base64Data": b64])
+    }
+
+    public func absoluteMediaURL(_ path: String) -> URL? {
+        if path.hasPrefix("http://") || path.hasPrefix("https://") {
+            return URL(string: path)
+        }
+        return URL(string: baseURL + path)
+    }
+
+    // MARK: - P1 Checklist, Expenses & Sharing
+    public func listChecklist(tripId: String) async throws -> [ChecklistItem] {
+        try await request(path: "/api/v1/trips/\(tripId)/checklist", method: "GET")
+    }
+
+    public func addChecklistItem(tripId: String, title: String, category: String) async throws -> ChecklistItem {
+        try await request(path: "/api/v1/trips/\(tripId)/checklist", method: "POST", body: ["title": title, "category": category])
+    }
+
+    public func toggleChecklistItem(tripId: String, itemId: String) async throws -> ChecklistItem {
+        try await request(path: "/api/v1/trips/\(tripId)/checklist/\(itemId)/toggle", method: "PATCH")
+    }
+
+    public func deleteChecklistItem(tripId: String, itemId: String) async throws {
+        try await requestVoid(path: "/api/v1/trips/\(tripId)/checklist/\(itemId)", method: "DELETE")
+    }
+
+    public func getExpenses(tripId: String) async throws -> ExpenseSummary {
+        try await request(path: "/api/v1/trips/\(tripId)/expenses", method: "GET")
+    }
+
+    public func addExpense(tripId: String, title: String, category: String, amount: Double, note: String?) async throws -> ExpenseItem {
+        var body: [String: Any] = ["title": title, "category": category, "amount": amount]
+        if let note, !note.isEmpty { body["note"] = note }
+        return try await request(path: "/api/v1/trips/\(tripId)/expenses", method: "POST", body: body)
+    }
+
+    public func deleteExpense(tripId: String, expenseId: String) async throws {
+        try await requestVoid(path: "/api/v1/trips/\(tripId)/expenses/\(expenseId)", method: "DELETE")
+    }
+
+    public func listShares(tripId: String) async throws -> [TripShare] {
+        try await request(path: "/api/v1/trips/\(tripId)/shares", method: "GET")
+    }
+
+    public func createShare(tripId: String, role: String = "EDITOR") async throws -> TripShare {
+        try await request(path: "/api/v1/trips/\(tripId)/shares", method: "POST", body: ["role": role])
+    }
+
+    public func joinShare(token: String) async throws -> TripShare {
+        try await request(path: "/api/v1/shares/\(token)/join", method: "POST")
+    }
+
+    public func deleteShare(tripId: String, shareId: String) async throws {
+        try await requestVoid(path: "/api/v1/trips/\(tripId)/shares/\(shareId)", method: "DELETE")
+    }
+
     private func requestVoid(path: String, method: String) async throws {
         guard let url = URL(string: baseURL + path) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)

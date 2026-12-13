@@ -76,14 +76,25 @@ public struct FootprintsView: View {
                     ForEach(data.recentPhotos) { photo in
                         AppCard(padding: 14) {
                             HStack(spacing: 12) {
-                                Image(systemName: "photo.on.rectangle.angled")
-                                    .font(.system(size: 24))
-                                    .foregroundStyle(AppColor.skyBlue)
-                                    .frame(width: 48, height: 48)
-                                    .background(AppColor.primaryContainer)
+                                if let url = appState.apiClient.absoluteMediaURL(photo.fileUrl),
+                                   !photo.fileUrl.hasPrefix("local://") {
+                                    AsyncImage(url: url) { image in
+                                        image.resizable().scaledToFill()
+                                    } placeholder: {
+                                        ProgressView()
+                                    }
+                                    .frame(width: 56, height: 56)
                                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                                } else {
+                                    Image(systemName: "photo.on.rectangle.angled")
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(AppColor.skyBlue)
+                                        .frame(width: 56, height: 56)
+                                        .background(AppColor.primaryContainer)
+                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                                }
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(photo.caption ?? "\(photo.cityName)留念")
+                                    Text(photo.caption ?? photo.cityName)
                                         .font(AppFont.labelLg)
                                         .foregroundStyle(AppColor.textPrimary)
                                     Text(photo.cityName)
