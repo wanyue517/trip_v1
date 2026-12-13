@@ -256,6 +256,56 @@ public struct PlanLeg: Codable, Identifiable {
     public let priceMax: Double?
     public let verification: String
     public let geometryType: String
+
+    public init(
+        key: String,
+        fromKey: String,
+        toKey: String,
+        fromName: String,
+        toName: String,
+        mode: String,
+        fromStation: String? = nil,
+        toStation: String? = nil,
+        fromHubLat: Double? = nil,
+        fromHubLng: Double? = nil,
+        toHubLat: Double? = nil,
+        toHubLng: Double? = nil,
+        fromAccessMin: Int? = nil,
+        fromAccessCost: Double? = nil,
+        toAccessMin: Int? = nil,
+        toAccessCost: Double? = nil,
+        hubNote: String? = nil,
+        durationMinutes: Int? = nil,
+        transferBufferMinutes: Int? = nil,
+        priceMin: Double? = nil,
+        priceMax: Double? = nil,
+        verification: String,
+        geometryType: String
+    ) {
+        self.key = key
+        self.fromKey = fromKey
+        self.toKey = toKey
+        self.fromName = fromName
+        self.toName = toName
+        self.mode = mode
+        self.fromStation = fromStation
+        self.toStation = toStation
+        self.fromHubLat = fromHubLat
+        self.fromHubLng = fromHubLng
+        self.toHubLat = toHubLat
+        self.toHubLng = toHubLng
+        self.fromAccessMin = fromAccessMin
+        self.fromAccessCost = fromAccessCost
+        self.toAccessMin = toAccessMin
+        self.toAccessCost = toAccessCost
+        self.hubNote = hubNote
+        self.durationMinutes = durationMinutes
+        self.transferBufferMinutes = transferBufferMinutes
+        self.priceMin = priceMin
+        self.priceMax = priceMax
+        self.verification = verification
+        self.geometryType = geometryType
+    }
 }
 
 public struct BudgetBreakdown: Codable {
@@ -338,6 +388,54 @@ public struct TransportLegItem: Codable, Identifiable {
     public let priceMax: Double?
     public let verification: String
     public let geometryType: String
+
+    public init(
+        legKey: String,
+        fromNodeKey: String,
+        toNodeKey: String,
+        fromName: String,
+        toName: String,
+        mode: String,
+        fromStation: String? = nil,
+        toStation: String? = nil,
+        fromHubLat: Double? = nil,
+        fromHubLng: Double? = nil,
+        toHubLat: Double? = nil,
+        toHubLng: Double? = nil,
+        fromAccessMin: Int? = nil,
+        fromAccessCost: Double? = nil,
+        toAccessMin: Int? = nil,
+        toAccessCost: Double? = nil,
+        hubNote: String? = nil,
+        durationMin: Int? = nil,
+        priceMin: Double? = nil,
+        priceMax: Double? = nil,
+        verification: String,
+        geometryType: String
+    ) {
+        self.legKey = legKey
+        self.fromNodeKey = fromNodeKey
+        self.toNodeKey = toNodeKey
+        self.fromName = fromName
+        self.toName = toName
+        self.mode = mode
+        self.fromStation = fromStation
+        self.toStation = toStation
+        self.fromHubLat = fromHubLat
+        self.fromHubLng = fromHubLng
+        self.toHubLat = toHubLat
+        self.toHubLng = toHubLng
+        self.fromAccessMin = fromAccessMin
+        self.fromAccessCost = fromAccessCost
+        self.toAccessMin = toAccessMin
+        self.toAccessCost = toAccessCost
+        self.hubNote = hubNote
+        self.durationMin = durationMin
+        self.priceMin = priceMin
+        self.priceMax = priceMax
+        self.verification = verification
+        self.geometryType = geometryType
+    }
 }
 
 public struct NavigationTarget {
