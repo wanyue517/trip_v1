@@ -345,3 +345,78 @@ public struct CustomIconSlot: View {
         .frame(width: 24, height: 24)
     }
 }
+
+// MARK: - Transport Mode Visual System (Unique Arrow Connectors & Badges)
+public struct TransportModeVisual {
+    public let label: String
+    public let symbol: String
+    public let color: Color
+    public let isDashed: Bool
+
+    public static func from(_ mode: String) -> TransportModeVisual {
+        switch mode.uppercased() {
+        case "FLIGHT":
+            return TransportModeVisual(label: "飞机", symbol: "airplane", color: AppColor.skyBlue, isDashed: true)
+        case "TRAIN", "SLEEPER":
+            return TransportModeVisual(label: "火车", symbol: "train.side.front.car", color: AppColor.warning, isDashed: true)
+        case "BUS", "COACH":
+            return TransportModeVisual(label: "大巴", symbol: "bus.fill", color: AppColor.sunlightOrange, isDashed: false)
+        case "DRIVE", "CAR":
+            return TransportModeVisual(label: "自驾", symbol: "car.fill", color: AppColor.mintTeal, isDashed: false)
+        default:
+            return TransportModeVisual(label: "高铁", symbol: "tram.fill", color: AppColor.primary, isDashed: false)
+        }
+    }
+}
+
+public struct TransportConnectorArrow: View {
+    public let mode: String
+
+    public init(mode: String) {
+        self.mode = mode
+    }
+
+    public var body: some View {
+        let style = TransportModeVisual.from(mode)
+        HStack(spacing: 2) {
+            Rectangle()
+                .fill(style.color.opacity(0.45))
+                .frame(width: 7, height: 1.5)
+            Image(systemName: style.symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(style.color)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(style.color.opacity(0.75))
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(style.color.opacity(0.1))
+        .clipShape(Capsule())
+    }
+}
+
+public struct TransportModeBadge: View {
+    public let mode: String
+
+    public init(mode: String) {
+        self.mode = mode
+    }
+
+    public var body: some View {
+        let style = TransportModeVisual.from(mode)
+        HStack(spacing: 4) {
+            Image(systemName: style.symbol)
+                .font(.system(size: 11, weight: .semibold))
+            Text(style.label)
+                .font(AppFont.labelSm)
+                .lineLimit(1)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .foregroundStyle(style.color)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(style.color.opacity(0.12))
+        .clipShape(Capsule())
+    }
+}

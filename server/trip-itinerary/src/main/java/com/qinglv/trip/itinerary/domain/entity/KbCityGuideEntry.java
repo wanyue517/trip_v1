@@ -17,6 +17,7 @@ public class KbCityGuideEntry {
     private String category; // SPOT, FOOD, REST, HOTEL_ZONE
     private String title;
     private String summary;
+    private String imageUrl;
     private String priceRange;
     private String transitConvenience;
     private String ticketInfo;

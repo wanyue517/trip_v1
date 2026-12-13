@@ -84,7 +84,7 @@ public class RouteOptimizerService {
                 idx++;
                 List<String> ordered = optimizeCityOrder(originName, cityCombo);
                 List<PlanNode> nodes = buildBaseNodes(originName, ordered, totalDays, roundTrip);
-                String label = idx == 1 ? "经典顺路线" : (idx == 2 ? "全境深度线" : "古建精华线");
+                String label = idx == 1 ? "顺路经典" : (idx == 2 ? "全境深度" : "古建精华");
                 candidates.add(assemblePlan(
                         "PROVINCE_COMBO_" + idx,
                         label,
@@ -110,7 +110,7 @@ public class RouteOptimizerService {
                     ? "已按地理方位优化顺序（" + String.join(" → ", optimizedMustVisit) + "），全程高铁准点稳定。"
                     : "高铁直达不绕路，准点率高，把更多时间留给核心体验。";
             candidates.add(assemblePlan(
-                    "EFFICIENCY", "高铁直达方案", efficiencyReason,
+                    "EFFICIENCY", "高铁直达", efficiencyReason,
                     cloneNodes(baseNodes), intent, intentVersion, travelers,
                     TransportProfile.HSR_PRIMARY, 0,
                     List.of("HSR", "DIRECT")
@@ -120,7 +120,7 @@ public class RouteOptimizerService {
         // Plan B: Direct Flight (for medium/long haul >= 550km)
         if (allowFlight && primaryDistKm >= 550) {
             candidates.add(assemblePlan(
-                    "DIRECT_FLIGHT", "省时直飞方案",
+                    "DIRECT_FLIGHT", "直飞",
                     "长途直飞大幅压缩在途时间，多留出近一整天在目的地深度游玩。",
                     cloneNodes(baseNodes), intent, intentVersion, travelers,
                     TransportProfile.FLIGHT_PRIMARY, 0,
@@ -134,7 +134,7 @@ public class RouteOptimizerService {
             PlaceCandidate hubCity = enRouteCities.get(0);
             List<PlanNode> airRailNodes = insertEnRouteNodes(baseNodes, List.of(hubCity), totalDays, true);
             candidates.add(assemblePlan(
-                    "AIR_RAIL_HUB", "空铁联运方案",
+                    "AIR_RAIL_HUB", "空铁联运",
                     "先飞" + hubCity.getName() + "大枢纽再无缝转城际高铁，兼顾飞行速度与特价机票性价比。",
                     airRailNodes, intent, intentVersion, travelers,
                     TransportProfile.AIR_RAIL_HYBRID, 0,
@@ -145,7 +145,7 @@ public class RouteOptimizerService {
         // Plan D: Overnight Sleeper Train (for >= 450km, saves 1 hotel night!)
         if (allowRail && primaryDistKm >= 450) {
             candidates.add(assemblePlan(
-                    "OVERNIGHT_SLEEPER", "夕发朝至卧铺方案",
+                    "OVERNIGHT_SLEEPER", "夕发朝至",
                     "普速硬卧/动卧夜间出行，睡一觉直达并直接省下 1 晚酒店住宿费，总预算大幅降低。",
                     cloneNodes(baseNodes), intent, intentVersion, travelers,
                     TransportProfile.OVERNIGHT_SLEEPER, 1,
@@ -158,7 +158,7 @@ public class RouteOptimizerService {
             PlaceCandidate extra1 = enRouteCities.get(0);
             List<PlanNode> depthNodes = insertEnRouteNodes(baseNodes, List.of(extra1), totalDays, false);
             candidates.add(assemblePlan(
-                    "EN_ROUTE_DEPTH", "顺路双城方案",
+                    "EN_ROUTE_DEPTH", "顺路双城",
                     "顺路串联" + extra1.getName() + "，交通绕行少，一次打卡两城不单调。",
                     depthNodes, intent, intentVersion, travelers,
                     TransportProfile.HSR_PRIMARY, 0,
@@ -171,7 +171,7 @@ public class RouteOptimizerService {
             List<PlaceCandidate> twoExtras = List.of(enRouteCities.get(0), enRouteCities.get(1));
             List<PlanNode> loopNodes = insertEnRouteNodes(baseNodes, twoExtras, totalDays, false);
             candidates.add(assemblePlan(
-                    "REGIONAL_LOOP", "多城环线深度方案",
+                    "REGIONAL_LOOP", "多城环线",
                     "假期充裕，顺路串联" + extraNames(twoExtras) + "，不走回头路玩透沿线。",
                     loopNodes, intent, intentVersion, travelers,
                     TransportProfile.HSR_PRIMARY, 0,
@@ -183,7 +183,7 @@ public class RouteOptimizerService {
         if (allowRail) {
             candidates.add(assemblePlan(
                     "BUDGET_COMFORT",
-                    intent.getBudgetMax() != null ? "极致省钱方案" : "高性价比方案",
+                    intent.getBudgetMax() != null ? "极致省钱" : "高性价比",
                     "优选低价列车与高性价比商圈住宿，将含接驳与餐饮的门到门总花销压到最低。",
                     cloneNodes(baseNodes), intent, intentVersion, travelers,
                     TransportProfile.ULTRA_BUDGET_TRAIN, 0,
@@ -584,7 +584,7 @@ public class RouteOptimizerService {
                 int mins = Math.max(360, (int) Math.round(distKm / 95.0 * 60.0));
                 int price = Math.max(120, (int) Math.round(distKm * 0.24));
                 return TransportOption.builder()
-                        .mode("RAIL")
+                        .mode("TRAIN")
                         .durationMinutes(mins)
                         .transferBufferMinutes(35)
                         .priceMin(BigDecimal.valueOf(price))
@@ -597,7 +597,7 @@ public class RouteOptimizerService {
                 int mins = Math.max(180, (int) Math.round(distKm / 110.0 * 60.0));
                 int price = Math.max(60, (int) Math.round(distKm * 0.18));
                 return TransportOption.builder()
-                        .mode("RAIL")
+                        .mode("TRAIN")
                         .durationMinutes(mins)
                         .transferBufferMinutes(35)
                         .priceMin(BigDecimal.valueOf(price))

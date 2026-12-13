@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Multi-hub transport resolver and door-to-door hub selector.
@@ -26,6 +27,7 @@ public class CityHubService {
 
     private final KbCityHubMapper hubMapper;
     private final MapGateway mapGateway;
+    private final ConcurrentHashMap<String, ResolvedHub> liveHubCache = new ConcurrentHashMap<>();
 
     public List<KbCityHub> findEnabledHubs(String cityName, String mode) {
         if (cityName == null || cityName.isBlank()) {
@@ -71,47 +73,51 @@ public class CityHubService {
             return toResolvedHub(selected, budgetOptimized);
         }
 
-        // Fallback: live MapGateway POI lookup for "<city>高铁站" / "<city>机场" / "<city>站"
-        String suffix = "FLIGHT".equalsIgnoreCase(mode) ? "国际机场" : "高铁站";
-        String queryName = (preferredName != null && !preferredName.isBlank())
-                ? preferredName
-                : normalizeCityName(cityName) + suffix;
+        // Fallback: live MapGateway POI lookup cached per (cityName, mode) to avoid redundant HTTP calls
+        String normalizedCity = normalizeCityName(cityName);
+        String cacheKey = normalizedCity + "|" + (mode == null ? "RAIL" : mode.toUpperCase());
+        return liveHubCache.computeIfAbsent(cacheKey, k -> {
+            String suffix = "FLIGHT".equalsIgnoreCase(mode) ? "国际机场"
+                    : ("TRAIN".equalsIgnoreCase(mode) ? "站" : "高铁站");
+            String queryName = (preferredName != null && !preferredName.isBlank())
+                    ? preferredName
+                    : normalizedCity + suffix;
 
-        List<PlaceCandidate> poiMatches = mapGateway.searchPlaces(queryName);
-        if (!poiMatches.isEmpty()) {
-            PlaceCandidate poi = poiMatches.get(0);
-            if (poi.getLatitude() != 0.0 && poi.getLongitude() != 0.0) {
-                boolean isAirport = "FLIGHT".equalsIgnoreCase(mode);
-                return new ResolvedHub(
-                        poi.getName(),
-                        isAirport ? "AIRPORT" : "HSR",
-                        "MAIN",
-                        poi.getLatitude(),
-                        poi.getLongitude(),
-                        null,
-                        isAirport ? 45 : 25,
-                        BigDecimal.valueOf(isAirport ? 25 : 6),
-                        isAirport ? 40 : 25,
-                        BigDecimal.valueOf(isAirport ? 90 : 35),
-                        0.0
-                );
+            List<PlaceCandidate> poiMatches = mapGateway.searchPlaces(queryName);
+            boolean isAirport = "FLIGHT".equalsIgnoreCase(mode);
+            if (!poiMatches.isEmpty()) {
+                PlaceCandidate poi = poiMatches.get(0);
+                if (poi.getLatitude() != 0.0 && poi.getLongitude() != 0.0) {
+                    return new ResolvedHub(
+                            poi.getName(),
+                            isAirport ? "AIRPORT" : ("TRAIN".equalsIgnoreCase(mode) ? "TRAIN" : "HSR"),
+                            "MAIN",
+                            poi.getLatitude(),
+                            poi.getLongitude(),
+                            null,
+                            isAirport ? 45 : 25,
+                            BigDecimal.valueOf(isAirport ? 25 : 6),
+                            isAirport ? 40 : 25,
+                            BigDecimal.valueOf(isAirport ? 90 : 35),
+                            0.0
+                    );
+                }
             }
-        }
 
-        boolean isAirport = "FLIGHT".equalsIgnoreCase(mode);
-        return new ResolvedHub(
-                queryName,
-                isAirport ? "AIRPORT" : "HSR",
-                "MAIN",
-                fallbackLat,
-                fallbackLng,
-                null,
-                isAirport ? 45 : 25,
-                BigDecimal.valueOf(isAirport ? 20 : 5),
-                isAirport ? 40 : 25,
-                BigDecimal.valueOf(isAirport ? 85 : 35),
-                0.0
-        );
+            return new ResolvedHub(
+                    queryName,
+                    isAirport ? "AIRPORT" : ("TRAIN".equalsIgnoreCase(mode) ? "TRAIN" : "HSR"),
+                    "MAIN",
+                    fallbackLat,
+                    fallbackLng,
+                    null,
+                    isAirport ? 45 : 25,
+                    BigDecimal.valueOf(isAirport ? 20 : 5),
+                    isAirport ? 40 : 25,
+                    BigDecimal.valueOf(isAirport ? 85 : 35),
+                    0.0
+            );
+        });
     }
 
     public Optional<KbCityHub> findByCityAndHubName(String cityName, String hubName) {

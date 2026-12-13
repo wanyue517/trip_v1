@@ -118,6 +118,22 @@ public struct HomeBannerItem: Codable, Identifiable {
     public let actionPrompt: String
 }
 
+public struct CityLandmarkItem: Codable, Identifiable {
+    public var id: String { landmarkId }
+    public let landmarkId: String
+    public let cityName: String
+    public let name: String
+    public let category: String
+    public let summary: String
+    public let imageUrl: String?
+    public let ticketInfo: String
+    public let openHours: String
+    public let durationMin: Int
+    public let latitude: Double?
+    public let longitude: Double?
+    public let source: String
+}
+
 public enum AgentBlockContent: Equatable {
     case text(String)
     case intentSummary(title: String, statusBadge: String, chips: [IntentChip])

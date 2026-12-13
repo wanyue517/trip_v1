@@ -11,6 +11,7 @@ public final class AIChatViewModel {
     public var inputText: String = ""
     public var isSending: Bool = false
     public var latestPlans: [PlanCandidate] = []
+    public var anchoredPlan: (index: Int, plan: PlanCandidate)? = nil
     public var historyConversations: [ConversationItem] = []
     public var isLoadingHistory: Bool = false
 
@@ -49,11 +50,33 @@ public final class AIChatViewModel {
         ]
     }
 
+    public func anchorPlanForAdjustment(index: Int, plan: PlanCandidate) {
+        anchoredPlan = (index: index, plan: plan)
+    }
+
+    public func clearAnchoredPlan() {
+        anchoredPlan = nil
+    }
+
     public func sendUserText(_ rawText: String) async {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isSending else { return }
         inputText = ""
-        await processTurn(text: text, widgetResponse: nil, displayText: text)
+
+        var effectivePrompt = text
+        var display = text
+        if let anchor = anchoredPlan {
+            effectivePrompt = "针对方案\(anchor.index)（\(anchor.plan.payload.routeSummary)，\(anchor.plan.payload.strategyLabel)）调整：\(text)"
+            display = "【方案\(anchor.index)】\(text)"
+            anchoredPlan = nil
+        } else if !latestPlans.isEmpty, let match = text.range(of: "方案\\d+", options: .regularExpression) {
+            let digits = text[match].replacingOccurrences(of: "方案", with: "")
+            if let num = Int(digits), num >= 1, num <= latestPlans.count {
+                let target = latestPlans[num - 1]
+                effectivePrompt = "针对方案\(num)（\(target.payload.routeSummary)，\(target.payload.strategyLabel)）调整：\(text)"
+            }
+        }
+        await processTurn(text: effectivePrompt, widgetResponse: nil, displayText: display)
     }
 
     public func submitWidgetResponse(_ payload: [String: Any], displayText: String) async {
@@ -263,8 +286,8 @@ public final class AIChatViewModel {
         defer {
             removeProgressBlocks(forJobId: jobId)
         }
-        for _ in 0..<40 {
-            try? await Task.sleep(nanoseconds: 300_000_000)
+        for _ in 0..<120 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
             guard let job = try? await appState.apiClient.getJob(jobId: jobId) else { continue }
             if job.state == "FAILED" {
                 removeProgressBlocks(forJobId: jobId)
@@ -278,7 +301,8 @@ public final class AIChatViewModel {
             }
             if job.state == "SUCCEEDED" {
                 removeProgressBlocks(forJobId: jobId)
-                if let plans = try? await appState.apiClient.listPlans(jobId: jobId) {
+                do {
+                    let plans = try await appState.apiClient.listPlans(jobId: jobId)
                     latestPlans = plans
                     if let first = plans.first {
                         routeHeaderSummary = first.payload.routeSummary
@@ -296,10 +320,23 @@ public final class AIChatViewModel {
                             AgentBlockItem(blockType: "FOLLOWUP_SUGGESTIONS", content: .followupSuggestions(defaultFollowups()))
                         ]
                     ))
+                } catch {
+                    let errMsg = "方案加载失败，请重试。"
+                    messages.append(AgentMessageItem(
+                        role: "ASSISTANT",
+                        content: errMsg,
+                        blocks: [AgentBlockItem(blockType: "TEXT", content: .text(errMsg))]
+                    ))
                 }
                 return
             }
         }
+        let timeoutMsg = "规划耗时较长，请重试或精简条件。"
+        messages.append(AgentMessageItem(
+            role: "ASSISTANT",
+            content: timeoutMsg,
+            blocks: [AgentBlockItem(blockType: "TEXT", content: .text(timeoutMsg))]
+        ))
     }
 
     private func removeProgressBlocks(forJobId jobId: String) {

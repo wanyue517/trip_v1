@@ -12,6 +12,7 @@ public class KbCityGuideEntryVO {
     private String category;
     private String title;
     private String summary;
+    private String imageUrl;
     private String priceRange;
     private String transitConvenience;
     private String ticketInfo;

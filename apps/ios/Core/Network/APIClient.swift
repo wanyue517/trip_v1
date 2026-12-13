@@ -433,6 +433,11 @@ public final class APIClient {
         try await request(path: "/api/v1/app/banners", method: "GET", requiresAuth: false)
     }
 
+    public func fetchCityLandmarks(cityName: String) async throws -> [CityLandmarkItem] {
+        let q = cityName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cityName
+        return try await request(path: "/api/v1/places/landmarks?cityName=\(q)", method: "GET", requiresAuth: false)
+    }
+
     public func submitPoiFeedback(cityName: String, poiTitle: String, feedbackType: String, detail: String?) async throws {
         var body: [String: Any] = [
             "cityName": cityName,

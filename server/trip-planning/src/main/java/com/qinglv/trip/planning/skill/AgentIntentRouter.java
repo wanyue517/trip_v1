@@ -67,11 +67,13 @@ public class AgentIntentRouter {
                     .findFirst()
                     .orElse(null);
             if (detectedRegion != null && (merged.getMustVisit() == null || merged.getMustVisit().size() <= 1)) {
-                // If the only city in mustVisit is actually the origin ("西安到山西"), move it to origin cleanly
-                if (merged.getOrigin() == null && merged.getMustVisit() != null && merged.getMustVisit().size() == 1) {
+                // If the only item in mustVisit is actually the origin ("西安到山西") or the region itself ("山西省"), clear it
+                if (merged.getMustVisit() != null && merged.getMustVisit().size() == 1) {
                     String firstCity = merged.getMustVisit().get(0);
-                    if (text.contains(firstCity + "到" + detectedRegion) || text.contains(firstCity + "去" + detectedRegion)) {
+                    if (merged.getOrigin() == null && (text.contains(firstCity + "到" + detectedRegion) || text.contains(firstCity + "去" + detectedRegion))) {
                         merged.setOrigin(firstCity);
+                        merged.setMustVisit(new java.util.ArrayList<>());
+                    } else if (firstCity.replace("省", "").replace("自治区", "").equals(detectedRegion)) {
                         merged.setMustVisit(new java.util.ArrayList<>());
                     }
                 }

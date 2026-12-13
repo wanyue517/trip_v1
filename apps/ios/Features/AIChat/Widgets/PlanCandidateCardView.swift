@@ -2,62 +2,100 @@ import SwiftUI
 
 public struct PlanCandidateCardView: View {
     let plan: PlanCandidate
+    let planIndex: Int?
     let onTapDetail: () -> Void
     let onRemoveNode: ((String) -> Void)?
+    let onAdjustPlan: (() -> Void)?
     let onSelectPlan: () -> Void
 
-    private var recommendedNode: PlanNode? {
-        plan.payload.nodes.first(where: { $0.source == "ai_recommended" })
+    public init(
+        plan: PlanCandidate,
+        planIndex: Int? = nil,
+        onTapDetail: @escaping () -> Void,
+        onRemoveNode: ((String) -> Void)? = nil,
+        onAdjustPlan: (() -> Void)? = nil,
+        onSelectPlan: @escaping () -> Void
+    ) {
+        self.plan = plan
+        self.planIndex = planIndex
+        self.onTapDetail = onTapDetail
+        self.onRemoveNode = onRemoveNode
+        self.onAdjustPlan = onAdjustPlan
+        self.onSelectPlan = onSelectPlan
+    }
+
+    private var conciseTag: String? {
+        let raw = plan.payload.strategyLabel
+            .replacingOccurrences(of: "省时", with: "")
+            .replacingOccurrences(of: "卧铺", with: "")
+            .replacingOccurrences(of: "深度", with: "")
+            .replacingOccurrences(of: "方案", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.isEmpty || raw == "效率" || raw == "标准" {
+            return nil
+        }
+        return raw
+    }
+
+    private func legMode(between prevKey: String, and nextKey: String, fallbackIndex: Int) -> String {
+        if let matched = plan.payload.legs.first(where: { $0.fromKey == prevKey && $0.toKey == nextKey }) {
+            return matched.mode
+        }
+        if fallbackIndex >= 0, fallbackIndex < plan.payload.legs.count {
+            return plan.payload.legs[fallbackIndex].mode
+        }
+        return "RAIL"
     }
 
     public var body: some View {
         TicketStubCard {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(plan.payload.title)
-                        .font(AppFont.headlineMd)
-                        .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(2)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let idx = planIndex {
+                        Text("方案\(idx)")
+                            .font(AppFont.labelSm)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(AppColor.primary)
+                            .clipShape(Capsule())
+                    }
+                    if let tag = conciseTag {
+                        AppTag(
+                            tag,
+                            tone: plan.strategy == "EN_ROUTE_DEPTH" || plan.strategy == "REGIONAL_LOOP" ? .secondary : .primary
+                        )
+                    }
+                    Text("\(plan.payload.totalDays)天 · 约\(max(1, plan.payload.totalTravelMinutes / 60))h")
+                        .font(AppFont.labelSm)
+                        .foregroundStyle(AppColor.textSecondary)
                     Spacer()
                     Text("¥\(Int(plan.payload.budget.totalMin))")
                         .font(AppFont.monoMd)
                         .foregroundStyle(AppColor.primary)
                 }
 
-                HStack(spacing: 6) {
-                    AppTag(
-                        plan.payload.strategyLabel,
-                        tone: plan.strategy == "EN_ROUTE_DEPTH" ? .secondary : .primary
-                    )
-                    Text("\(plan.payload.totalDays)天 · \(plan.payload.paceLabel)")
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(AppColor.textSecondary)
-                    if plan.payload.recommendedExtraCityCount > 0 {
-                        Text("· 含顺路推荐")
-                            .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.secondary)
-                    }
-                }
-
+                // Route bar with distinct transport-mode arrow connectors between every two cities
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
                             if idx > 0 {
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(AppColor.textTertiary)
+                                let prev = plan.payload.nodes[idx - 1]
+                                let mode = legMode(between: prev.key, and: node.key, fallbackIndex: idx - 1)
+                                TransportConnectorArrow(mode: mode)
                             }
                             let suffix = node.stayNights > 0 ? " \(node.stayNights)晚" : ""
                             Text("\(node.name)\(suffix)")
-                                .font(AppFont.labelSm)
+                                .font(AppFont.labelMd)
+                                .lineLimit(1)
                                 .foregroundStyle(
                                     node.source == "ai_recommended" ? AppColor.secondary :
-                                        (node.role == "ORIGIN" ? AppColor.textSecondary : AppColor.textPrimary)
+                                        (node.role == "ORIGIN" || node.role == "RETURN" ? AppColor.textSecondary : AppColor.textPrimary)
                                 )
                         }
                     }
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 8)
                 }
                 .background(AppColor.bgSoft)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
@@ -70,11 +108,15 @@ public struct PlanCandidateCardView: View {
                     .lineLimit(2)
 
                 HStack(spacing: 10) {
-                    if let rec = recommendedNode, let onRemoveNode {
-                        Button(action: { onRemoveNode(rec.key) }) {
-                            Text("移除\(rec.name)")
+                    if let onAdjustPlan {
+                        Button(action: onAdjustPlan) {
+                            Label("调整", systemImage: "slider.horizontal.3")
                                 .font(AppFont.labelSm)
-                                .foregroundStyle(AppColor.textSecondary)
+                                .foregroundStyle(AppColor.primary)
+                                .padding(.horizontal, 10)
+                                .frame(height: 34)
+                                .background(AppColor.primaryContainer)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }

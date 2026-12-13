@@ -72,6 +72,34 @@ public struct AIChatView: View {
                 }
             }
 
+            if let anchor = vm.anchoredPlan {
+                HStack(spacing: 8) {
+                    Text("调整 方案\(anchor.index)")
+                        .font(AppFont.labelSm)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(AppColor.primary)
+                        .clipShape(Capsule())
+                    Text(anchor.plan.payload.routeSummary)
+                        .font(AppFont.labelSm)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button {
+                        vm.clearAnchoredPlan()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(AppColor.primaryContainer)
+            }
+
             bottomInputBar
         }
         .navigationBarBackButtonHidden(true)
@@ -336,6 +364,11 @@ public struct AIChatView: View {
                 onOpenPlanDetail: onOpenPlanDetail,
                 onRemoveNode: { planId, nodeKey in
                     Task { await vm.removeRecommendedNode(planId: planId, nodeKey: nodeKey) }
+                },
+                onAdjustPlan: { idx, plan in
+                    vm.anchorPlanForAdjustment(index: idx, plan: plan)
+                    isVoiceBarMode = false
+                    isInputFocused = true
                 },
                 onSelectPlan: { plan in
                     Task {
@@ -679,6 +712,7 @@ private struct PlanCandidateListSection: View {
     let onOpenAllPlans: ([PlanCandidate]) -> Void
     let onOpenPlanDetail: (PlanCandidate) -> Void
     let onRemoveNode: (String, String) -> Void
+    let onAdjustPlan: (Int, PlanCandidate) -> Void
     let onSelectPlan: (PlanCandidate) -> Void
 
     @State private var selectedFilter: String = "ALL"
@@ -762,11 +796,14 @@ private struct PlanCandidateListSection: View {
                 }
             }
 
-            ForEach(visiblePlans) { plan in
+            ForEach(Array(visiblePlans.enumerated()), id: \.element.id) { idx, plan in
+                let globalIndex = (plans.firstIndex(where: { $0.id == plan.id }) ?? idx) + 1
                 PlanCandidateCardView(
                     plan: plan,
+                    planIndex: globalIndex,
                     onTapDetail: { onOpenPlanDetail(plan) },
                     onRemoveNode: { nodeKey in onRemoveNode(plan.planId, nodeKey) },
+                    onAdjustPlan: { onAdjustPlan(globalIndex, plan) },
                     onSelectPlan: { onSelectPlan(plan) }
                 )
             }
