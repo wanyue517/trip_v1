@@ -464,7 +464,7 @@ public final class APIClient {
         if let c = carrierNo, !c.isEmpty { body["carrierNo"] = c }
         if let p = actualPrice { body["actualPrice"] = p }
         if let d = departureTime, !d.isEmpty { body["departureTime"] = d }
-        let _: EmptyPayload? = try await requestOptional(path: "/api/v1/trips/\(tripId)/legs/\(legKey)/booking", method: "PATCH", body: body)
+        try await requestVoid(path: "/api/v1/trips/\(tripId)/legs/\(legKey)/booking", method: "PATCH", body: body)
     }
 
     public func fetchAaSettlement(tripId: String) async throws -> AaSettlementItem {

@@ -185,7 +185,7 @@ public struct CityGuideView: View {
                     } label: {
                         Label("我的酒店", systemImage: "bed.double.fill")
                             .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.lavender)
+                            .foregroundStyle(AppColor.onLavenderContainer)
                             .padding(.horizontal, 10)
                             .frame(height: 30)
                             .background(AppColor.lavenderContainer)
@@ -254,7 +254,7 @@ public struct CityGuideView: View {
                                     .font(.system(size: 11, weight: .bold))
                                     .foregroundStyle(.white)
                                     .frame(width: 28, height: 28)
-                                    .background(AppColor.lavender)
+                                    .background(AppColor.onLavenderContainer)
                                     .clipShape(Circle())
                                     .overlay(Circle().stroke(.white, lineWidth: 1.5))
                             } else {
