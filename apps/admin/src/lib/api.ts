@@ -95,6 +95,35 @@ export interface CityHubItem {
   enabled: boolean
 }
 
+export interface CityCostProfileItem {
+  id: number | string
+  cityName: string
+  hotelMin: number
+  hotelMax: number
+  foodDailyMin: number
+  foodDailyMax: number
+  ticketDailyMin: number
+  ticketDailyMax: number
+  localTransitDaily: number
+  sampleCount: number
+  source: string
+}
+
+export interface DynamicAdvisoryItem {
+  id: number | string
+  targetType: string
+  cityName: string
+  targetName: string
+  advisoryType: string
+  severity: string
+  scorePenalty: number
+  summary: string
+  source: string
+  validFrom: string
+  validUntil: string
+  enabled: boolean
+}
+
 const TOKEN_KEY = 'trip_admin_token'
 const BASE_URL_KEY = 'trip_admin_base_url'
 const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'https://trip.prixz.fun'
@@ -242,6 +271,41 @@ export const adminApi = {
 
   deleteHub(id: number | string) {
     return request<void>(`/api/v1/admin/hubs/${id}`, {
+      method: 'DELETE'
+    })
+  },
+
+  listCostProfiles() {
+    return request<CityCostProfileItem[]>('/api/v1/admin/cost-profiles')
+  },
+
+  importCostProfiles(profiles: Array<Partial<CityCostProfileItem>>) {
+    return request<CityCostProfileItem[]>('/api/v1/admin/cost-profiles/import', {
+      method: 'POST',
+      body: JSON.stringify({ profiles })
+    })
+  },
+
+  deleteCostProfile(id: number | string) {
+    return request<void>(`/api/v1/admin/cost-profiles/${id}`, {
+      method: 'DELETE'
+    })
+  },
+
+  listAdvisories(cityName?: string) {
+    const qs = cityName ? `?cityName=${encodeURIComponent(cityName)}` : ''
+    return request<DynamicAdvisoryItem[]>(`/api/v1/admin/advisories${qs}`)
+  },
+
+  createAdvisory(payload: Partial<DynamicAdvisoryItem>) {
+    return request<DynamicAdvisoryItem>('/api/v1/admin/advisories', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  deleteAdvisory(id: number | string) {
+    return request<void>(`/api/v1/admin/advisories/${id}`, {
       method: 'DELETE'
     })
   }

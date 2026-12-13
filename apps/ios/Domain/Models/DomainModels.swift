@@ -209,7 +209,58 @@ public struct PlanPayload: Codable {
     public let legs: [PlanLeg]
     public let budget: BudgetBreakdown
     public let warnings: [String]
+    public let filterTags: [String]?
     public let verificationLabel: String
+
+    public init(
+        schemaVersion: Int,
+        intentVersion: Int,
+        strategy: String,
+        strategyLabel: String,
+        title: String,
+        routeSummary: String,
+        reasonSummary: String,
+        tripMode: String,
+        totalDays: Int,
+        totalNights: Int,
+        totalTravelMinutes: Int,
+        transferCount: Int,
+        paceLabel: String,
+        startDate: String?,
+        endDate: String?,
+        recommendedExtraCityCount: Int,
+        score: Double,
+        nodes: [PlanNode],
+        legs: [PlanLeg],
+        budget: BudgetBreakdown,
+        warnings: [String],
+        filterTags: [String]? = nil,
+        verificationLabel: String
+    ) {
+        self.schemaVersion = schemaVersion
+        self.intentVersion = intentVersion
+        self.strategy = strategy
+        self.strategyLabel = strategyLabel
+        self.title = title
+        self.routeSummary = routeSummary
+        self.reasonSummary = reasonSummary
+        self.tripMode = tripMode
+        self.totalDays = totalDays
+        self.totalNights = totalNights
+        self.totalTravelMinutes = totalTravelMinutes
+        self.transferCount = transferCount
+        self.paceLabel = paceLabel
+        self.startDate = startDate
+        self.endDate = endDate
+        self.recommendedExtraCityCount = recommendedExtraCityCount
+        self.score = score
+        self.nodes = nodes
+        self.legs = legs
+        self.budget = budget
+        self.warnings = warnings
+        self.filterTags = filterTags
+        self.verificationLabel = verificationLabel
+    }
 }
 
 public struct PlanNode: Codable, Identifiable {

@@ -1,0 +1,238 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { Plus, Trash2, Upload } from 'lucide-vue-next'
+import { adminApi, type CityCostProfileItem, type DynamicAdvisoryItem } from '@/lib/api'
+import Card from '@/components/ui/Card.vue'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Badge from '@/components/ui/Badge.vue'
+
+const tab = ref<'advisories' | 'costs'>('advisories')
+const advisories = ref<DynamicAdvisoryItem[]>([])
+const costProfiles = ref<CityCostProfileItem[]>([])
+
+const showCreateAdv = ref(false)
+const advForm = ref({
+  targetType: 'POI',
+  cityName: '',
+  targetName: '',
+  advisoryType: 'RENOVATION',
+  severity: 'HIGH',
+  scorePenalty: 35,
+  summary: '',
+  validFrom: new Date().toISOString().slice(0, 10),
+  validUntil: new Date(Date.now() + 90 * 86400_000).toISOString().slice(0, 10)
+})
+
+const showImportCost = ref(false)
+const costJson = ref(
+  JSON.stringify(
+    [
+      {
+        cityName: '威海',
+        hotelMin: 180,
+        hotelMax: 320,
+        foodDailyMin: 90,
+        foodDailyMax: 150,
+        ticketDailyMin: 20,
+        ticketDailyMax: 60,
+        localTransitDaily: 25
+      }
+    ],
+    null,
+    2
+  )
+)
+const importError = ref('')
+
+const advTypeLabel: Record<string, string> = {
+  RENOVATION: '改造封控',
+  CLOSED_TEMP: '临时闭园',
+  WEATHER_ALERT: '天气预警',
+  CROWD_SURGE: '客流拥堵'
+}
+
+async function load() {
+  const [a, c] = await Promise.all([adminApi.listAdvisories(), adminApi.listCostProfiles()])
+  advisories.value = a
+  costProfiles.value = c
+}
+
+async function createAdv() {
+  if (!advForm.value.cityName.trim() || !advForm.value.targetName.trim() || !advForm.value.summary.trim()) return
+  await adminApi.createAdvisory({
+    ...advForm.value,
+    scorePenalty: Number(advForm.value.scorePenalty) || 25
+  })
+  showCreateAdv.value = false
+  advForm.value.cityName = ''
+  advForm.value.targetName = ''
+  advForm.value.summary = ''
+  await load()
+}
+
+async function removeAdv(id: number | string) {
+  await adminApi.deleteAdvisory(id)
+  advisories.value = advisories.value.filter((i) => i.id !== id)
+}
+
+async function importCosts() {
+  importError.value = ''
+  try {
+    const parsed = JSON.parse(costJson.value)
+    const list = Array.isArray(parsed) ? parsed : [parsed]
+    await adminApi.importCostProfiles(list)
+    showImportCost.value = false
+    await load()
+  } catch (e) {
+    importError.value = e instanceof Error ? e.message : '导入失败'
+  }
+}
+
+async function removeCost(id: number | string) {
+  await adminApi.deleteCostProfile(id)
+  costProfiles.value = costProfiles.value.filter((i) => i.id !== id)
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="space-y-6">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <h1 class="text-2xl font-semibold tracking-tight">动态风控与预算</h1>
+        <div class="flex gap-1.5">
+          <Button size="sm" :variant="tab === 'advisories' ? 'default' : 'outline'" @click="tab = 'advisories'">
+            动态预警
+          </Button>
+          <Button size="sm" :variant="tab === 'costs' ? 'default' : 'outline'" @click="tab = 'costs'">
+            城市预算画像
+          </Button>
+        </div>
+      </div>
+
+      <Button v-if="tab === 'advisories'" @click="showCreateAdv = !showCreateAdv">
+        <Plus class="h-4 w-4" />
+        <span>新增预警</span>
+      </Button>
+      <Button v-else @click="showImportCost = !showImportCost">
+        <Upload class="h-4 w-4" />
+        <span>导入预算</span>
+      </Button>
+    </div>
+
+    <template v-if="tab === 'advisories'">
+      <Card v-if="showCreateAdv" class="p-5">
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">城市</label>
+            <Input v-model="advForm.cityName" placeholder="如：大同" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">受影响对象</label>
+            <Input v-model="advForm.targetName" placeholder="如：大同古城" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">类型</label>
+            <select v-model="advForm.advisoryType" class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
+              <option value="RENOVATION">改造封控</option>
+              <option value="CLOSED_TEMP">临时闭园</option>
+              <option value="WEATHER_ALERT">天气预警</option>
+              <option value="CROWD_SURGE">客流拥堵</option>
+            </select>
+          </div>
+          <div class="space-y-1.5 sm:col-span-2">
+            <label class="text-xs font-medium text-muted-foreground">摘要</label>
+            <Input v-model="advForm.summary" placeholder="如：部分区域封城改造" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">降权分值</label>
+            <Input v-model="advForm.scorePenalty" type="number" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">生效日期</label>
+            <Input v-model="advForm.validFrom" type="date" />
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">失效日期</label>
+            <Input v-model="advForm.validUntil" type="date" />
+          </div>
+        </div>
+        <div class="mt-4 flex justify-end gap-2">
+          <Button variant="outline" @click="showCreateAdv = false">取消</Button>
+          <Button @click="createAdv">保存</Button>
+        </div>
+      </Card>
+
+      <div class="space-y-3">
+        <Card v-for="a in advisories" :key="a.id" class="flex items-center justify-between gap-4 p-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold">{{ a.cityName }} · {{ a.targetName }}</span>
+              <Badge variant="destructive">{{ advTypeLabel[a.advisoryType] || a.advisoryType }}</Badge>
+              <Badge variant="warning">-{{ a.scorePenalty }}分</Badge>
+              <Badge variant="outline">{{ a.validFrom }} ~ {{ a.validUntil }}</Badge>
+            </div>
+            <p class="text-sm text-muted-foreground">{{ a.summary }}</p>
+          </div>
+          <Button variant="ghost" size="icon" class="text-destructive" @click="removeAdv(a.id)">
+            <Trash2 class="h-4 w-4" />
+          </Button>
+        </Card>
+        <Card v-if="advisories.length === 0" class="p-10 text-center text-sm text-muted-foreground">
+          暂无生效预警
+        </Card>
+      </div>
+    </template>
+
+    <template v-else>
+      <Card v-if="showImportCost" class="space-y-3 p-5">
+        <textarea
+          v-model="costJson"
+          rows="8"
+          class="w-full rounded-md border border-input bg-card p-3 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <p v-if="importError" class="text-xs text-destructive">{{ importError }}</p>
+        <div class="flex justify-end gap-2">
+          <Button variant="outline" @click="showImportCost = false">取消</Button>
+          <Button @click="importCosts">确认导入</Button>
+        </div>
+      </Card>
+
+      <Card class="overflow-hidden">
+        <table class="w-full text-left text-sm">
+          <thead class="border-b bg-muted/50 text-xs text-muted-foreground">
+            <tr>
+              <th class="px-4 py-3 font-medium">城市</th>
+              <th class="px-4 py-3 font-medium">住宿/晚</th>
+              <th class="px-4 py-3 font-medium">餐饮/天</th>
+              <th class="px-4 py-3 font-medium">门票/天</th>
+              <th class="px-4 py-3 font-medium">样本来源</th>
+              <th class="px-4 py-3 text-right font-medium">操作</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            <tr v-for="c in costProfiles" :key="c.id" class="hover:bg-muted/30">
+              <td class="px-4 py-3 font-medium">{{ c.cityName }}</td>
+              <td class="px-4 py-3">¥{{ c.hotelMin }} - ¥{{ c.hotelMax }}</td>
+              <td class="px-4 py-3">¥{{ c.foodDailyMin }} - ¥{{ c.foodDailyMax }}</td>
+              <td class="px-4 py-3">¥{{ c.ticketDailyMin }} - ¥{{ c.ticketDailyMax }}</td>
+              <td class="px-4 py-3">
+                <Badge variant="secondary">{{ c.source }} ({{ c.sampleCount }})</Badge>
+              </td>
+              <td class="px-4 py-3 text-right">
+                <Button variant="ghost" size="icon" class="h-8 w-8 text-destructive" @click="removeCost(c.id)">
+                  <Trash2 class="h-3.5 w-3.5" />
+                </Button>
+              </td>
+            </tr>
+            <tr v-if="costProfiles.length === 0">
+              <td colspan="6" class="px-4 py-10 text-center text-sm text-muted-foreground">暂无城市预算画像</td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+    </template>
+  </div>
+</template>

@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   MapPin,
   TrainFront,
+  ShieldAlert,
   Flag,
   Cpu,
   LogOut,
@@ -24,6 +25,7 @@ const navItems = [
   { to: '/banners', label: '首页横幅', icon: ImageIcon },
   { to: '/kb', label: '城市知识库', icon: MapPin },
   { to: '/hubs', label: '交通枢纽', icon: TrainFront },
+  { to: '/intelligence', label: '风控与预算', icon: ShieldAlert },
   { to: '/feedback', label: '用户纠错', icon: Flag },
   { to: '/skills', label: 'AI 技能', icon: Cpu }
 ]

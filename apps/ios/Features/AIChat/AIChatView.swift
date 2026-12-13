@@ -329,37 +329,21 @@ public struct AIChatView: View {
             }
 
         case .planCandidateList(_, let summary, let plans):
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                HStack {
-                    Text(summary)
-                        .font(AppFont.bodySm)
-                        .foregroundStyle(AppColor.textSecondary)
-                    Spacer()
-                    if plans.count >= 2 {
-                        Button("对比方案") {
-                            onOpenAllPlans(plans)
-                        }
-                        .font(AppFont.labelMd)
-                        .foregroundStyle(AppColor.primary)
+            PlanCandidateListSection(
+                summary: summary,
+                plans: plans,
+                onOpenAllPlans: onOpenAllPlans,
+                onOpenPlanDetail: onOpenPlanDetail,
+                onRemoveNode: { planId, nodeKey in
+                    Task { await vm.removeRecommendedNode(planId: planId, nodeKey: nodeKey) }
+                },
+                onSelectPlan: { plan in
+                    Task {
+                        let trip = await appState.confirmTrip(from: plan)
+                        onPlanConfirmed(trip)
                     }
                 }
-
-                ForEach(plans) { plan in
-                    PlanCandidateCardView(
-                        plan: plan,
-                        onTapDetail: { onOpenPlanDetail(plan) },
-                        onRemoveNode: { nodeKey in
-                            Task { await vm.removeRecommendedNode(planId: plan.planId, nodeKey: nodeKey) }
-                        },
-                        onSelectPlan: {
-                            Task {
-                                let trip = await appState.confirmTrip(from: plan)
-                                onPlanConfirmed(trip)
-                            }
-                        }
-                    )
-                }
-            }
+            )
 
         case .regionRecommendList(let region, let days, let combos):
             regionRecommendCard(region: region, days: days, combos: combos)
@@ -684,6 +668,128 @@ private struct ConversationHistorySheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("新对话") { onNewChat() }
                 }
+            }
+        }
+    }
+}
+
+private struct PlanCandidateListSection: View {
+    let summary: String
+    let plans: [PlanCandidate]
+    let onOpenAllPlans: ([PlanCandidate]) -> Void
+    let onOpenPlanDetail: (PlanCandidate) -> Void
+    let onRemoveNode: (String, String) -> Void
+    let onSelectPlan: (PlanCandidate) -> Void
+
+    @State private var selectedFilter: String = "ALL"
+    @State private var showAll: Bool = false
+
+    private let filters: [(code: String, label: String)] = [
+        ("ALL", "不限"),
+        ("ULTRA_BUDGET", "极致省钱"),
+        ("FLIGHT", "优先飞机"),
+        ("HSR", "优先高铁"),
+        ("OVERNIGHT_SLEEPER", "火车卧铺"),
+        ("TRANSFER", "接受中转"),
+        ("MULTI_CITY", "顺路多玩")
+    ]
+
+    private var filteredPlans: [PlanCandidate] {
+        guard selectedFilter != "ALL" else { return plans }
+        let matched = plans.filter { plan in
+            let tags = plan.payload.filterTags ?? []
+            if tags.contains(selectedFilter) { return true }
+            if selectedFilter == "FLIGHT" {
+                return plan.payload.legs.contains { $0.mode == "FLIGHT" }
+            }
+            if selectedFilter == "HSR" {
+                return plan.payload.legs.contains { $0.mode == "RAIL" }
+            }
+            if selectedFilter == "TRANSFER" {
+                return plan.payload.transferCount > 0 || plan.payload.legs.count > 2
+            }
+            if selectedFilter == "MULTI_CITY" {
+                return plan.payload.recommendedExtraCityCount > 0
+            }
+            return false
+        }
+        return matched.isEmpty ? plans : matched
+    }
+
+    private var visiblePlans: [PlanCandidate] {
+        if showAll || filteredPlans.count <= 3 {
+            return filteredPlans
+        }
+        return Array(filteredPlans.prefix(3))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            HStack {
+                Text(summary)
+                    .font(AppFont.bodySm)
+                    .foregroundStyle(AppColor.textSecondary)
+                Spacer()
+                if plans.count >= 2 {
+                    Button("对比方案") {
+                        onOpenAllPlans(filteredPlans)
+                    }
+                    .font(AppFont.labelMd)
+                    .foregroundStyle(AppColor.primary)
+                }
+            }
+
+            if plans.count >= 4 {
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(filters, id: \.code) { item in
+                        let active = selectedFilter == item.code
+                        Button {
+                            selectedFilter = item.code
+                            showAll = false
+                        } label: {
+                            Text(item.code == "ALL" ? "\(item.label)(\(plans.count))" : item.label)
+                                .font(AppFont.labelSm)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .foregroundStyle(active ? .white : AppColor.textSecondary)
+                                .padding(.horizontal, 12)
+                                .frame(height: 30)
+                                .background(active ? AppColor.primary : AppColor.bgSoft)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            ForEach(visiblePlans) { plan in
+                PlanCandidateCardView(
+                    plan: plan,
+                    onTapDetail: { onOpenPlanDetail(plan) },
+                    onRemoveNode: { nodeKey in onRemoveNode(plan.planId, nodeKey) },
+                    onSelectPlan: { onSelectPlan(plan) }
+                )
+            }
+
+            if filteredPlans.count > 3 {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showAll.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(showAll ? "收起更多方案" : "展开全部 \(filteredPlans.count) 套方案")
+                            .font(AppFont.labelMd)
+                        Image(systemName: showAll ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(AppColor.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .background(AppColor.primaryContainer)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
         }
     }

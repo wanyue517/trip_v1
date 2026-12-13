@@ -33,5 +33,6 @@ public class PlanPayload {
     private List<PlanLeg> legs;
     private BudgetBreakdown budget;
     private List<String> warnings;
+    private List<String> filterTags;
     private String verificationLabel;
 }
