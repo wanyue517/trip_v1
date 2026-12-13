@@ -8,12 +8,19 @@ public struct TripApp: App {
 
     public var body: some Scene {
         WindowGroup {
-            MainTabView()
-                .environment(appState)
-                .preferredColorScheme(.light)
-                .task {
-                    await appState.bootstrapSession()
+            Group {
+                if appState.isLoggedIn {
+                    MainTabView()
+                } else {
+                    AuthView()
                 }
+            }
+            .animation(.easeInOut(duration: 0.2), value: appState.isLoggedIn)
+            .environment(appState)
+            .preferredColorScheme(.light)
+            .task {
+                await appState.bootstrapSession()
+            }
         }
     }
 }

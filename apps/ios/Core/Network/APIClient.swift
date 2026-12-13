@@ -137,6 +137,28 @@ public final class APIClient {
         return data
     }
 
+    public func logout() async throws {
+        try await requestVoid(path: "/api/v1/auth/logout", method: "POST")
+    }
+
+    public func fetchMe() async throws -> UserProfile {
+        try await request(path: "/api/v1/users/me", method: "GET")
+    }
+
+    public func updatePreferences(
+        budgetPref: String?,
+        transportPref: String?,
+        pacePref: String?,
+        interests: [String]?
+    ) async throws -> UserPreference {
+        var body: [String: Any] = [:]
+        if let budgetPref { body["budgetPref"] = budgetPref }
+        if let transportPref { body["transportPref"] = transportPref }
+        if let pacePref { body["pacePref"] = pacePref }
+        if let interests { body["interests"] = interests }
+        return try await request(path: "/api/v1/users/me/preferences", method: "PATCH", body: body)
+    }
+
     public func searchPlaces(query: String) async throws -> [PlaceCandidate] {
         let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
         return try await request(path: "/api/v1/places/search?q=\(encoded)", method: "GET")

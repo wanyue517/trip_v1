@@ -2,184 +2,333 @@ import SwiftUI
 
 public struct ProfileView: View {
     @Environment(AppState.self) private var appState
-    @State private var username: String = "linxia"
-    @State private var password: String = "123456"
-    @State private var displayName: String = ""
-    @State private var inviteCode: String = "QINGLV2026"
-    @State private var isRegisterMode = false
-    @State private var isTesting = false
-    @State private var connectionMessage: String?
+    @State private var showPreferenceSheet = false
+    @State private var showLogoutConfirm = false
+    @State private var showServerConfig = false
+    @State private var versionTapCount = 0
+    @State private var lastVersionTapAt = Date.distantPast
 
     public init() {}
 
     public var body: some View {
-        @Bindable var state = appState
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 Text("我的")
                     .font(AppFont.headlineLg)
                     .foregroundStyle(AppColor.textPrimary)
 
-                AppCard {
-                    HStack(spacing: 14) {
-                        Circle()
-                            .fill(AppColor.aiGradient01)
-                            .frame(width: 56, height: 56)
-                            .overlay(
-                                Text(String(state.currentUser.displayName.prefix(1)))
-                                    .font(AppFont.headlineMd)
-                                    .foregroundStyle(.white)
-                            )
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Text(state.currentUser.displayName)
-                                    .font(AppFont.titleLg)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                AppTag(state.isLoggedIn ? "已登录" : "未登录", tone: state.isLoggedIn ? .success : .warning)
-                            }
-                            Text("账号：\(state.currentUser.username) · 当前定位：\(state.currentCity.isEmpty ? "自动定位中" : state.currentCity)")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
-                        }
-                        Spacer()
-                    }
+                userHeaderCard
+                travelStatsCard
+                preferencesCard
+                menuCard
+
+                Button {
+                    showLogoutConfirm = true
+                } label: {
+                    Text("退出登录")
+                        .font(AppFont.labelLg)
+                        .foregroundStyle(AppColor.error)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                                .stroke(AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
+                        )
                 }
-
-                AppCard {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            Text("后端服务与三方能力")
-                                .font(AppFont.titleLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                            Spacer()
-                            if let cap = state.capabilities {
-                                AppTag(cap.aiLive ? "真实 AI" : "规则兜底", tone: cap.aiLive ? .success : .neutral)
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("后端基础 API 地址")
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(AppColor.textSecondary)
-                            TextField("https://trip.prixz.fun", text: $state.serverBaseURL)
-                                .font(AppFont.bodySm)
-                                .padding(12)
-                                .background(AppColor.bgSoft)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                        }
-
-                        if let cap = state.capabilities {
-                            HStack(spacing: 8) {
-                                AppTag(cap.aiLive ? "模型：\(cap.aiModel)" : "AI 模拟模式", tone: cap.aiLive ? .success : .neutral)
-                                AppTag(cap.mapLive ? "高德已接入" : "内置地图库", tone: cap.mapLive ? .success : .neutral)
-                            }
-                        }
-
-                        Toggle(isOn: $state.useOfflineDemoMode) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("离线演示模式（仅无网调试）")
-                                    .font(AppFont.bodyMd)
-                                Text("默认关闭，直连真实后端与大模型 API")
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                            }
-                        }
-                        .tint(AppColor.primary)
-
-                        Divider()
-
-                        Picker("模式", selection: $isRegisterMode) {
-                            Text("账号登录").tag(false)
-                            Text("邀请码注册").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-
-                        VStack(spacing: 10) {
-                            TextField("用户名", text: $username)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .padding(12)
-                                .background(AppColor.bgSoft)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-
-                            SecureField("密码", text: $password)
-                                .padding(12)
-                                .background(AppColor.bgSoft)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-
-                            if isRegisterMode {
-                                TextField("昵称", text: $displayName)
-                                    .padding(12)
-                                    .background(AppColor.bgSoft)
-                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                                TextField("邀请码", text: $inviteCode)
-                                    .textInputAutocapitalization(.characters)
-                                    .autocorrectionDisabled()
-                                    .padding(12)
-                                    .background(AppColor.bgSoft)
-                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                            }
-                        }
-
-                        AppButton(
-                            isRegisterMode ? "注册并连接后端" : "测试连接并登录后端",
-                            icon: "antenna.radiowaves.left.and.right",
-                            variant: .primary,
-                            fullWidth: true,
-                            isLoading: isTesting
-                        ) {
-                            Task { await connectAndAuthenticate() }
-                        }
-
-                        if state.isLoggedIn {
-                            AppButton("退出当前账号", variant: .secondary, fullWidth: true) {
-                                state.logout()
-                                connectionMessage = "已退出登录"
-                            }
-                        }
-
-                        if let msg = connectionMessage ?? state.connectionError {
-                            Text(msg)
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(msg.contains("成功") ? AppColor.success : AppColor.error)
-                        }
-                    }
-                }
+                .buttonStyle(.plain)
             }
             .padding(AppSpacing.pageMargin)
-            .padding(.bottom, 100)
+            .padding(.bottom, 108)
         }
         .background(AppColor.bgPage)
+        .refreshable {
+            await appState.refreshTrips()
+            await appState.refreshFootprints()
+        }
+        .task {
+            await appState.refreshFootprints()
+        }
+        .sheet(isPresented: $showPreferenceSheet) {
+            PreferenceEditorSheet()
+                .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showServerConfig) {
+            ServerConfigSheet()
+                .presentationDetents([.medium, .large])
+        }
+        .alert("确认退出登录？", isPresented: $showLogoutConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("退出登录", role: .destructive) {
+                Task { await appState.logout() }
+            }
+        } message: {
+            Text("退出后需要重新输入账号密码登录。")
+        }
     }
 
-    private func connectAndAuthenticate() async {
-        isTesting = true
-        connectionMessage = nil
-        defer { isTesting = false }
-        do {
-            appState.useOfflineDemoMode = false
-            let cap = try await appState.apiClient.fetchCapabilities()
-            appState.capabilities = cap
-            if isRegisterMode {
-                let nick = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-                try await appState.register(
-                    username: username.trimmingCharacters(in: .whitespacesAndNewlines),
-                    password: password,
-                    displayName: nick.isEmpty ? username : nick,
-                    inviteCode: inviteCode.trimmingCharacters(in: .whitespacesAndNewlines)
-                )
-                connectionMessage = "注册并连接成功（\(appState.serverBaseURL)）"
-            } else {
-                try await appState.login(
-                    username: username.trimmingCharacters(in: .whitespacesAndNewlines),
-                    password: password
-                )
-                connectionMessage = "连接并登录成功（\(appState.serverBaseURL)）"
+    private var userHeaderCard: some View {
+        AppCard(padding: 18, style: .elevated) {
+            HStack(spacing: 14) {
+                Circle()
+                    .fill(AppColor.primary)
+                    .frame(width: 56, height: 56)
+                    .overlay(
+                        Text(String((appState.currentUser.displayName.isEmpty ? "旅" : appState.currentUser.displayName).prefix(1)))
+                            .font(AppFont.headlineMd)
+                            .foregroundStyle(.white)
+                    )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(appState.currentUser.displayName.isEmpty ? appState.currentUser.username : appState.currentUser.displayName)
+                        .font(AppFont.headlineMd)
+                        .foregroundStyle(AppColor.textPrimary)
+                    HStack(spacing: 8) {
+                        if !appState.currentUser.username.isEmpty {
+                            Text("@\(appState.currentUser.username)")
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.textSecondary)
+                        }
+                        if !appState.currentCity.isEmpty {
+                            AppTag(appState.currentCity, icon: "location.fill", tone: .primary)
+                        }
+                    }
+                }
+                Spacer()
             }
+        }
+    }
+
+    private var travelStatsCard: some View {
+        let cityCount = appState.footprintSummary?.visitedCityCount ?? 0
+        let checkinCount = appState.footprintSummary?.confirmedCheckinCount ?? 0
+        let photoCount = appState.footprintSummary?.photoCount ?? 0
+
+        return AppCard(padding: 16, style: .standard) {
+            HStack {
+                statCell(value: "\(appState.trips.count)", label: "行程")
+                Spacer()
+                Divider().frame(height: 28)
+                Spacer()
+                statCell(value: "\(cityCount)", label: "点亮城市")
+                Spacer()
+                Divider().frame(height: 28)
+                Spacer()
+                statCell(value: "\(checkinCount)", label: "打卡")
+                Spacer()
+                Divider().frame(height: 28)
+                Spacer()
+                statCell(value: "\(photoCount)", label: "记忆")
+            }
+        }
+    }
+
+    private func statCell(value: String, label: String) -> some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(AppFont.monoMd)
+                .foregroundStyle(AppColor.textPrimary)
+            Text(label)
+                .font(AppFont.labelSm)
+                .foregroundStyle(AppColor.textSecondary)
+        }
+    }
+
+    private var preferencesCard: some View {
+        let prefs = appState.currentUser.preferences
+        return AppCard(padding: 16, style: .standard) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("旅行偏好")
+                        .font(AppFont.titleLg)
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    Button("调整") {
+                        showPreferenceSheet = true
+                    }
+                    .font(AppFont.labelMd)
+                    .foregroundStyle(AppColor.primary)
+                }
+
+                HStack(spacing: 8) {
+                    AppTag(transportLabel(prefs.transportPref), icon: "tram.fill", tone: .neutral)
+                    AppTag(paceLabel(prefs.pacePref), icon: "figure.walk", tone: .neutral)
+                    AppTag(budgetLabel(prefs.budgetPref), icon: "yensign.circle", tone: .neutral)
+                }
+            }
+        }
+    }
+
+    private var menuCard: some View {
+        AppCard(padding: 0, style: .standard) {
+            VStack(spacing: 0) {
+                menuRow(icon: "suitcase.rolling", title: "我的行程", trailing: "\(appState.trips.count) 条") {
+                    appState.selectedTab = .trips
+                }
+                Divider().padding(.leading, 48)
+                menuRow(icon: "map", title: "旅行足迹地图", trailing: "已点亮 \(appState.footprintSummary?.visitedCityCount ?? 0) 城") {
+                    appState.selectedTab = .footprints
+                }
+                Divider().padding(.leading, 48)
+                menuRow(icon: "slider.horizontal.3", title: "出行偏好设置", trailing: nil) {
+                    showPreferenceSheet = true
+                }
+                Divider().padding(.leading, 48)
+                menuRow(icon: "info.circle", title: "关于轻旅 AI", trailing: "v1.0.0") {
+                    handleVersionTap()
+                }
+            }
+        }
+    }
+
+    private func menuRow(icon: String, title: String, trailing: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 16))
+                    .foregroundStyle(AppColor.primary)
+                    .frame(width: 24)
+                Text(title)
+                    .font(AppFont.bodyMd)
+                    .foregroundStyle(AppColor.textPrimary)
+                Spacer()
+                if let trailing {
+                    Text(trailing)
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(AppColor.textTertiary)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppColor.textTertiary)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func handleVersionTap() {
+        let now = Date()
+        if now.timeIntervalSince(lastVersionTapAt) > 2.5 {
+            versionTapCount = 1
+        } else {
+            versionTapCount += 1
+        }
+        lastVersionTapAt = now
+        if versionTapCount >= 5 {
+            versionTapCount = 0
+            showServerConfig = true
+        }
+    }
+
+    private func transportLabel(_ code: String?) -> String {
+        switch code {
+        case "RAIL_FIRST": return "高铁优先"
+        case "NO_FLIGHT": return "不坐飞机"
+        default: return "交通灵活"
+        }
+    }
+
+    private func paceLabel(_ code: String?) -> String {
+        switch code {
+        case "RELAXED": return "轻松慢游"
+        case "INTENSIVE": return "充实高效"
+        default: return "节奏适中"
+        }
+    }
+
+    private func budgetLabel(_ code: String?) -> String {
+        switch code {
+        case "ECONOMY": return "经济省钱"
+        case "COMFORT": return "舒适体验"
+        default: return "性价比优先"
+        }
+    }
+}
+
+private struct PreferenceEditorSheet: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var transportPref: String = "RAIL_FIRST"
+    @State private var pacePref: String = "MODERATE"
+    @State private var budgetPref: String = "MODERATE"
+    @State private var isSaving = false
+    @State private var errorMsg: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("交通方式偏好") {
+                    Picker("交通偏好", selection: $transportPref) {
+                        Text("高铁优先").tag("RAIL_FIRST")
+                        Text("交通灵活").tag("FLEXIBLE")
+                        Text("不坐飞机").tag("NO_FLIGHT")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("行程节奏") {
+                    Picker("游玩节奏", selection: $pacePref) {
+                        Text("轻松").tag("RELAXED")
+                        Text("适中").tag("MODERATE")
+                        Text("充实").tag("INTENSIVE")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("预算倾向") {
+                    Picker("预算倾向", selection: $budgetPref) {
+                        Text("经济").tag("ECONOMY")
+                        Text("适中").tag("MODERATE")
+                        Text("舒适").tag("COMFORT")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                if let errorMsg {
+                    Text(errorMsg)
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(AppColor.error)
+                }
+            }
+            .navigationTitle("调整旅行偏好")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isSaving ? "保存中…" : "保存") {
+                        Task { await save() }
+                    }
+                    .disabled(isSaving)
+                }
+            }
+            .onAppear {
+                let p = appState.currentUser.preferences
+                transportPref = p.transportPref ?? "RAIL_FIRST"
+                pacePref = p.pacePref ?? "MODERATE"
+                budgetPref = p.budgetPref ?? "MODERATE"
+            }
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        errorMsg = nil
+        defer { isSaving = false }
+        do {
+            try await appState.updateUserPreferences(
+                budgetPref: budgetPref,
+                transportPref: transportPref,
+                pacePref: pacePref
+            )
+            dismiss()
         } catch {
-            connectionMessage = "连接失败：\(error.localizedDescription)"
+            errorMsg = error.localizedDescription
         }
     }
 }

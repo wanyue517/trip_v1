@@ -104,6 +104,9 @@ public struct FootprintsView: View {
             .padding(.bottom, 100)
         }
         .background(AppColor.bgPage)
+        .refreshable {
+            await loadFootprints()
+        }
         .task {
             await loadFootprints()
         }
@@ -191,6 +194,7 @@ public struct FootprintsView: View {
         if !appState.useOfflineDemoMode {
             if let remote = try? await appState.apiClient.fetchFootprints() {
                 summary = remote
+                appState.footprintSummary = remote
             }
         } else {
             summary = nil

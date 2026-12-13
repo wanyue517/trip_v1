@@ -3,8 +3,14 @@ import SwiftUI
 
 public struct TripListView: View {
     @Environment(AppState.self) private var appState
+    @State private var selectedFilter: String = "ALL"
     let onOpenTrip: (TripDetail) -> Void
     let onStartNewAIPlan: () -> Void
+
+    private var filteredTrips: [TripDetail] {
+        if selectedFilter == "ALL" { return appState.trips }
+        return appState.trips.filter { $0.state.uppercased() == selectedFilter }
+    }
 
     public var body: some View {
         ScrollView(showsIndicators: false) {
@@ -14,33 +20,63 @@ public struct TripListView: View {
                         .font(AppFont.headlineLg)
                         .foregroundStyle(AppColor.textPrimary)
                     Spacer()
-                    AppButton("AI 新建", icon: "sparkles", variant: .aiGradient) {
+                    AppButton("新建计划", icon: "plus", variant: .primary) {
                         onStartNewAIPlan()
                     }
                 }
 
-                if appState.trips.isEmpty {
-                    AppCard {
+                // Clean filter bar across trip states
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach([("ALL", "全部"), ("ACTIVE", "进行中"), ("READY", "待出发"), ("COMPLETED", "已完成")], id: \.0) { code, label in
+                            let active = selectedFilter == code
+                            Button {
+                                selectedFilter = code
+                            } label: {
+                                Text(label)
+                                    .font(AppFont.labelMd)
+                                    .foregroundStyle(active ? .white : AppColor.textSecondary)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 32)
+                                    .background(active ? AppColor.primary : Color.white)
+                                    .clipShape(Capsule())
+                                    .overlay(
+                                        Capsule().stroke(active ? Color.clear : AppColor.borderSubtle, lineWidth: 0.75)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                if filteredTrips.isEmpty {
+                    AppCard(padding: 20, style: .standard) {
                         VStack(spacing: 12) {
                             Image(systemName: "suitcase.rolling")
-                                .font(.system(size: 36))
-                                .foregroundStyle(AppColor.skyBlue)
-                            Text("还没有已确认的旅行计划")
+                                .font(.system(size: 32))
+                                .foregroundStyle(AppColor.textTertiary)
+                            Text(selectedFilter == "ALL" ? "还没有旅行计划" : "该状态下暂无行程")
                                 .font(AppFont.titleLg)
-                            AppButton("去生成第一条旅行计划", variant: .primary) {
+                                .foregroundStyle(AppColor.textPrimary)
+                            Text("告诉 AI 想去的城市与天数，快速生成可比较的路线方案")
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.textSecondary)
+                                .multilineTextAlignment(.center)
+                            AppButton("去生成旅行计划", variant: .primary) {
                                 onStartNewAIPlan()
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 20)
+                        .padding(.vertical, 12)
                     }
                 } else {
-                    ForEach(appState.trips) { trip in
-                        AppCard {
-                            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                                HStack {
-                                    AppTag(trip.state == "READY" ? "待出发" : trip.state, tone: .primary)
-                                    AppTag("版本 V\(trip.currentVersion)", tone: .secondary)
+                    ForEach(filteredTrips) { trip in
+                        AppCard(padding: 16, style: .standard) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(trip.title)
+                                        .font(AppFont.headlineMd)
+                                        .foregroundStyle(AppColor.textPrimary)
                                     Spacer()
                                     if let minB = trip.budgetMin {
                                         Text("¥\(Int(minB))起")
@@ -48,29 +84,43 @@ public struct TripListView: View {
                                             .foregroundStyle(AppColor.primary)
                                     }
                                 }
-                                Text(trip.title)
-                                    .font(AppFont.titleLg)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                Text(trip.routeSummary)
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                                HStack {
+
+                                HStack(spacing: 8) {
+                                    AppTag(
+                                        trip.state == "ACTIVE" ? "进行中" : (trip.state == "COMPLETED" ? "已完成" : "待出发"),
+                                        tone: trip.state == "ACTIVE" ? .success : .neutral
+                                    )
                                     Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
                                         .font(AppFont.bodySm)
-                                        .foregroundStyle(AppColor.textTertiary)
-                                    Spacer()
-                                    AppButton("查看行程", icon: "arrow.right", variant: .secondary) {
-                                        onOpenTrip(trip)
-                                    }
+                                        .foregroundStyle(AppColor.textSecondary)
                                 }
+
+                                HStack(spacing: 6) {
+                                    Image(systemName: "tram.fill")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(AppColor.textTertiary)
+                                    Text(trip.routeSummary)
+                                        .font(AppFont.labelMd)
+                                        .foregroundStyle(AppColor.textPrimary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(AppColor.textTertiary)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(AppColor.bgSoft)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                             }
                         }
+                        .contentShape(Rectangle())
                         .onTapGesture { onOpenTrip(trip) }
                     }
                 }
             }
             .padding(AppSpacing.pageMargin)
-            .padding(.bottom, 100)
+            .padding(.bottom, 108)
         }
         .background(AppColor.bgPage)
         .refreshable {

@@ -36,10 +36,12 @@ public final class AppState {
 
     public var selectedTab: AppTab = .home
     public var isLoggedIn: Bool = false
+    public var isCheckingSession: Bool = false
     public var currentCity: String = ""
     public var isLocatingCity: Bool = false
     public var isCityManuallySelected: Bool = false
     private let locationManager = LocationManager()
+
     public var useOfflineDemoMode: Bool {
         didSet { UserDefaults.standard.set(useOfflineDemoMode, forKey: Self.offlineModeKey) }
     }
@@ -54,19 +56,20 @@ public final class AppState {
     public var isConnecting: Bool = false
 
     public var currentUser = UserProfile(
-        userId: "1001",
-        username: "linxia",
-        displayName: "林夏",
+        userId: "",
+        username: "",
+        displayName: "旅行者",
         preferences: UserPreference(
-            homeCity: "武汉",
+            homeCity: nil,
             budgetPref: "MODERATE",
             transportPref: "RAIL_FIRST",
-            pacePref: "RELAXED",
-            interests: ["美食", "大熊猫", "自然"]
+            pacePref: "MODERATE",
+            interests: []
         )
     )
     public var trips: [TripDetail] = []
     public var latestConfirmedTrip: TripDetail?
+    public var footprintSummary: FootprintSummary?
     public var localCheckins: [CheckinRecord] = []
     public var localPhotos: [TravelPhoto] = []
     public let apiClient: APIClient
@@ -75,7 +78,7 @@ public final class AppState {
         let savedURL = UserDefaults.standard.string(forKey: Self.baseURLKey)
         let resolvedURL = (savedURL != nil && !savedURL!.isEmpty) ? savedURL! : APIClient.defaultBaseURL
         self.serverBaseURL = resolvedURL
-        self.useOfflineDemoMode = UserDefaults.standard.bool(forKey: Self.offlineModeKey) // defaults to false (real backend)
+        self.useOfflineDemoMode = UserDefaults.standard.bool(forKey: Self.offlineModeKey)
         self.apiClient = APIClient(baseURL: resolvedURL)
         if let savedCity = UserDefaults.standard.string(forKey: Self.currentCityKey), !savedCity.isEmpty {
             self.currentCity = savedCity
@@ -91,16 +94,30 @@ public final class AppState {
         Task { await autoLocateCity(force: false) }
 
         guard !useOfflineDemoMode else { return }
-        isConnecting = true
+        isCheckingSession = true
         connectionError = nil
-        defer { isConnecting = false }
+        defer { isCheckingSession = false }
+
+        capabilities = try? await apiClient.fetchCapabilities()
+
+        guard let token = apiClient.accessToken, !token.isEmpty else {
+            isLoggedIn = false
+            return
+        }
 
         do {
-            capabilities = try await apiClient.fetchCapabilities()
-            try await ensureAuthenticated()
+            let me = try await apiClient.fetchMe()
+            currentUser = me
+            isLoggedIn = true
             await refreshTrips()
+            await refreshFootprints()
         } catch {
-            connectionError = "连接 \(serverBaseURL) 失败：\(error.localizedDescription)"
+            // Token expired or invalid -> require fresh login
+            if let nsErr = error as NSError?, (nsErr.code == 40100 || nsErr.code == 40101 || nsErr.code == 401) {
+                clearLocalSession()
+            } else {
+                connectionError = "连接 \(serverBaseURL) 失败：\(error.localizedDescription)"
+            }
         }
     }
 
@@ -128,7 +145,8 @@ public final class AppState {
             isLoggedIn = true
             return
         }
-        try await login(username: "linxia", password: "123456")
+        isLoggedIn = false
+        throw NSError(domain: "TripAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "请先登录后再继续操作"])
     }
 
     public func login(username: String, password: String) async throws {
@@ -138,6 +156,7 @@ public final class AppState {
         connectionError = nil
         UserDefaults.standard.set(data.accessToken, forKey: Self.tokenKey)
         await refreshTrips()
+        await refreshFootprints()
     }
 
     public func register(username: String, password: String, displayName: String, inviteCode: String) async throws {
@@ -152,37 +171,56 @@ public final class AppState {
         connectionError = nil
         UserDefaults.standard.set(data.accessToken, forKey: Self.tokenKey)
         await refreshTrips()
+        await refreshFootprints()
     }
 
-    public func logout() {
+    public func updateUserPreferences(budgetPref: String, transportPref: String, pacePref: String) async throws {
+        let updated = try await apiClient.updatePreferences(
+            budgetPref: budgetPref,
+            transportPref: transportPref,
+            pacePref: pacePref,
+            interests: currentUser.preferences.interests
+        )
+        currentUser.preferences = updated
+    }
+
+    public func logout() async {
+        if !useOfflineDemoMode, apiClient.accessToken != nil {
+            try? await apiClient.logout()
+        }
+        clearLocalSession()
+    }
+
+    private func clearLocalSession() {
         apiClient.accessToken = nil
         isLoggedIn = false
         trips = []
+        latestConfirmedTrip = nil
+        footprintSummary = nil
+        selectedTab = .home
         UserDefaults.standard.removeObject(forKey: Self.tokenKey)
     }
 
     public func refreshTrips() async {
-        guard !useOfflineDemoMode else { return }
+        guard !useOfflineDemoMode, isLoggedIn else { return }
         do {
-            try await ensureAuthenticated()
             let remote = try await apiClient.listTrips()
             trips = remote
             latestConfirmedTrip = remote.first
             connectionError = nil
         } catch {
-            // If saved token expired, retry once with fresh login
             if let nsErr = error as NSError?, (nsErr.code == 40100 || nsErr.code == 40101 || nsErr.code == 401) {
-                apiClient.accessToken = nil
-                UserDefaults.standard.removeObject(forKey: Self.tokenKey)
-                if (try? await login(username: currentUser.username, password: "123456")) != nil {
-                    if let retried = try? await apiClient.listTrips() {
-                        trips = retried
-                        latestConfirmedTrip = retried.first
-                        return
-                    }
-                }
+                clearLocalSession()
+                return
             }
             connectionError = "获取行程列表失败：\(error.localizedDescription)"
+        }
+    }
+
+    public func refreshFootprints() async {
+        guard !useOfflineDemoMode, isLoggedIn else { return }
+        if let remote = try? await apiClient.fetchFootprints() {
+            footprintSummary = remote
         }
     }
 
