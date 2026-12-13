@@ -2,10 +2,6 @@ import SwiftUI
 
 public struct HomeView: View {
     @Environment(AppState.self) private var appState
-    @State private var promptText = ""
-    @State private var speechManager = SpeechCaptureManager()
-    @State private var isHoldingMic = false
-    @State private var showVoiceOverlay = false
     @State private var showOriginPicker = false
 
     let onOpenChat: (String?) -> Void
@@ -30,43 +26,7 @@ public struct HomeView: View {
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
                 .padding(.top, AppSpacing.lg)
-                .padding(.bottom, 190)
-            }
-
-            // Bottom-center floating Hold-to-Speak AI microphone (thumb zone above TabBar)
-            VStack {
-                Spacer()
-                AIVoiceButton(
-                    isHolding: $isHoldingMic,
-                    onPressDown: {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            showVoiceOverlay = true
-                        }
-                        speechManager.startListening()
-                    },
-                    onRelease: {
-                        speechManager.stopListening()
-                    }
-                )
-                .padding(.bottom, 16)
-            }
-
-            if showVoiceOverlay {
-                VoiceCaptureOverlay(
-                    speechManager: speechManager,
-                    onCancel: {
-                        speechManager.cancel()
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            showVoiceOverlay = false
-                        }
-                    },
-                    onConfirm: { text in
-                        speechManager.cancel()
-                        showVoiceOverlay = false
-                        onOpenChat(text)
-                    }
-                )
-                .zIndex(20)
+                .padding(.bottom, 108)
             }
         }
         .sheet(isPresented: $showOriginPicker) {
@@ -136,30 +96,35 @@ public struct HomeView: View {
                 .buttonStyle(.plain)
             }
 
-            // White shadow input bar
-            HStack(spacing: 8) {
-                TextField("想去哪、玩几天、和谁一起…", text: $promptText)
-                    .font(AppFont.bodyMd)
-                    .foregroundStyle(AppColor.textPrimary)
-                    .submitLabel(.send)
-                    .onSubmit { submitPrompt() }
+            // Tapping the top input bar jumps directly into AI Chat
+            Button(action: { onOpenChat(nil) }) {
+                HStack(spacing: 10) {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AppColor.skyBlue)
 
-                Button(action: submitPrompt) {
+                    Text("想去哪、玩几天、和谁一起…")
+                        .font(AppFont.bodyMd)
+                        .foregroundStyle(AppColor.textTertiary)
+                        .lineLimit(1)
+
+                    Spacer()
+
                     Image(systemName: "arrow.up")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
-                        .background(AppColor.primary)
+                        .background(AppColor.aiGradient01)
                         .clipShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .padding(.leading, 16)
+                .padding(.trailing, 6)
+                .frame(height: 54)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 10, x: 0, y: 4)
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 6)
-            .frame(height: 54)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-            .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 10, x: 0, y: 4)
+            .buttonStyle(.plain)
 
             // Quick preset chips
             ScrollView(.horizontal, showsIndicators: false) {
@@ -313,12 +278,6 @@ public struct HomeView: View {
                 }
             }
         }
-    }
-
-    private func submitPrompt() {
-        let trimmed = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
-        promptText = ""
-        onOpenChat(trimmed.isEmpty ? nil : trimmed)
     }
 }
 
