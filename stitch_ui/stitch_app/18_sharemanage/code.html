@@ -1,0 +1,316 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>共享管理 — 好友协作</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 上下文顶栏 -->
+    <header class="sticky top-0 z-20 bg-surface px-page-margin pt-lg pb-md flex items-center justify-between gap-md">
+      <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="返回上一页" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">共享管理</h1>
+
+      <span data-design-text-token="label-sm" class="px-md py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm shrink-0">川渝漫游</span>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 px-page-margin pb-2xl flex flex-col gap-xl">
+
+      <!-- 邀请好友卡 -->
+      <section aria-label="邀请已注册好友">
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-gradient-to-br from-primary-container via-surface-container-lowest to-secondary-container rounded-2xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+          <div class="flex items-start justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">一次性邀请码</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">72 小时内有效 · 仅限已注册好友加入</p>
+            </div>
+            <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-surface-container-lowest text-primary font-label text-label-sm shrink-0">可用 1 次</span>
+          </div>
+
+          <div class="bg-surface-container-lowest rounded-xl p-md shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex items-center justify-between gap-md">
+            <span data-design-text-token="headline-md" class="font-mono text-headline-md text-primary tracking-wider tabular-nums">QL-8492</span>
+            <button id="copy-invite-btn" type="button" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="h-10 px-lg rounded-md bg-primary text-on-primary hover:bg-sky-blue-hover active:scale-[0.98] transition-transform duration-state-change inline-flex items-center gap-xs shrink-0">
+              <span id="copy-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">content_copy</span>
+              <span id="copy-label" data-design-text-token="label-md" class="font-label text-label-md">复制链接</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- 协作成员列表 -->
+      <section class="flex flex-col gap-md" aria-label="协作成员">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">协作成员</h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">共 3 人</span>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <!-- 成员 1：所有者 -->
+          <div class="flex items-center justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex items-center gap-md">
+              <div class="w-11 h-11 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md">林夏</span>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">林夏（我）</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">管理成员与全部行程</span>
+              </div>
+            </div>
+            <span data-design-text-token="label-sm" class="px-md py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm shrink-0">所有者</span>
+          </div>
+
+          <!-- 成员 2：编辑者 -->
+          <div class="flex items-center justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex items-center gap-md">
+              <div class="w-11 h-11 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md">陈默</span>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">陈默</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">可编辑行程与共享清单</span>
+              </div>
+            </div>
+            <button type="button" class="px-md py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm shrink-0">编辑者</button>
+          </div>
+
+          <!-- 成员 3：查看者 -->
+          <div class="flex items-center justify-between gap-md">
+            <div class="flex items-center gap-md">
+              <div class="w-11 h-11 rounded-full bg-surface-container-low text-on-surface flex items-center justify-center shrink-0">
+                <span data-design-text-token="label-md" class="font-label text-label-md">周雨</span>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">周雨</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">仅查看行程与公共相册</span>
+              </div>
+            </div>
+            <button type="button" class="px-md py-xs rounded-full bg-surface-variant text-on-surface-variant font-label text-label-sm shrink-0">查看者</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 共享权限与隐私边界 -->
+      <section class="flex flex-col gap-md" aria-label="共享隐私边界">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">共享边界</h2>
+
+        <div class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">允许查看者上传公共照片</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">同行人上传的照片保留上传者独立删除权</span>
+            </div>
+            <button type="button" role="switch" aria-checked="true" aria-label="允许查看者上传公共照片" class="share-switch w-12 h-7 rounded-full bg-primary p-xs transition-colors duration-state-change flex items-center justify-end shrink-0">
+              <span class="w-5 h-5 rounded-full bg-surface-container-lowest shadow-[0_2px_6px_rgba(31,42,55,0.16)]"></span>
+            </button>
+          </div>
+
+          <div class="bg-surface-container-low rounded-lg p-md flex items-start gap-sm">
+            <span class="material-symbols-outlined text-[20px] text-primary shrink-0 pt-xs" aria-hidden="true">verified_user</span>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">共享行程不共享实时定位、私人照片与预订凭证；撤销后立即停止在线访问（已离线下载的副本除外）。</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      var copyBtn = document.getElementById('copy-invite-btn');
+      var copyIcon = document.getElementById('copy-icon');
+      var copyLabel = document.getElementById('copy-label');
+      var switches = document.querySelectorAll('.share-switch');
+
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          copyBtn.classList.remove('bg-primary', 'text-on-primary');
+          copyBtn.classList.add('bg-success-container', 'text-on-success-container');
+          if (copyIcon) copyIcon.textContent = 'check';
+          if (copyLabel) copyLabel.textContent = '已复制链接';
+        });
+      }
+
+      switches.forEach(function (sw) {
+        sw.addEventListener('click', function () {
+          var checked = sw.getAttribute('aria-checked') === 'true';
+          var next = !checked;
+          sw.setAttribute('aria-checked', next ? 'true' : 'false');
+          if (next) {
+            sw.classList.remove('bg-surface-variant', 'justify-start');
+            sw.classList.add('bg-primary', 'justify-end');
+          } else {
+            sw.classList.remove('bg-primary', 'justify-end');
+            sw.classList.add('bg-surface-variant', 'justify-start');
+          }
+        });
+      });
+    })();
+  </script>
+
+  <script data-proto-nav="true">
+    (function () {
+      var rules = [['返回', '../profile/Profile.html']];
+      document.querySelectorAll("button").forEach(function (btn) {
+        var txt = (btn.getAttribute("aria-label") || "") + " " + (btn.textContent || "");
+        for (var i = 0; i < rules.length; i++) {
+          if (txt.indexOf(rules[i][0]) !== -1) {
+            (function (target) {
+              btn.addEventListener("click", function () { window.location.href = target; });
+            })(rules[i][1]);
+            break;
+          }
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

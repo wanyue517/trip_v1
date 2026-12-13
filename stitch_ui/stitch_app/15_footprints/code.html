@@ -1,0 +1,405 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>足迹地图 — 旅行记录</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 顶部标题与补录入口 -->
+    <header class="px-page-margin pt-xl pb-md flex items-center justify-between gap-md">
+      <div class="flex flex-col gap-xs">
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">旅行足迹</h1>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">仅记录真实到访与确认打卡</span>
+      </div>
+
+      <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="h-11 px-lg rounded-full bg-primary-container text-on-primary-container hover:bg-surface-container-high active:scale-[0.98] transition-transform duration-state-change inline-flex items-center gap-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_a_photo</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">补录打卡</span>
+      </button>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 px-page-margin pb-[104px] flex flex-col gap-xl">
+
+      <!-- 视图与年份筛选 -->
+      <section class="flex items-center justify-between gap-sm" aria-label="视图与年份筛选">
+        <div role="tablist" aria-label="足迹视图" class="inline-flex p-xs rounded-lg bg-surface-container-low gap-xs">
+          <button role="tab" aria-selected="true" class="h-9 px-md rounded-md bg-surface-container-lowest text-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] inline-flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">map</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">地图</span>
+          </button>
+          <button role="tab" aria-selected="false" class="h-9 px-md rounded-md bg-transparent text-on-surface-variant hover:text-on-surface inline-flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">photo_library</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">相册</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-xs" role="group" aria-label="年份筛选">
+          <button type="button" data-year="all" aria-pressed="true" class="year-chip h-9 px-md rounded-full bg-primary text-on-primary transition-colors duration-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md">全部</span>
+          </button>
+          <button type="button" data-year="2026" aria-pressed="false" class="year-chip h-9 px-md rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] transition-colors duration-state-change">
+            <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">2026</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 足迹地图点亮主视觉卡 -->
+      <section aria-label="足迹地图">
+        <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-container via-surface-container-lowest to-secondary-container p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+          <div class="flex items-center justify-between">
+            <span id="map-focus-title" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">已点亮 6 座城市</span>
+            <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-surface-container-lowest text-on-surface-variant font-label text-label-sm">点标记视图</span>
+          </div>
+
+          <!-- 柔和点标记地图画布 -->
+          <div class="relative h-56 rounded-xl bg-surface-container-lowest/80 overflow-hidden border border-outline-variant">
+            <svg viewBox="0 0 340 220" class="w-full h-full" fill="none" aria-hidden="true">
+              <!-- 轻经纬背景线 -->
+              <path d="M0 55 H340 M0 110 H340 M0 165 H340 M85 0 V220 M170 0 V220 M255 0 V220" stroke="#E8EDF5" stroke-width="1"></path>
+              <!-- 柔和连接示意线 -->
+              <path d="M78 166 Q115 130 142 126 T208 118 T252 96" stroke="#4B8BFF" stroke-width="2" stroke-dasharray="5 5" stroke-linecap="round" opacity="0.55"></path>
+              <!-- 西安 -->
+              <circle cx="176" cy="86" r="10" fill="#3FD6BE" fill-opacity="0.24"></circle>
+              <circle cx="176" cy="86" r="5" fill="#006B5D"></circle>
+              <!-- 武汉 -->
+              <circle cx="228" cy="126" r="12" fill="#4B8BFF" fill-opacity="0.20"></circle>
+              <circle cx="228" cy="126" r="5.5" fill="#0057C0"></circle>
+              <!-- 成都 -->
+              <circle cx="128" cy="126" r="14" fill="#4B8BFF" fill-opacity="0.22"></circle>
+              <circle cx="128" cy="126" r="6" fill="#0057C0"></circle>
+              <!-- 重庆 -->
+              <circle cx="164" cy="142" r="11" fill="#3FD6BE" fill-opacity="0.24"></circle>
+              <circle cx="164" cy="142" r="5" fill="#006B5D"></circle>
+              <!-- 大理（高亮焦点） -->
+              <circle cx="82" cy="168" r="18" fill="#4B8BFF" fill-opacity="0.22"></circle>
+              <circle cx="82" cy="168" r="7" fill="#0057C0"></circle>
+            </svg>
+
+            <!-- 可交互城市标签标记 -->
+            <button type="button" data-city="大理 · 6次打卡" class="city-pin absolute left-[14%] top-[64%] px-sm py-xs rounded-full bg-primary text-on-primary shadow-[0_4px_12px_rgba(31,42,55,0.12)]">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">大理 6</span>
+            </button>
+            <button type="button" data-city="成都 · 4次打卡" class="city-pin absolute left-[28%] top-[44%] px-sm py-xs rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.08)]">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">成都 4</span>
+            </button>
+            <button type="button" data-city="武汉 · 3次打卡" class="city-pin absolute left-[61%] top-[48%] px-sm py-xs rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.08)]">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">武汉 3</span>
+            </button>
+            <button type="button" data-city="西安 · 2次打卡" class="city-pin absolute left-[46%] top-[24%] px-sm py-xs rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.08)]">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">西安 2</span>
+            </button>
+          </div>
+
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">点击城市标记查看最近打卡与照片记录</span>
+        </div>
+      </section>
+
+      <!-- 足迹统计数据卡 -->
+      <section class="grid grid-cols-3 gap-sm" aria-label="足迹统计">
+        <div class="bg-surface-container-lowest rounded-xl p-md shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">到访城市</span>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-primary tabular-nums">6</span>
+        </div>
+        <div class="bg-surface-container-lowest rounded-xl p-md shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">真实打卡</span>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">18</span>
+        </div>
+        <div class="bg-surface-container-lowest rounded-xl p-md shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">旅行照片</span>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">49</span>
+        </div>
+      </section>
+
+      <!-- 城市足迹与故事列表 -->
+      <section class="flex flex-col gap-md" aria-label="城市足迹列表">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">城市记忆</h2>
+
+        <div class="flex flex-col gap-md">
+          <!-- 城市 1 -->
+          <a href="../travel-album/TravelAlbum.html" data-year="2026" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="city-card bg-surface-container-lowest rounded-xl p-md shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:shadow-[0_8px_24px_rgba(31,42,55,0.08)] active:scale-[0.99] transition-transform duration-card-enter flex items-center gap-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAu50yZ7sJQbdPOI-XXW81ICWB9ahzMf45jQdBB29wGZ2aprVvmkC1DGN8TiSZy0UHew1pbnsUMqQJrVJqGFslORyZHOUOFTojcRK4LTUHaOpJ_5Q52LXk8FsRyzrZAuoCMxh-S2oD-ziXtnJK9k42NHjaHhWabY3suoJCGDHpI7fx06vrFKNOJELwi5P4wIH0FB2r2raR1LbHZPCAyzKZqr4kpEVaofD4NBrMmiLUWY9swm3xrVOsXqFQlvw" alt="大理洱海风光" class="w-20 h-20 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">大理</h3>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">2026年10月</span>
+              </div>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">6 次打卡 · 24 张照片 · 洱海环湖</p>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- 城市 2 -->
+          <a href="../travel-album/TravelAlbum.html" data-year="2026" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="city-card bg-surface-container-lowest rounded-xl p-md shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:shadow-[0_8px_24px_rgba(31,42,55,0.08)] active:scale-[0.99] transition-transform duration-card-enter flex items-center gap-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCE8qnCnCBDBzzmHw2fnZp5Ja_tnIlMRx0ORSmrb4i_J9IAhwbl7BDC73AYpyfbHeRof22PdzbO0XrjXlfSknmCzOMDxdEc42l_PUQasUU4437jUS19xANsJzrgds0HyqpH8EfVd64JNH0nkgWxgZNP5--EYeCHkcDJMHJs_H868bZqkc251zxWlPZGkEdlHoHvXWoVqd2T-2Nce3IwTnV_c3bB53M00CUVPEvaZBRTTwRrl-eEuC2E1JcJYw" alt="成都竹林茶院" class="w-20 h-20 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">成都</h3>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">2026年06月</span>
+              </div>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">4 次打卡 · 16 张照片 · 宽窄巷子</p>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- 城市 3 -->
+          <a href="../travel-album/TravelAlbum.html" data-year="2025" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="city-card bg-surface-container-lowest rounded-xl p-md shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:shadow-[0_8px_24px_rgba(31,42,55,0.08)] active:scale-[0.99] transition-transform duration-card-enter flex items-center gap-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB5cGMEiYetL-zZNb3q_qTvRAooScFYK76O_K9NG-d3bivpgfdJWO8dso7yTh5gb7GUyJr81dmLr8e652lv8lZ6nwgvtPF8meADmPzLaPT2x-7u3Ueu4sN-FBRwIpFhUO4uMlOCFvvBLFpo-hqTBHZyNFGaBiJWCQEB4H_RjJzAYhHWwsql77WUhMc5b3XhfVyQJSK70FSrOAki8g3u12mVWkA8Q73r9ZzNDkewOLhZqCftKpyUjzogYbP5jwU" alt="乐山大佛江畔" class="w-20 h-20 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">乐山</h3>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums">2025年11月</span>
+              </div>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">2 次打卡 · 9 张照片 · 凌云山</p>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 底部一级导航（固定4项，含安全区） -->
+    <nav aria-label="主导航" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-surface-container-lowest border-t border-outline-variant shadow-[0_-4px_16px_rgba(31,42,55,0.04)] px-lg pt-sm pb-lg">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="../home/Home.html" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">explore</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">首页</span>
+          </a>
+        </li>
+        <li>
+          <a href="../trips/Trips.html" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">luggage</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">行程</span>
+          </a>
+        </li>
+        <li>
+          <a href="../footprints/Footprints.html" aria-current="page" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-primary">
+            <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">map</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">足迹</span>
+          </a>
+        </li>
+        <li>
+          <a href="../profile/Profile.html" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">我的</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var pins = document.querySelectorAll('.city-pin');
+      var focusTitle = document.getElementById('map-focus-title');
+      var yearChips = document.querySelectorAll('.year-chip');
+      var cityCards = document.querySelectorAll('.city-card');
+
+      pins.forEach(function (pin) {
+        pin.addEventListener('click', function () {
+          var cityInfo = pin.getAttribute('data-city');
+          pins.forEach(function (p) {
+            if (p === pin) {
+              p.classList.remove('bg-surface-container-lowest', 'text-on-surface');
+              p.classList.add('bg-primary', 'text-on-primary');
+            } else {
+              p.classList.remove('bg-primary', 'text-on-primary');
+              p.classList.add('bg-surface-container-lowest', 'text-on-surface');
+            }
+          });
+          if (focusTitle && cityInfo) focusTitle.textContent = cityInfo;
+        });
+      });
+
+      yearChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var year = chip.getAttribute('data-year');
+          yearChips.forEach(function (c) {
+            var active = c === chip;
+            c.setAttribute('aria-pressed', active ? 'true' : 'false');
+            if (active) {
+              c.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              c.classList.add('bg-primary', 'text-on-primary');
+            } else {
+              c.classList.remove('bg-primary', 'text-on-primary');
+              c.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+            }
+          });
+          cityCards.forEach(function (card) {
+            if (year === 'all' || card.getAttribute('data-year') === year) {
+              card.classList.remove('hidden');
+            } else {
+              card.classList.add('hidden');
+            }
+          });
+        });
+      });
+    })();
+  </script>
+
+  <script data-proto-nav="true">
+    (function () {
+      var rules = [['补录打卡', '../checkin-edit/CheckinEdit.html'], ['相册', '../travel-album/TravelAlbum.html']];
+      document.querySelectorAll("button").forEach(function (btn) {
+        var txt = (btn.getAttribute("aria-label") || "") + " " + (btn.textContent || "");
+        for (var i = 0; i < rules.length; i++) {
+          if (txt.indexOf(rules[i][0]) !== -1) {
+            (function (target) {
+              btn.addEventListener("click", function () { window.location.href = target; });
+            })(rules[i][1]);
+            break;
+          }
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

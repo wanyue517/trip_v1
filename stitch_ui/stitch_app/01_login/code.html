@@ -1,0 +1,304 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>邀请码登录 — 轻旅 AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface px-page-margin py-2xl flex flex-col justify-between gap-2xl" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 顶部品牌氛围区 -->
+    <header class="pt-xl flex flex-col gap-md">
+      <div class="flex items-center gap-md">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-sky-blue via-soft-lavender to-mint-teal shadow-[0_0_0_1px_rgba(124,164,255,0.18),0_0_24px_rgba(111,171,255,0.28)] flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[24px] text-on-primary" aria-hidden="true">explore</span>
+        </div>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">轻旅 AI</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary">受邀体验版</span>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-xs pt-sm">
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">欢迎开启下一段轻盈旅程</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">暂未开放公开注册，请使用已有账号或受邀好友分享的邀请码进入。</p>
+      </div>
+    </header>
+
+    <!-- 主登录/激活卡片 -->
+    <main class="flex-1 flex flex-col justify-center">
+      <section aria-label="账号与邀请码验证" class="bg-surface-container-lowest rounded-2xl p-page-margin shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-lg">
+
+        <!-- 模式切换：账号登录 / 邀请码激活 -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+          <div role="tablist" aria-label="登录方式切换" class="grid grid-cols-2 p-xs rounded-lg bg-surface-container-low gap-xs">
+            <button type="button" role="tab" id="tab-signin" aria-selected="true" data-auth-mode="signin" class="auth-tab h-10 px-md rounded-md bg-surface-container-lowest text-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] transition-all duration-state-change inline-flex items-center justify-center">
+              <span data-design-text-token="label-md" class="font-label text-label-md">账号登录</span>
+            </button>
+            <button type="button" role="tab" id="tab-activate" aria-selected="false" data-auth-mode="activate" class="auth-tab h-10 px-md rounded-md bg-transparent text-on-surface-variant hover:text-on-surface transition-all duration-state-change inline-flex items-center justify-center">
+              <span data-design-text-token="label-md" class="font-label text-label-md">邀请码激活</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 表单区域 -->
+        <form id="auth-form" class="flex flex-col gap-lg" novalidate>
+          <!-- 邀请码输入（仅激活模式显示） -->
+          <div id="invite-code-group" hidden class="flex flex-col gap-sm">
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">受邀邀请码</span>
+              <input id="invite-code-input" type="text" placeholder="例如：QL-8F29-XK" class="h-[52px] w-full px-lg rounded-lg border-0 bg-surface-container-low text-body-md text-on-surface placeholder:text-text-tertiary focus:bg-surface-container-lowest focus:ring-2 focus:ring-sky-blue focus:shadow-[0_0_0_3px_rgba(75,139,255,0.16)] transition-all duration-state-change">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">单个邀请码仅限绑定 1 个私人账号</span>
+            </label>
+          </div>
+
+          <!-- 账号输入 -->
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-sm">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">账号名称</span>
+            <input id="username-input" type="text" placeholder="输入受邀账号或昵称" autocomplete="username" class="h-[52px] w-full px-lg rounded-lg border-0 bg-surface-container-low text-body-md text-on-surface placeholder:text-text-tertiary focus:bg-surface-container-lowest focus:ring-2 focus:ring-sky-blue focus:shadow-[0_0_0_3px_rgba(75,139,255,0.16)] transition-all duration-state-change">
+          </label>
+
+          <!-- 密码输入（带显示/隐藏切换） -->
+          <div class="flex flex-col gap-sm">
+            <label for="password-input" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">访问密码</label>
+            <div class="relative flex items-center">
+              <input id="password-input" type="password" placeholder="输入 8 位以上密码" autocomplete="current-password" class="h-[52px] w-full pl-lg pr-3xl rounded-lg border-0 bg-surface-container-low text-body-md text-on-surface placeholder:text-text-tertiary focus:bg-surface-container-lowest focus:ring-2 focus:ring-sky-blue focus:shadow-[0_0_0_3px_rgba(75,139,255,0.16)] transition-all duration-state-change">
+              <button id="toggle-password-btn" type="button" aria-label="显示密码" aria-pressed="false" class="absolute right-sm w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container inline-flex items-center justify-center transition-colors duration-state-change">
+                <span id="toggle-password-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 状态提示条（提交后反馈） -->
+          <div id="auth-feedback" hidden role="status" class="rounded-lg bg-secondary-container px-md py-sm flex items-center gap-sm">
+            <span class="material-symbols-outlined text-[18px] text-on-secondary-container shrink-0" aria-hidden="true">check_circle</span>
+            <span id="auth-feedback-text" data-design-text-token="body-sm" class="font-body text-body-sm text-on-secondary-container">验证通过，正在进入首页…</span>
+          </div>
+
+          <!-- 主提交按钮 -->
+          <button id="auth-submit-btn" type="submit" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="h-12 w-full px-xl rounded-md bg-primary text-on-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-sky-blue-hover active:scale-[0.98] transition-transform duration-state-change inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+            <span id="auth-submit-text" data-design-text-token="label-lg" class="font-label text-label-lg">登录进入轻旅</span>
+          </button>
+        </form>
+
+      </section>
+    </main>
+
+    <!-- 底部隐私与非公开注册说明 -->
+    <footer class="pb-md flex flex-col items-center gap-xs text-center">
+      <div class="inline-flex items-center gap-xs text-on-surface-variant">
+        <span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">lock</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">默认私密 · 行程与照片仅自己与受邀旅伴可见</span>
+      </div>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">如需邀请码或重置密码，请联系维护者</span>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('.auth-tab');
+      var inviteGroup = document.getElementById('invite-code-group');
+      var submitText = document.getElementById('auth-submit-text');
+      var passwordInput = document.getElementById('password-input');
+      var togglePwBtn = document.getElementById('toggle-password-btn');
+      var togglePwIcon = document.getElementById('toggle-password-icon');
+      var authForm = document.getElementById('auth-form');
+      var feedback = document.getElementById('auth-feedback');
+      var feedbackText = document.getElementById('auth-feedback-text');
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var mode = tab.getAttribute('data-auth-mode');
+          tabs.forEach(function (t) {
+            var active = t === tab;
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            if (active) {
+              t.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              t.classList.remove('bg-transparent', 'text-on-surface-variant');
+            } else {
+              t.classList.remove('bg-surface-container-lowest', 'text-primary', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              t.classList.add('bg-transparent', 'text-on-surface-variant');
+            }
+          });
+
+          if (mode === 'activate') {
+            if (inviteGroup) inviteGroup.removeAttribute('hidden');
+            if (submitText) submitText.textContent = '验证邀请码并进入';
+          } else {
+            if (inviteGroup) inviteGroup.setAttribute('hidden', '');
+            if (submitText) submitText.textContent = '登录进入轻旅';
+          }
+          if (feedback) feedback.setAttribute('hidden', '');
+        });
+      });
+
+      if (togglePwBtn && passwordInput && togglePwIcon) {
+        togglePwBtn.addEventListener('click', function () {
+          var isHidden = passwordInput.getAttribute('type') === 'password';
+          passwordInput.setAttribute('type', isHidden ? 'text' : 'password');
+          togglePwBtn.setAttribute('aria-pressed', isHidden ? 'true' : 'false');
+          togglePwBtn.setAttribute('aria-label', isHidden ? '隐藏密码' : '显示密码');
+          togglePwIcon.textContent = isHidden ? 'visibility_off' : 'visibility';
+        });
+      }
+
+      if (authForm && feedback && feedbackText) {
+        authForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var isActivate = inviteGroup && !inviteGroup.hasAttribute('hidden');
+          feedbackText.textContent = isActivate ? '邀请码验证通过，正在创建账号并进入…' : '验证通过，正在进入首页…';
+          feedback.removeAttribute('hidden');
+          setTimeout(function () {
+            window.location.href = '../home/Home.html';
+          }, 400);
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

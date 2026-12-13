@@ -1,0 +1,33 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: trip-server
+  profiles:
+    default: local
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/qinglv_trip?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+trip:
+  auth:
+    jwt-secret: ${JWT_SIGNING_KEY:qinglv-trip-local-dev-jwt-secret-key-2026-please-override}
+    access-ttl-seconds: 7200
+  infra:
+    ai-provider: ${AI_PROVIDER:mock}
+    map-provider: ${MAP_PROVIDER:mock}
+    openai-base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    openai-api-key: ${OPENAI_API_KEY:}
+    openai-model: ${OPENAI_MODEL:gpt-4o-mini}
+    amap-web-key: ${AMAP_WEB_KEY:}
+    planning-worker-threads: 2
+    planning-step-delay-ms: 180

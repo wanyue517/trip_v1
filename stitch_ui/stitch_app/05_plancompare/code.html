@@ -1,0 +1,372 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>方案比较 — 路线决策</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 上下文顶栏：返回 + 标题 + 地图总览 -->
+    <header class="sticky top-0 z-20 bg-surface px-page-margin pt-lg pb-md flex items-center justify-between gap-md">
+      <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="返回 AI 会话" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface text-center truncate">方案比较</h1>
+
+      <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="在地图上对比路线" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">map</span>
+      </button>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 px-page-margin pb-[120px] flex flex-col gap-xl">
+
+      <!-- 口径说明条 -->
+      <div class="bg-surface-container-low rounded-lg px-lg py-sm flex items-center justify-between gap-sm">
+        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">同一条件对比 · 5天4晚 · 1人预算</span>
+        <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm shrink-0">时刻待核实</span>
+      </div>
+
+      <!-- 双方案选择头卡 -->
+      <section class="grid grid-cols-2 gap-md items-stretch" aria-label="选择对比方案">
+        <!-- 方案 A：直达基准 -->
+        <button type="button" data-plan="A" data-plan-name="直达效率版" data-plan-price="¥2,420" aria-pressed="false" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="plan-selector h-full text-left bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:shadow-[0_8px_24px_rgba(31,42,55,0.08)] transition-shadow duration-state-change flex flex-col justify-between gap-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-surface-variant text-on-surface-variant font-label text-label-sm">方案 A · 基准</span>
+            <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">直达效率版</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">武汉 → 成都 → 重庆</p>
+          </div>
+          <div class="flex items-baseline justify-between pt-sm border-t border-outline-variant">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">¥2,420</span>
+            <span data-design-text-token="label-sm" class="plan-badge font-label text-label-sm text-on-surface-variant">点击选择</span>
+          </div>
+        </button>
+
+        <!-- 方案 B：顺路深度（默认选中） -->
+        <button type="button" data-plan="B" data-plan-name="顺路深度版" data-plan-price="¥2,680" aria-pressed="true" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="plan-selector h-full text-left bg-surface-container-lowest rounded-xl p-lg ring-2 ring-primary shadow-[0_8px_24px_rgba(31,42,55,0.08)] transition-shadow duration-state-change flex flex-col justify-between gap-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-sm">方案 B · 推荐</span>
+            <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">顺路深度版</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">含乐山大佛顺路 1 晚</p>
+          </div>
+          <div class="flex items-baseline justify-between pt-sm border-t border-outline-variant">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">¥2,680</span>
+            <span data-design-text-token="label-sm" class="plan-badge font-label text-label-sm text-primary">已选</span>
+          </div>
+        </button>
+      </section>
+
+      <!-- 核心差异指标对比 -->
+      <section class="flex flex-col gap-md" aria-label="核心差异指标">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">核心指标对比</h2>
+
+        <div class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <!-- 行 1：门到门在途 -->
+          <div class="flex flex-col gap-xs pb-md border-b border-outline-variant">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">门到门在途总耗时</span>
+            <div class="grid grid-cols-2 gap-md">
+              <div class="flex flex-col">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">8h 20m</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">1 次城际中转</span>
+              </div>
+              <div class="flex flex-col">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">9h 10m</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-secondary">仅多 50m · 2 次中转</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 行 2：必去覆盖与增量 -->
+          <div class="flex flex-col gap-xs pb-md border-b border-outline-variant">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">必去覆盖与顺路城市</span>
+            <div class="grid grid-cols-2 gap-md">
+              <div class="flex flex-col">
+                <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">100% 必去</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">无额外推荐城市</span>
+              </div>
+              <div class="flex flex-col">
+                <span data-design-text-token="body-lg" class="font-body text-body-lg text-primary">100% + 1 城</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">顺路新增乐山大佛</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 行 3：住宿晚数分布 -->
+          <div class="flex flex-col gap-xs pb-md border-b border-outline-variant">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">住宿晚数（共 4 晚）</span>
+            <div class="grid grid-cols-2 gap-md">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">成都 3 晚 · 重庆 1 晚</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">成都 2 · 乐山 1 · 重庆 1</span>
+            </div>
+          </div>
+
+          <!-- 行 4：旅行强度 -->
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">整体旅行节奏</span>
+            <div class="grid grid-cols-2 gap-md">
+              <span data-design-text-token="label-md" class="self-start px-md py-xs rounded-full bg-success-container text-on-success-container font-label text-label-md">轻松 · 少搬行李</span>
+              <span data-design-text-token="label-md" class="self-start px-md py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-md">适中 · 玩法更丰富</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 预算拆分对比 -->
+      <section class="flex flex-col gap-md" aria-label="预算拆分对比">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">预算区间拆分</h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">差额 +¥260</span>
+        </div>
+
+        <div class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <div class="grid grid-cols-3 items-center pb-sm border-b border-outline-variant">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">费用项</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface text-right">方案 A</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-primary text-right">方案 B</span>
+          </div>
+
+          <div class="grid grid-cols-3 items-center">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">城际高铁</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface text-right tabular-nums">¥960</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface text-right tabular-nums">¥1,040</span>
+          </div>
+
+          <div class="grid grid-cols-3 items-center">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">酒店住宿</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface text-right tabular-nums">¥880</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface text-right tabular-nums">¥920</span>
+          </div>
+
+          <div class="grid grid-cols-3 items-center pb-sm border-b border-outline-variant">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">餐饮门票</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface text-right tabular-nums">¥580</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface text-right tabular-nums">¥720</span>
+          </div>
+
+          <div class="grid grid-cols-3 items-center">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">预估合计</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface text-right tabular-nums">¥2,420</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary text-right tabular-nums">¥2,680</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 吸底确认栏 -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-surface border-t border-outline-variant px-page-margin pt-md pb-lg flex items-center justify-between gap-md shadow-[0_-4px_16px_rgba(31,42,55,0.04)]">
+      <div class="flex flex-col">
+        <span id="selected-plan-label" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">方案 B · 顺路深度版</span>
+        <span id="selected-plan-price" data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">¥2,680</span>
+      </div>
+
+      <button id="confirm-plan-btn" type="button" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="h-12 px-xl rounded-md bg-primary text-on-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-sky-blue-hover active:scale-[0.98] transition-transform duration-state-change inline-flex items-center justify-center gap-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">选定并创建行程</span>
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      var cards = document.querySelectorAll('.plan-selector');
+      var labelEl = document.getElementById('selected-plan-label');
+      var priceEl = document.getElementById('selected-plan-price');
+
+      cards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          var plan = card.getAttribute('data-plan');
+          var name = card.getAttribute('data-plan-name');
+          var price = card.getAttribute('data-plan-price');
+
+          cards.forEach(function (c) {
+            var selected = c === card;
+            var badge = c.querySelector('.plan-badge');
+            c.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            if (selected) {
+              c.classList.add('ring-2', 'ring-primary', 'shadow-[0_8px_24px_rgba(31,42,55,0.08)]');
+              c.classList.remove('shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              if (badge) {
+                badge.textContent = '已选';
+                badge.classList.remove('text-on-surface-variant');
+                badge.classList.add('text-primary');
+              }
+            } else {
+              c.classList.remove('ring-2', 'ring-primary', 'shadow-[0_8px_24px_rgba(31,42,55,0.08)]');
+              c.classList.add('shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              if (badge) {
+                badge.textContent = '点击选择';
+                badge.classList.remove('text-primary');
+                badge.classList.add('text-on-surface-variant');
+              }
+            }
+          });
+
+          if (labelEl) labelEl.textContent = '方案 ' + plan + ' · ' + name;
+          if (priceEl) priceEl.textContent = price;
+        });
+      });
+      var confirmBtn = document.getElementById('confirm-plan-btn');
+      if (confirmBtn) {
+        confirmBtn.addEventListener('click', function () {
+          window.location.href = '../trip-detail/TripDetail.html';
+        });
+      }
+
+      document.querySelectorAll('header button').forEach(function (btn) {
+        var label = btn.getAttribute('aria-label') || '';
+        if (label.indexOf('返回') !== -1) {
+          btn.addEventListener('click', function () { window.location.href = '../all-plans/AllPlans.html'; });
+        } else if (label.indexOf('地图') !== -1) {
+          btn.addEventListener('click', function () { window.location.href = '../all-plans/AllPlans.html'; });
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

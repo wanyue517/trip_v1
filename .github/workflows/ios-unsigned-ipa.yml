@@ -1,0 +1,61 @@
+name: Build iOS Unsigned IPA
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'apps/ios/**'
+      - '.github/workflows/ios-unsigned-ipa.yml'
+  workflow_dispatch:
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer 2>/dev/null || true
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate TripApp.xcodeproj
+        working-directory: apps/ios
+        run: xcodegen generate
+
+      - name: Build unsigned Release .app for iOS
+        working-directory: apps/ios
+        run: |
+          xcodebuild \
+            -project TripApp.xcodeproj \
+            -scheme TripApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package Unsigned IPA
+        working-directory: apps/ios
+        run: |
+          APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -name "*.app" -maxdepth 2 | head -n 1)
+          echo "Found app bundle: $APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -r -y ../QingLvTrip-unsigned.ipa Payload
+          ls -lh ../QingLvTrip-unsigned.ipa
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingLvTrip-unsigned-ipa
+          path: apps/ios/build/QingLvTrip-unsigned.ipa
+          retention-days: 30

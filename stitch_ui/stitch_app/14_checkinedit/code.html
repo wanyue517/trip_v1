@@ -1,0 +1,330 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>打卡记录 — 纪念瞬间</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 顶部上下文导航 -->
+    <header class="sticky top-0 z-20 bg-surface px-page-margin pt-lg pb-md flex items-center justify-between gap-md">
+      <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="关闭打卡编辑" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+      </button>
+
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">记录这次打卡</h1>
+
+      <span data-design-text-token="label-sm" class="px-md py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm shrink-0">川渝漫游</span>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 px-page-margin pb-[120px] flex flex-col gap-xl">
+
+      <!-- 地点与时间卡 -->
+      <section aria-label="打卡地点与时间">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-gradient-to-br from-primary-container via-surface-container-lowest to-secondary-container rounded-2xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+          <div class="flex items-start justify-between gap-md">
+            <div class="flex items-start gap-sm">
+              <span class="material-symbols-outlined text-[24px] text-primary shrink-0 pt-xs" aria-hidden="true">location_on</span>
+              <div class="flex flex-col gap-xs">
+                <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">成都大熊猫繁育研究基地</h2>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">四川省成都市成华区 · 前景定位确认</span>
+              </div>
+            </div>
+            <button type="button" class="px-md py-xs rounded-full bg-surface-container-lowest text-primary font-label text-label-sm shadow-[0_4px_12px_rgba(31,42,55,0.06)] shrink-0">更换</button>
+          </div>
+
+          <div class="bg-surface-container-lowest/90 rounded-lg px-md py-sm flex items-center justify-between gap-sm">
+            <div class="flex items-center gap-xs">
+              <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">schedule</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface tabular-nums">2026年12月19日 09:45</span>
+            </div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">拍摄时间</span>
+          </div>
+        </article>
+      </section>
+
+      <!-- 照片主导展示区 -->
+      <section class="flex flex-col gap-md" aria-label="旅行照片">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">现场照片</h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">已选 2 张</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-sm items-stretch">
+          <div class="relative rounded-lg overflow-hidden aspect-square shadow-[0_4px_12px_rgba(31,42,55,0.06)]">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDc7BSlKxH6jhyHuDN_G2EZcuvel46phDjAJ91BAhzHfU7sMZXmoeZkBNoi2IvO8OjErUhaw_joETa8_eMHnd1FEFGg4FQsb9XgUtVF93nEEB_xVzUj0PfMiHCIZ7Gl5l_3aj1fVR6FoPLs8q2yzZx4NNm0r4SN-iTqINZomNN2lf5Lr6Y8QO-oqOpeuzzVkqKGBOTcSurORyjPrtSNrSGMFwgoIpN-uWUrXvdxMHDGK7rf1aCJeqmdZWg" alt="大熊猫基地竹林" class="w-full h-full object-cover">
+            <button type="button" aria-label="移除照片 1" class="absolute top-xs right-xs w-6 h-6 rounded-full bg-inverse-surface/70 text-inverse-on-surface inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <div class="relative rounded-lg overflow-hidden aspect-square shadow-[0_4px_12px_rgba(31,42,55,0.06)]">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCE8qnCnCBDBzzmHw2fnZp5Ja_tnIlMRx0ORSmrb4i_J9IAhwbl7BDC73AYpyfbHeRof22PdzbO0XrjXlfSknmCzOMDxdEc42l_PUQasUU4437jUS19xANsJzrgds0HyqpH8EfVd64JNH0nkgWxgZNP5--EYeCHkcDJMHJs_H868bZqkc251zxWlPZGkEdlHoHvXWoVqd2T-2Nce3IwTnV_c3bB53M00CUVPEvaZBRTTwRrl-eEuC2E1JcJYw" alt="成都清晨竹林" class="w-full h-full object-cover">
+            <button type="button" aria-label="移除照片 2" class="absolute top-xs right-xs w-6 h-6 rounded-full bg-inverse-surface/70 text-inverse-on-surface inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+
+          <button type="button" class="rounded-lg bg-surface-container-low border border-dashed border-outline text-on-surface-variant hover:bg-primary-container hover:text-primary transition-colors duration-state-change aspect-square flex flex-col items-center justify-center gap-xs">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">add_photo_alternate</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">添加照片</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 心情与短句记录区 -->
+      <section class="flex flex-col gap-md" aria-label="此刻感受">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">留下一句话</h2>
+
+        <textarea id="checkin-note" rows="4" placeholder="写下一句此刻的感受，留给以后的自己…" aria-label="打卡心情短句" class="w-full p-lg rounded-xl border-0 bg-surface-container-lowest text-body-md text-on-surface placeholder:text-text-tertiary shadow-[0_4px_12px_rgba(31,42,55,0.06)] focus:ring-2 focus:ring-sky-blue focus:shadow-[0_0_0_3px_rgba(75,139,255,0.16)] transition-shadow duration-state-change">清晨的竹林很安静，看到大熊猫啃竹子的样子特别治愈。</textarea>
+
+        <div class="flex flex-wrap gap-sm" aria-label="快捷心情标签">
+          <button type="button" data-mood="治愈放松" class="mood-chip h-9 px-md rounded-full bg-secondary-container text-on-secondary-container inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">+ 治愈放松</span>
+          </button>
+          <button type="button" data-mood="阳光正好" class="mood-chip h-9 px-md rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">+ 阳光正好</span>
+          </button>
+          <button type="button" data-mood="值得二刷" class="mood-chip h-9 px-md rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">+ 值得二刷</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 可见性设置 -->
+      <section class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex items-center justify-between gap-md" aria-label="隐私可见性">
+        <div class="flex flex-col gap-xs">
+          <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">谁可以看到</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">原图定位默认仅自己可见</span>
+        </div>
+
+        <div role="radiogroup" aria-label="可见范围" class="inline-flex p-xs rounded-lg bg-surface-container-low gap-xs shrink-0">
+          <button type="button" role="radio" aria-checked="true" class="privacy-btn h-9 px-md rounded-md bg-surface-container-lowest text-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">仅自己</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" class="privacy-btn h-9 px-md rounded-md bg-transparent text-on-surface-variant inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">同行好友</span>
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 吸底打卡确认区 -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-surface border-t border-outline-variant px-page-margin pt-md pb-lg shadow-[0_-4px_16px_rgba(31,42,55,0.04)]">
+      <button id="save-checkin-btn" type="button" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full h-12 px-xl rounded-md bg-primary text-on-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-sky-blue-hover active:scale-[0.98] transition-transform duration-state-change inline-flex items-center justify-center gap-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span id="save-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">done_all</span>
+        <span id="save-label" data-design-text-token="label-lg" class="font-label text-label-lg">保存这次打卡</span>
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      var noteEl = document.getElementById('checkin-note');
+      var moodChips = document.querySelectorAll('.mood-chip');
+      var privacyBtns = document.querySelectorAll('.privacy-btn');
+      var saveBtn = document.getElementById('save-checkin-btn');
+      var saveIcon = document.getElementById('save-icon');
+      var saveLabel = document.getElementById('save-label');
+
+      moodChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var mood = chip.getAttribute('data-mood');
+          if (noteEl && mood && noteEl.value.indexOf(mood) === -1) {
+            noteEl.value = (noteEl.value ? noteEl.value + ' #' + mood : '#' + mood);
+          }
+        });
+      });
+
+      privacyBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          privacyBtns.forEach(function (b) {
+            var active = b === btn;
+            b.setAttribute('aria-checked', active ? 'true' : 'false');
+            if (active) {
+              b.classList.remove('bg-transparent', 'text-on-surface-variant');
+              b.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+            } else {
+              b.classList.remove('bg-surface-container-lowest', 'text-primary', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              b.classList.add('bg-transparent', 'text-on-surface-variant');
+            }
+          });
+        });
+      });
+
+      if (saveBtn) {
+        saveBtn.addEventListener('click', function () {
+          saveBtn.classList.remove('bg-primary', 'text-on-primary');
+          saveBtn.classList.add('bg-success-container', 'text-on-success-container');
+          if (saveIcon) saveIcon.textContent = 'check_circle';
+          if (saveLabel) saveLabel.textContent = '已保存到旅行足迹';
+        });
+      }
+    })();
+  </script>
+
+  <script data-proto-nav="true">
+    (function () {
+      var rules = [['返回', '../travel-mode/TravelMode.html'], ['保存', '../travel-mode/TravelMode.html'], ['完成打卡', '../travel-mode/TravelMode.html']];
+      document.querySelectorAll("button").forEach(function (btn) {
+        var txt = (btn.getAttribute("aria-label") || "") + " " + (btn.textContent || "");
+        for (var i = 0; i < rules.length; i++) {
+          if (txt.indexOf(rules[i][0]) !== -1) {
+            (function (target) {
+              btn.addEventListener("click", function () { window.location.href = target; });
+            })(rules[i][1]);
+            break;
+          }
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

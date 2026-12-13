@@ -1,0 +1,26 @@
+package com.qinglv.trip.itinerary.vo;
+
+import lombok.Builder;
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+@Data
+@Builder
+public class TripDetailVO {
+    private String tripId;
+    private String title;
+    private String state;
+    private int currentVersion;
+    private String startDate;
+    private String endDate;
+    private int totalDays;
+    private BigDecimal budgetMin;
+    private BigDecimal budgetMax;
+    private String routeSummary;
+    private List<CityStopVO> stops;
+    private List<TransportLegVO> legs;
+    private Instant updatedAt;
+}

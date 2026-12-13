@@ -1,0 +1,204 @@
+package com.qinglv.trip.itinerary.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qinglv.trip.common.error.BizException;
+import com.qinglv.trip.common.error.ErrorCode;
+import com.qinglv.trip.common.util.HashUtil;
+import com.qinglv.trip.common.util.IdGenerator;
+import com.qinglv.trip.common.util.JsonCodec;
+import com.qinglv.trip.itinerary.convert.TripConvert;
+import com.qinglv.trip.itinerary.domain.entity.CityStop;
+import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
+import com.qinglv.trip.itinerary.domain.entity.Trip;
+import com.qinglv.trip.itinerary.domain.entity.TripVersion;
+import com.qinglv.trip.itinerary.dto.CreateTripRequest;
+import com.qinglv.trip.itinerary.dto.UpdateTripRequest;
+import com.qinglv.trip.itinerary.mapper.CityStopMapper;
+import com.qinglv.trip.itinerary.mapper.TransportLegMapper;
+import com.qinglv.trip.itinerary.mapper.TripMapper;
+import com.qinglv.trip.itinerary.mapper.TripVersionMapper;
+import com.qinglv.trip.itinerary.vo.TripDetailVO;
+import com.qinglv.trip.planning.domain.model.PlanLeg;
+import com.qinglv.trip.planning.domain.model.PlanNode;
+import com.qinglv.trip.planning.domain.model.PlanPayload;
+import com.qinglv.trip.planning.service.PlanningJobService;
+import com.qinglv.trip.planning.vo.PlanCandidateVO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class TripService {
+
+    private final TripMapper tripMapper;
+    private final TripVersionMapper versionMapper;
+    private final CityStopMapper cityStopMapper;
+    private final TransportLegMapper transportLegMapper;
+    private final PlanningJobService planningJobService;
+    private final TripConvert tripConvert;
+    private final JsonCodec jsonCodec;
+
+    @Transactional
+    public TripDetailVO createTripFromPlan(Long ownerId, CreateTripRequest request, String idempotencyKey) {
+        String key = (idempotencyKey != null && !idempotencyKey.isBlank())
+                ? idempotencyKey.trim()
+                : "trip_" + UUID.randomUUID();
+
+        Trip existing = tripMapper.selectOne(new LambdaQueryWrapper<Trip>()
+                .eq(Trip::getOwnerId, ownerId)
+                .eq(Trip::getIdempotencyKey, key));
+        if (existing != null) {
+            return getTripDetail(ownerId, existing.getId());
+        }
+
+        Long planId = Long.parseLong(request.getPlanId());
+        PlanCandidateVO plan = planningJobService.getPlan(ownerId, planId);
+        PlanPayload payload = plan.getPayload();
+        Instant now = Instant.now();
+
+        Trip trip = new Trip();
+        trip.setId(IdGenerator.nextId());
+        trip.setOwnerId(ownerId);
+        trip.setTitle(request.getTitle() != null && !request.getTitle().isBlank()
+                ? request.getTitle().trim()
+                : payload.getTitle());
+        trip.setState("READY");
+        trip.setTimezone("Asia/Shanghai");
+        trip.setCurrentVersion(1);
+        trip.setStartDate(payload.getStartDate() != null ? LocalDate.parse(payload.getStartDate()) : null);
+        trip.setEndDate(payload.getEndDate() != null ? LocalDate.parse(payload.getEndDate()) : null);
+        trip.setTotalDays(payload.getTotalDays());
+        if (payload.getBudget() != null) {
+            trip.setBudgetMin(payload.getBudget().getTotalMin());
+            trip.setBudgetMax(payload.getBudget().getTotalMax());
+        }
+        trip.setSourcePlanId(planId);
+        trip.setIdempotencyKey(key);
+        trip.setCreatedAt(now);
+        trip.setUpdatedAt(now);
+        tripMapper.insert(trip);
+
+        TripVersion version = new TripVersion();
+        version.setId(IdGenerator.nextId());
+        version.setTripId(trip.getId());
+        version.setVersionNo(1);
+        version.setBaseVersionNo(0);
+        version.setActorId(ownerId);
+        version.setReason("选定 AI 推荐路线：" + payload.getStrategyLabel());
+        version.setSnapshotHash(HashUtil.sha256Hex(jsonCodec.toJson(payload)));
+        version.setCreatedAt(now);
+        versionMapper.insert(version);
+
+        List<CityStop> savedStops = new ArrayList<>();
+        int seq = 1;
+        for (PlanNode node : payload.getNodes()) {
+            CityStop stop = new CityStop();
+            stop.setId(IdGenerator.nextId());
+            stop.setTripVersionId(version.getId());
+            stop.setNodeKey(node.getKey());
+            stop.setSeq(seq++);
+            stop.setCityCode(node.getCityCode());
+            stop.setDisplayName(node.getName());
+            stop.setProvince(node.getProvince());
+            stop.setRole(node.getRole());
+            stop.setSource(node.getSource());
+            stop.setRequired(node.isRequired());
+            stop.setStayNights(node.getStayNights());
+            stop.setLatitude(node.getLatitude());
+            stop.setLongitude(node.getLongitude());
+            stop.setCrs(node.getCrs());
+            stop.setHighlightsJson(jsonCodec.toJson(node.getHighlights() == null ? List.of() : node.getHighlights()));
+            cityStopMapper.insert(stop);
+            savedStops.add(stop);
+        }
+
+        List<TransportLeg> savedLegs = new ArrayList<>();
+        for (PlanLeg leg : payload.getLegs()) {
+            TransportLeg entity = new TransportLeg();
+            entity.setId(IdGenerator.nextId());
+            entity.setTripVersionId(version.getId());
+            entity.setLegKey(leg.getKey());
+            entity.setFromNodeKey(leg.getFromKey());
+            entity.setToNodeKey(leg.getToKey());
+            entity.setFromName(leg.getFromName());
+            entity.setToName(leg.getToName());
+            entity.setMode(leg.getMode());
+            entity.setFromStation(leg.getFromStation());
+            entity.setToStation(leg.getToStation());
+            entity.setDurationMin(leg.getDurationMinutes());
+            entity.setPriceMin(leg.getPriceMin());
+            entity.setPriceMax(leg.getPriceMax());
+            entity.setVerification(leg.getVerification());
+            entity.setGeometryType(leg.getGeometryType());
+            transportLegMapper.insert(entity);
+            savedLegs.add(entity);
+        }
+
+        planningJobService.markPlanSelected(ownerId, planId);
+        return tripConvert.toDetailVO(trip, savedStops, savedLegs);
+    }
+
+    public List<TripDetailVO> listTrips(Long ownerId, String state) {
+        LambdaQueryWrapper<Trip> wrapper = new LambdaQueryWrapper<Trip>()
+                .eq(Trip::getOwnerId, ownerId)
+                .orderByDesc(Trip::getUpdatedAt);
+        if (state != null && !state.isBlank()) {
+            wrapper.eq(Trip::getState, state.trim().toUpperCase());
+        }
+        return tripMapper.selectList(wrapper).stream()
+                .map(t -> hydrateTrip(t))
+                .toList();
+    }
+
+    public TripDetailVO getTripDetail(Long ownerId, Long tripId) {
+        Trip trip = requireOwnedTrip(ownerId, tripId);
+        return hydrateTrip(trip);
+    }
+
+    @Transactional
+    public TripDetailVO updateTrip(Long ownerId, Long tripId, UpdateTripRequest request) {
+        Trip trip = requireOwnedTrip(ownerId, tripId);
+        if (request.getTitle() != null && !request.getTitle().isBlank()) {
+            trip.setTitle(request.getTitle().trim());
+        }
+        if (request.getState() != null && !request.getState().isBlank()) {
+            trip.setState(request.getState().trim().toUpperCase());
+        }
+        trip.setUpdatedAt(Instant.now());
+        tripMapper.updateById(trip);
+        return hydrateTrip(trip);
+    }
+
+    private TripDetailVO hydrateTrip(Trip trip) {
+        TripVersion ver = versionMapper.selectOne(new LambdaQueryWrapper<TripVersion>()
+                .eq(TripVersion::getTripId, trip.getId())
+                .eq(TripVersion::getVersionNo, trip.getCurrentVersion()));
+        if (ver == null) {
+            return tripConvert.toDetailVO(trip, List.of(), List.of());
+        }
+        List<CityStop> stops = cityStopMapper.selectList(new LambdaQueryWrapper<CityStop>()
+                .eq(CityStop::getTripVersionId, ver.getId())
+                .orderByAsc(CityStop::getSeq));
+        List<TransportLeg> legs = transportLegMapper.selectList(new LambdaQueryWrapper<TransportLeg>()
+                .eq(TransportLeg::getTripVersionId, ver.getId()));
+        return tripConvert.toDetailVO(trip, stops, legs);
+    }
+
+    private Trip requireOwnedTrip(Long ownerId, Long tripId) {
+        Trip trip = tripMapper.selectById(tripId);
+        if (trip == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "行程不存在");
+        }
+        if (!trip.getOwnerId().equals(ownerId)) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        return trip;
+    }
+}

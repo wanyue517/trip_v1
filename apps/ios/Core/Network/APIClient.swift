@@ -1,0 +1,253 @@
+import Foundation
+
+public struct RemoteAgentBlock: Decodable {
+    public let blockId: String
+    public let blockType: String
+    public let payload: [String: JSONValue]
+}
+
+public struct RemoteAgentMessage: Decodable {
+    public let messageId: String
+    public let conversationId: String
+    public let role: String
+    public let content: String
+    public let blocks: [RemoteAgentBlock]
+}
+
+public struct RemoteSendMessageResponse: Decodable {
+    public let userMessage: RemoteAgentMessage
+    public let assistantMessage: RemoteAgentMessage
+    public let activeJobId: String?
+}
+
+public struct RemotePlanningJob: Decodable {
+    public let jobId: String
+    public let state: String
+    public let stage: String
+    public let lastSeq: Int
+    public let candidateIds: [String]?
+}
+
+public enum JSONValue: Codable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case object([String: JSONValue])
+    case array([JSONValue])
+    case null
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let b = try? container.decode(Bool.self) {
+            self = .bool(b)
+        } else if let d = try? container.decode(Double.self) {
+            self = .number(d)
+        } else if let s = try? container.decode(String.self) {
+            self = .string(s)
+        } else if let a = try? container.decode([JSONValue].self) {
+            self = .array(a)
+        } else if let o = try? container.decode([String: JSONValue].self) {
+            self = .object(o)
+        } else {
+            self = .null
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let s): try container.encode(s)
+        case .number(let n): try container.encode(n)
+        case .bool(let b): try container.encode(b)
+        case .array(let a): try container.encode(a)
+        case .object(let o): try container.encode(o)
+        case .null: try container.encodeNil()
+        }
+    }
+
+    public var stringValue: String? {
+        if case .string(let s) = self { return s }
+        return nil
+    }
+
+    public var boolValue: Bool? {
+        if case .bool(let b) = self { return b }
+        return nil
+    }
+
+    public var intValue: Int? {
+        if case .number(let n) = self { return Int(n) }
+        return nil
+    }
+
+    public func decode<T: Decodable>(_ type: T.Type) -> T? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+}
+
+public final class APIClient {
+    public var baseURL: String
+    public var accessToken: String?
+
+    public init(baseURL: String = "http://127.0.0.1:8080") {
+        self.baseURL = baseURL
+    }
+
+    public func login(username: String, password: String) async throws -> AuthTokenData {
+        let body: [String: Any] = ["username": username, "password": password]
+        let data: AuthTokenData = try await request(path: "/api/v1/auth/login", method: "POST", body: body, requiresAuth: false)
+        self.accessToken = data.accessToken
+        return data
+    }
+
+    public func createConversation(title: String = "轻旅规划对话") async throws -> ConversationItem {
+        try await request(path: "/api/v1/ai/conversations", method: "POST", body: ["title": title])
+    }
+
+    public func sendMessage(conversationId: String, content: String?, widgetResponse: [String: Any]?) async throws -> RemoteSendMessageResponse {
+        var body: [String: Any] = [:]
+        if let content { body["content"] = content }
+        if let widgetResponse { body["widgetResponse"] = widgetResponse }
+        return try await request(path: "/api/v1/ai/conversations/\(conversationId)/messages", method: "POST", body: body)
+    }
+
+    public func getJob(jobId: String) async throws -> RemotePlanningJob {
+        try await request(path: "/api/v1/planning/jobs/\(jobId)", method: "GET")
+    }
+
+    public func listPlans(jobId: String) async throws -> [PlanCandidate] {
+        try await request(path: "/api/v1/planning/jobs/\(jobId)/plans", method: "GET")
+    }
+
+    public func removeRecommendedNode(planId: String, nodeKey: String) async throws -> PlanCandidate {
+        try await request(path: "/api/v1/plans/\(planId)/remove-node", method: "POST", body: ["nodeKey": nodeKey])
+    }
+
+    public func createTrip(planId: String, title: String?) async throws -> TripDetail {
+        var body: [String: Any] = ["planId": planId]
+        if let title { body["title"] = title }
+        return try await request(
+            path: "/api/v1/trips",
+            method: "POST",
+            body: body,
+            extraHeaders: ["Idempotency-Key": "ios_\(planId)_\(Int(Date().timeIntervalSince1970))"]
+        )
+    }
+
+    public func listTrips() async throws -> [TripDetail] {
+        try await request(path: "/api/v1/trips", method: "GET")
+    }
+
+    private func request<T: Decodable>(
+        path: String,
+        method: String,
+        body: [String: Any]? = nil,
+        requiresAuth: Bool = true,
+        extraHeaders: [String: String] = [:]
+    ) async throws -> T {
+        guard let url = URL(string: baseURL + path) else {
+            throw URLError(.badURL)
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 12
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if requiresAuth, let token = accessToken {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        for (k, v) in extraHeaders {
+            req.setValue(v, forHTTPHeaderField: k)
+        }
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        let envelope = try JSONDecoder().decode(APIResponse<T>.self, from: data)
+        guard envelope.code == 0, let payload = envelope.data else {
+            throw NSError(domain: "TripAPI", code: envelope.code, userInfo: [NSLocalizedDescriptionKey: envelope.message])
+        }
+        return payload
+    }
+
+    public static func mapRemoteBlocks(_ blocks: [RemoteAgentBlock]) -> [AgentBlockItem] {
+        blocks.compactMap { block in
+            switch block.blockType {
+            case "TEXT":
+                let text = block.payload["text"]?.stringValue ?? ""
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType, content: .text(text))
+            case "INTENT_SUMMARY":
+                let title = block.payload["title"]?.stringValue ?? "已理解你的旅行条件"
+                let badge = block.payload["statusBadge"]?.stringValue ?? "已核实参考"
+                let chips = block.payload["chips"]?.decode([IntentChip].self) ?? []
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType,
+                                      content: .intentSummary(title: title, statusBadge: badge, chips: chips))
+            case "WIDGET_LOCATION_PICKER":
+                let field = block.payload["field"]?.stringValue ?? "origin"
+                let title = block.payload["title"]?.stringValue ?? "选择城市"
+                let subtitle = block.payload["subtitle"]?.stringValue ?? "在地图上点选或下方快捷选择"
+                let multi = block.payload["multiSelect"]?.boolValue ?? false
+                let allowLoc = block.payload["allowCurrentLocation"]?.boolValue ?? false
+                let cities = block.payload["cities"]?.decode([PlaceCandidate].self) ?? DemoCatalog.cities
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType,
+                                      content: .locationPicker(field: field, title: title, subtitle: subtitle,
+                                                               multiSelect: multi, allowCurrentLocation: allowLoc, cities: cities))
+            case "WIDGET_DATE_PICKER":
+                let field = block.payload["field"]?.stringValue ?? "dateRange"
+                let title = block.payload["title"]?.stringValue ?? "选择出行日期与天数"
+                let subtitle = block.payload["subtitle"]?.stringValue ?? "可选择日期区间或快捷天数"
+                let start = block.payload["defaultStartDate"]?.stringValue ?? "2026-12-18"
+                let presets = block.payload["quickPresets"]?.decode([DatePreset].self) ?? [
+                    DatePreset(label: "周末 2 天", days: 2),
+                    DatePreset(label: "小长假 3 天", days: 3),
+                    DatePreset(label: "经典 5 天", days: 5),
+                    DatePreset(label: "深度 7 天", days: 7)
+                ]
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType,
+                                      content: .datePicker(field: field, title: title, subtitle: subtitle,
+                                                           defaultStartDate: start, presets: presets))
+            case "PLANNING_PROGRESS":
+                let jobId = block.payload["jobId"]?.stringValue ?? ""
+                let stage = block.payload["stage"]?.stringValue ?? "PARSE_INTENT"
+                let msg = block.payload["message"]?.stringValue ?? "正在规划…"
+                let stages = block.payload["stages"]?.decode([PlanningStageItem].self) ?? []
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType,
+                                      content: .planningProgress(jobId: jobId, stage: stage, message: msg, stages: stages))
+            case "PLAN_CANDIDATE_LIST":
+                let jobId = block.payload["jobId"]?.stringValue ?? ""
+                let summary = block.payload["summary"]?.stringValue ?? "为你生成了以下推荐方案："
+                let plans = block.payload["plans"]?.decode([PlanCandidate].self) ?? []
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType,
+                                      content: .planCandidateList(jobId: jobId, summary: summary, plans: plans))
+            case "FOLLOWUP_SUGGESTIONS":
+                let suggestions = block.payload["suggestions"]?.decode([FollowupSuggestion].self) ?? []
+                return AgentBlockItem(id: block.blockId, blockType: block.blockType, content: .followupSuggestions(suggestions))
+            default:
+                return nil
+            }
+        }
+    }
+}
+
+public enum DemoCatalog {
+    public static let cities: [PlaceCandidate] = [
+        PlaceCandidate(cityCode: "420100", name: "武汉", province: "湖北省", region: "华中", latitude: 30.5928, longitude: 114.3055, crs: "GCJ-02", highlights: ["黄鹤楼", "东湖绿道"], tags: ["美食", "历史"]),
+        PlaceCandidate(cityCode: "510100", name: "成都", province: "四川省", region: "西南", latitude: 30.5728, longitude: 104.0668, crs: "GCJ-02", highlights: ["大熊猫基地", "人民公园茶馆"], tags: ["美食", "大熊猫"]),
+        PlaceCandidate(cityCode: "500100", name: "重庆", province: "重庆市", region: "西南", latitude: 29.5630, longitude: 106.5516, crs: "GCJ-02", highlights: ["洪崖洞", "李子坝轻轨"], tags: ["美食", "夜景"]),
+        PlaceCandidate(cityCode: "511100", name: "乐山", province: "四川省", region: "西南", latitude: 29.5521, longitude: 103.7656, crs: "GCJ-02", highlights: ["乐山大佛", "张公桥美食"], tags: ["顺路推荐", "美食"]),
+        PlaceCandidate(cityCode: "610100", name: "西安", province: "陕西省", region: "西北", latitude: 34.3416, longitude: 108.9398, crs: "GCJ-02", highlights: ["兵马俑", "大唐不夜城"], tags: ["历史", "美食"]),
+        PlaceCandidate(cityCode: "320100", name: "南京", province: "江苏省", region: "华东", latitude: 32.0603, longitude: 118.7969, crs: "GCJ-02", highlights: ["中山陵", "夫子庙"], tags: ["历史", "人文"]),
+        PlaceCandidate(cityCode: "320500", name: "苏州", province: "江苏省", region: "华东", latitude: 31.2989, longitude: 120.5853, crs: "GCJ-02", highlights: ["拙政园", "平江路"], tags: ["园林", "轻松"]),
+        PlaceCandidate(cityCode: "330100", name: "杭州", province: "浙江省", region: "华东", latitude: 30.2741, longitude: 120.1551, crs: "GCJ-02", highlights: ["西湖", "灵隐寺"], tags: ["自然", "轻松"]),
+        PlaceCandidate(cityCode: "310100", name: "上海", province: "上海市", region: "华东", latitude: 31.2304, longitude: 121.4737, crs: "GCJ-02", highlights: ["外滩", "武康路"], tags: ["都市", "摄影"]),
+        PlaceCandidate(cityCode: "110100", name: "北京", province: "北京市", region: "华北", latitude: 39.9042, longitude: 116.4074, crs: "GCJ-02", highlights: ["故宫", "颐和园"], tags: ["历史", "人文"]),
+        PlaceCandidate(cityCode: "532900", name: "大理", province: "云南省", region: "西南", latitude: 25.6065, longitude: 100.2676, crs: "GCJ-02", highlights: ["洱海", "大理古城"], tags: ["自然", "治愈"]),
+        PlaceCandidate(cityCode: "350200", name: "厦门", province: "福建省", region: "华东", latitude: 24.4798, longitude: 118.0894, crs: "GCJ-02", highlights: ["鼓浪屿", "环岛路"], tags: ["海滨", "轻松"])
+    ]
+}

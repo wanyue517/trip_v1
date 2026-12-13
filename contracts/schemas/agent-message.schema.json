@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trip-app.local/contracts/schemas/agent-message.schema.json",
+  "title": "AgentStructuredMessage",
+  "description": "AI 智能体会话结构化消息协议：支持文本、意图胶囊、地图选址器、日期选择器、偏好选择器、规划进度与推荐路线卡片。",
+  "type": "object",
+  "required": ["messageId", "conversationId", "role", "createdAt", "blocks"],
+  "properties": {
+    "messageId": { "type": "string" },
+    "conversationId": { "type": "string" },
+    "role": { "type": "string", "enum": ["USER", "ASSISTANT", "SYSTEM"] },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["blockId", "blockType", "payload"],
+        "properties": {
+          "blockId": { "type": "string" },
+          "blockType": {
+            "type": "string",
+            "enum": [
+              "TEXT",
+              "INTENT_SUMMARY",
+              "WIDGET_LOCATION_PICKER",
+              "WIDGET_DATE_PICKER",
+              "WIDGET_PREFERENCE_CHIPS",
+              "PLANNING_PROGRESS",
+              "PLAN_CANDIDATE_LIST",
+              "FOLLOWUP_SUGGESTIONS"
+            ]
+          },
+          "payload": { "type": "object" }
+        }
+      }
+    }
+  }
+}

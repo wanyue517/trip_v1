@@ -1,0 +1,440 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>目的地探索 — 热门景点与攻略</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 上下文顶栏：返回 + 标题 + 收藏攻略 -->
+    <header class="sticky top-0 z-20 bg-surface px-page-margin pt-lg pb-md flex items-center justify-between gap-md">
+      <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="返回上一页" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface text-center truncate">目的地探索</h1>
+
+      <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="切换城市" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">travel_explore</span>
+      </button>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 px-page-margin pb-[104px] flex flex-col gap-xl">
+
+      <!-- 搜索框与主题筛选 -->
+      <section class="flex flex-col gap-md" aria-label="搜索与筛选">
+        <div data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center">
+          <span aria-hidden="true" class="material-symbols-outlined absolute left-lg text-[20px] text-on-surface-variant pointer-events-none">search</span>
+          <input type="search" placeholder="搜索城市、热门景点或游玩攻略" aria-label="搜索城市、热门景点或游玩攻略" class="h-[52px] w-full pl-3xl pr-lg rounded-lg border-0 bg-surface-container-lowest text-body-md text-on-surface placeholder:text-text-tertiary shadow-[0_4px_12px_rgba(31,42,55,0.06)] focus:ring-2 focus:ring-sky-blue focus:shadow-[0_0_0_3px_rgba(75,139,255,0.16)] transition-shadow duration-state-change">
+        </div>
+
+        <div class="flex flex-wrap items-center gap-sm" role="group" aria-label="景点分类筛选">
+          <button type="button" data-filter="all" aria-pressed="true" data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" class="filter-chip h-10 px-lg rounded-full bg-primary text-on-primary transition-colors duration-state-change inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">全部</span>
+          </button>
+          <button type="button" data-filter="nature" aria-pressed="false" data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" class="filter-chip h-10 px-lg rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low transition-colors duration-state-change inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">自然生态</span>
+          </button>
+          <button type="button" data-filter="culture" aria-pressed="false" data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" class="filter-chip h-10 px-lg rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low transition-colors duration-state-change inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">人文古迹</span>
+          </button>
+          <button type="button" data-filter="food" aria-pressed="false" data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" class="filter-chip h-10 px-lg rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low transition-colors duration-state-change inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">慢游茶馆</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 城市攻略概览卡 -->
+      <section aria-label="城市攻略概览">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-gradient-to-br from-primary-container via-surface-container-lowest to-secondary-container rounded-2xl p-page-margin shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+          <div class="flex items-start justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <div class="flex items-center gap-sm">
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">成都 · 乐山</h2>
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-surface-container-lowest text-primary font-label text-label-sm">当季推荐</span>
+              </div>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">12月微凉舒适 · 适合茶馆慢游与高铁串联</p>
+            </div>
+            <span class="material-symbols-outlined text-[24px] text-primary shrink-0" aria-hidden="true">wb_sunny</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-sm">
+            <div class="bg-surface-container-lowest rounded-md p-md flex flex-col gap-xs shadow-[0_4px_12px_rgba(31,42,55,0.06)]">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">建议停留</span>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">3–4 天</span>
+            </div>
+            <div class="bg-surface-container-lowest rounded-md p-md flex flex-col gap-xs shadow-[0_4px_12px_rgba(31,42,55,0.06)]">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">城际串联</span>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">高铁 50m</span>
+            </div>
+            <div class="bg-surface-container-lowest rounded-md p-md flex flex-col gap-xs shadow-[0_4px_12px_rgba(31,42,55,0.06)]">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">人均日耗</span>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">¥420</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- 热门景点列表 -->
+      <section class="flex flex-col gap-md" aria-label="热门景点">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">热门景点</h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">共 3 处精选</span>
+        </div>
+
+        <div class="flex flex-col gap-lg">
+          <!-- 景点卡 1 -->
+          <article data-category="nature" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="spot-card bg-surface-container-lowest rounded-xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+            <div class="relative overflow-hidden rounded-lg">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDc7BSlKxH6jhyHuDN_G2EZcuvel46phDjAJ91BAhzHfU7sMZXmoeZkBNoi2IvO8OjErUhaw_joETa8_eMHnd1FEFGg4FQsb9XgUtVF93nEEB_xVzUj0PfMiHCIZ7Gl5l_3aj1fVR6FoPLs8q2yzZx4NNm0r4SN-iTqINZomNN2lf5Lr6Y8QO-oqOpeuzzVkqKGBOTcSurORyjPrtSNrSGMFwgoIpN-uWUrXvdxMHDGK7rf1aCJeqmdZWg" alt="成都大熊猫繁育研究基地竹林大熊猫" class="w-full h-40 object-cover">
+              <span data-design-text-token="label-sm" class="absolute top-md left-md px-md py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">需提前预约</span>
+            </div>
+
+            <header class="flex items-start justify-between gap-md">
+              <div class="flex flex-col gap-xs">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">成都大熊猫繁育研究基地</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">建议游玩 3.5 小时 · 上午 08:30 最佳</p>
+              </div>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">¥55</span>
+            </header>
+
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">早场入园大熊猫活跃度最高，园区南门进西门出路线最省体力。</p>
+
+            <footer class="flex items-center justify-between gap-md pt-sm border-t border-outline-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">官方公众号购票参考</span>
+              <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="add-trip-btn h-10 px-lg rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high active:scale-[0.98] transition-transform duration-state-change inline-flex items-center gap-xs">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">加入行程</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- 景点卡 2 -->
+          <article data-category="food" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="spot-card bg-surface-container-lowest rounded-xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+            <div class="relative overflow-hidden rounded-lg">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCE8qnCnCBDBzzmHw2fnZp5Ja_tnIlMRx0ORSmrb4i_J9IAhwbl7BDC73AYpyfbHeRof22PdzbO0XrjXlfSknmCzOMDxdEc42l_PUQasUU4437jUS19xANsJzrgds0HyqpH8EfVd64JNH0nkgWxgZNP5--EYeCHkcDJMHJs_H868bZqkc251zxWlPZGkEdlHoHvXWoVqd2T-2Nce3IwTnV_c3bB53M00CUVPEvaZBRTTwRrl-eEuC2E1JcJYw" alt="宽窄巷子与人民公园竹林茶院" class="w-full h-40 object-cover">
+              <span data-design-text-token="label-sm" class="absolute top-md left-md px-md py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">免预约开放</span>
+            </div>
+
+            <header class="flex items-start justify-between gap-md">
+              <div class="flex flex-col gap-xs">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">宽窄巷子 &amp; 人民公园</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">建议游玩 2.5 小时 · 适合午后</p>
+              </div>
+              <span data-design-text-token="label-md" class="px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-md shrink-0">免门票</span>
+            </header>
+
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">鹤鸣茶社喝盖碗茶，顺路步行穿过奎星楼街品尝川味小吃。</p>
+
+            <footer class="flex items-center justify-between gap-md pt-sm border-t border-outline-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">地铁 2 号线人民公园站</span>
+              <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="add-trip-btn h-10 px-lg rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high active:scale-[0.98] transition-transform duration-state-change inline-flex items-center gap-xs">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">加入行程</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- 景点卡 3 -->
+          <article data-category="culture" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="spot-card bg-surface-container-lowest rounded-xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+            <div class="relative overflow-hidden rounded-lg">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrB5cGMEiYetL-zZNb3q_qTvRAooScFYK76O_K9NG-d3bivpgfdJWO8dso7yTh5gb7GUyJr81dmLr8e652lv8lZ6nwgvtPF8meADmPzLaPT2x-7u3Ueu4sN-FBRwIpFhUO4uMlOCFvvBLFpo-hqTBHZyNFGaBiJWCQEB4H_RjJzAYhHWwsql77WUhMc5b3XhfVyQJSK70FSrOAki8g3u12mVWkA8Q73r9ZzNDkewOLhZqCftKpyUjzogYbP5jwU" alt="乐山大佛江畔崖壁风景" class="w-full h-40 object-cover">
+              <span data-design-text-token="label-sm" class="absolute top-md left-md px-md py-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">顺路推荐 · 乐山</span>
+            </div>
+
+            <header class="flex items-start justify-between gap-md">
+              <div class="flex flex-col gap-xs">
+                <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">乐山大佛景区</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">建议游玩 4 小时 · 成都高铁 50 分钟</p>
+              </div>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">¥80</span>
+            </header>
+
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">沿凌云栈道近观大佛，或乘游船从三江汇流处远眺全景。</p>
+
+            <footer class="flex items-center justify-between gap-md pt-sm border-t border-outline-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">景区官方售票口可购</span>
+              <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="add-trip-btn h-10 px-lg rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high active:scale-[0.98] transition-transform duration-state-change inline-flex items-center gap-xs">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">加入行程</span>
+              </button>
+            </footer>
+          </article>
+        </div>
+      </section>
+
+      <!-- 住宿片区建议 -->
+      <section class="flex flex-col gap-md" aria-label="住宿片区建议">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">推荐住宿片区</h2>
+
+        <div class="grid grid-cols-2 gap-md items-stretch">
+          <div class="h-full bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">枢纽便利</span>
+              <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">春熙路 · 太古里</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">双地铁换乘，往返成都东站仅 25 分钟</p>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">¥350–550/晚</span>
+          </div>
+
+          <div class="h-full bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-sm">地道烟火</span>
+              <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">玉林路 · 芳草街</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">社区小馆密集，夜晚散步氛围轻松</p>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">¥260–400/晚</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 底部一级导航（固定4项，含安全区） -->
+    <nav aria-label="主导航" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-surface-container-lowest border-t border-outline-variant shadow-[0_-4px_16px_rgba(31,42,55,0.04)] px-lg pt-sm pb-lg">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="../home/Home.html" aria-current="page" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-primary">
+            <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">explore</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">首页</span>
+          </a>
+        </li>
+        <li>
+          <a href="../trips/Trips.html" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">luggage</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">行程</span>
+          </a>
+        </li>
+        <li>
+          <a href="../footprints/Footprints.html" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">map</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">足迹</span>
+          </a>
+        </li>
+        <li>
+          <a href="../profile/Profile.html" class="min-h-[48px] flex flex-col items-center justify-center gap-xs text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">person</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">我的</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var chips = document.querySelectorAll('.filter-chip');
+      var cards = document.querySelectorAll('.spot-card');
+      var addBtns = document.querySelectorAll('.add-trip-btn');
+
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var filter = chip.getAttribute('data-filter');
+          chips.forEach(function (c) {
+            var active = c === chip;
+            c.setAttribute('aria-pressed', active ? 'true' : 'false');
+            if (active) {
+              c.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              c.classList.add('bg-primary', 'text-on-primary');
+            } else {
+              c.classList.remove('bg-primary', 'text-on-primary');
+              c.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+            }
+          });
+          cards.forEach(function (card) {
+            if (filter === 'all' || card.getAttribute('data-category') === filter) {
+              card.classList.remove('hidden');
+            } else {
+              card.classList.add('hidden');
+            }
+          });
+        });
+      });
+
+      addBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var added = btn.getAttribute('data-added') === 'true';
+          var icon = btn.querySelector('.material-symbols-outlined');
+          var label = btn.querySelector('[data-design-text-token]');
+          if (!added) {
+            btn.setAttribute('data-added', 'true');
+            btn.classList.remove('bg-primary-container', 'text-on-primary-container');
+            btn.classList.add('bg-success-container', 'text-on-success-container');
+            if (icon) icon.textContent = 'check';
+            if (label) label.textContent = '已加入';
+          } else {
+            btn.setAttribute('data-added', 'false');
+            btn.classList.remove('bg-success-container', 'text-on-success-container');
+            btn.classList.add('bg-primary-container', 'text-on-primary-container');
+            if (icon) icon.textContent = 'add';
+            if (label) label.textContent = '加入行程';
+          }
+        });
+      });
+    })();
+  </script>
+
+  <script data-proto-nav="true">
+    (function () {
+      var rules = [['返回', '../trip-detail/TripDetail.html']];
+      document.querySelectorAll("button").forEach(function (btn) {
+        var txt = (btn.getAttribute("aria-label") || "") + " " + (btn.textContent || "");
+        for (var i = 0; i < rules.length; i++) {
+          if (txt.indexOf(rules[i][0]) !== -1) {
+            (function (target) {
+              btn.addEventListener("click", function () { window.location.href = target; });
+            })(rules[i][1]);
+            break;
+          }
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

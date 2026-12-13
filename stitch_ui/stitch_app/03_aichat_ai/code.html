@@ -1,0 +1,375 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 会话 — 轻旅规划</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 顶部氛围导航 + 当前目标摘要栏 -->
+    <header class="sticky top-0 z-20 bg-gradient-to-b from-primary-container via-surface to-surface px-page-margin pt-lg pb-md flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-md">
+        <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="返回首页" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </button>
+
+        <div class="flex items-center gap-xs">
+          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">auto_awesome</span>
+          <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">轻旅规划对话</h1>
+        </div>
+
+        <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="新建对话" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_comment</span>
+        </button>
+      </div>
+
+      <!-- 目标摘要条 -->
+      <div class="bg-surface-container-lowest rounded-lg px-lg py-sm shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm min-w-0">
+          <span class="material-symbols-outlined text-[18px] text-sky-blue shrink-0" aria-hidden="true">route</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface truncate">武汉 → 成都 · 重庆</span>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant tabular-nums shrink-0">5天 · 不坐飞机</span>
+      </div>
+    </header>
+
+    <!-- 会话流主区域 -->
+    <main id="chat-stream" class="flex-1 px-page-margin pb-[152px] flex flex-col gap-lg">
+
+      <!-- 用户消息气泡 -->
+      <div class="flex justify-end">
+        <div class="max-w-[85%] rounded-xl rounded-tr-sm bg-primary text-on-primary px-lg py-md shadow-[0_4px_12px_rgba(31,42,55,0.06)]">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-pretty">12月中旬从武汉出发去成都和重庆，玩5天，不坐飞机，想轻松一点看大熊猫和吃美食。</p>
+        </div>
+      </div>
+
+      <!-- AI 意图解析胶囊卡 -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+        <header class="flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check_circle</span>
+            <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">已理解你的旅行条件</h2>
+          </div>
+          <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">已核实参考</span>
+        </header>
+
+        <!-- 意图胶囊区 -->
+        <div class="flex flex-wrap gap-sm" aria-label="已解析意图条件">
+          <span data-component-id="chip-action" data-component-type="chip" data-component-variant="action" class="h-9 px-md rounded-full bg-primary-container text-on-primary-container inline-flex items-center gap-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md">必去 · 成都、重庆</span>
+          </span>
+
+          <span data-component-id="chip-input" data-component-type="chip" data-component-variant="input" class="h-9 pl-md pr-sm rounded-full bg-surface-container-low text-on-surface inline-flex items-center gap-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md">不坐飞机 · 高铁</span>
+            <button type="button" aria-label="移除条件 不坐飞机" class="w-6 h-6 rounded-full hover:bg-surface-container-high text-on-surface-variant inline-flex items-center justify-center">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+            </button>
+          </span>
+
+          <span data-component-id="chip-action" data-component-type="chip" data-component-variant="suggestion" class="h-9 px-md rounded-full bg-secondary-container text-on-secondary-container inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">轻松节奏 · 5天</span>
+          </span>
+
+          <span data-component-id="chip-action" data-component-type="chip" data-component-variant="assist" class="h-9 px-md rounded-full bg-warning-container text-on-warning-container inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">默认 1 人 · 可修改</span>
+          </span>
+        </div>
+      </article>
+
+      <!-- AI 方案预览卡 1：顺路深度方案 -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+        <header class="flex items-start justify-between gap-md">
+          <div class="flex flex-col gap-xs">
+            <div class="flex flex-wrap items-center gap-xs">
+              <span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-sm">顺路深度方案</span>
+              <span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-lavender-container text-on-lavender-container font-label text-label-sm">含 1 处顺路推荐</span>
+            </div>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">武汉 → 成都 → 乐山 → 重庆</h3>
+          </div>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">¥2,680</span>
+        </header>
+
+        <div class="flex flex-wrap items-center gap-xs bg-surface-container-low rounded-md px-md py-sm">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">成都(2晚)</span>
+          <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">train</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-secondary">乐山(顺路1晚)</span>
+          <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">train</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-primary">重庆(1晚)</span>
+        </div>
+
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">顺路加乐山大佛与地道美食，成都至乐山高铁仅多花 50 分钟，不压缩必去景点。</p>
+
+        <footer class="flex items-center justify-between gap-sm pt-sm border-t border-outline-variant">
+          <button type="button" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" class="h-10 px-md rounded-md bg-transparent text-on-surface-variant hover:bg-surface-container-low transition-colors duration-state-change inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">移除乐山</span>
+          </button>
+          <button type="button" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="h-10 px-lg rounded-md bg-primary text-on-primary hover:bg-sky-blue-hover active:scale-[0.98] transition-transform duration-state-change inline-flex items-center gap-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md">选定这条路线</span>
+          </button>
+        </footer>
+      </article>
+
+      <!-- AI 方案预览卡 2：直达效率方案 -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+        <header class="flex items-start justify-between gap-md">
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">直达效率方案</span>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">武汉 → 成都 → 重庆</h3>
+          </div>
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">¥2,420</span>
+        </header>
+
+        <div class="flex flex-wrap items-center gap-xs bg-surface-container-low rounded-md px-md py-sm">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">武汉</span>
+          <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">train</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-primary">成都(3晚)</span>
+          <span class="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">train</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-primary">重庆(1晚)</span>
+        </div>
+
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">全程仅 1 次城际中转，留给大熊猫基地与茶馆的时间更充裕。</p>
+
+        <footer class="flex items-center justify-end gap-sm pt-sm border-t border-outline-variant">
+          <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="h-10 px-lg rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high active:scale-[0.98] transition-transform duration-state-change inline-flex items-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md">选定这条路线</span>
+          </button>
+        </footer>
+      </article>
+
+    </main>
+
+    <!-- 底部常驻输入区 + 快捷追问胶囊 -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-surface border-t border-outline-variant px-page-margin pt-sm pb-lg flex flex-col gap-sm">
+      <!-- 快捷追问胶囊 -->
+      <div class="flex flex-wrap gap-sm" aria-label="快捷调整建议">
+        <button type="button" data-followup="预算再降一点，控制在 2200 元以内" data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" class="followup-chip h-9 px-md rounded-full bg-lavender-container text-on-lavender-container hover:opacity-90 transition-opacity duration-state-change inline-flex items-center gap-xs">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">auto_awesome</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">预算再降一点</span>
+        </button>
+        <button type="button" data-followup="第二天安排轻松点，不想早起" data-component-id="chip-action" data-component-type="chip" data-component-variant="action" class="followup-chip h-9 px-md rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low transition-colors duration-state-change inline-flex items-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">第二天轻松点</span>
+        </button>
+        <button type="button" data-followup="换一种方案，看看有没有小众古镇" data-component-id="chip-action" data-component-type="chip" data-component-variant="action" class="followup-chip h-9 px-md rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low transition-colors duration-state-change inline-flex items-center">
+          <span data-design-text-token="label-md" class="font-label text-label-md">换一种方案</span>
+        </button>
+      </div>
+
+      <!-- 文字 + 语音输入框 -->
+      <form id="chat-input-form" class="flex items-center bg-surface-container-lowest rounded-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] pr-sm gap-xs">
+        <input id="chat-input" type="text" placeholder="继续补充要求，比如“加一天去都江堰”…" aria-label="继续补充旅行要求" class="h-[52px] w-full pl-lg pr-xs rounded-lg border-0 bg-transparent text-body-md text-on-surface placeholder:text-text-tertiary focus:ring-0">
+        <button type="button" aria-label="语音补充要求" class="w-10 h-10 shrink-0 rounded-full bg-primary-container text-on-primary-container hover:bg-surface-container-high inline-flex items-center justify-center transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">mic</span>
+        </button>
+        <button type="submit" aria-label="发送消息" class="w-10 h-10 shrink-0 rounded-full bg-primary text-on-primary hover:bg-sky-blue-hover active:scale-[0.96] inline-flex items-center justify-center transition-transform duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_upward</span>
+        </button>
+      </form>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      var form = document.getElementById('chat-input-form');
+      var input = document.getElementById('chat-input');
+      var stream = document.getElementById('chat-stream');
+      var followups = document.querySelectorAll('.followup-chip');
+
+      function appendUserMessage(text) {
+        if (!text || !stream) return;
+        var wrapper = document.createElement('div');
+        wrapper.className = 'flex justify-end';
+        var bubble = document.createElement('div');
+        bubble.className = 'max-w-[85%] rounded-xl rounded-tr-sm bg-primary text-on-primary px-lg py-md shadow-[0_4px_12px_rgba(31,42,55,0.06)]';
+        var p = document.createElement('p');
+        p.setAttribute('data-design-text-token', 'body-md');
+        p.className = 'font-body text-body-md text-pretty';
+        p.textContent = text;
+        bubble.appendChild(p);
+        wrapper.appendChild(bubble);
+        stream.appendChild(wrapper);
+        wrapper.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }
+
+      if (form && input) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var val = input.value.trim();
+          if (val) {
+            appendUserMessage(val);
+            input.value = '';
+          }
+        });
+      }
+
+      followups.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var text = chip.getAttribute('data-followup');
+          if (text) appendUserMessage(text);
+        });
+      });
+    })();
+  </script>
+
+  <script data-proto-nav="true">
+    (function () {
+      var rules = [['返回', '../home/Home.html'], ['选定这条路线', '../trip-detail/TripDetail.html']];
+      document.querySelectorAll("button").forEach(function (btn) {
+        var txt = (btn.getAttribute("aria-label") || "") + " " + (btn.textContent || "");
+        for (var i = 0; i < rules.length; i++) {
+          if (txt.indexOf(rules[i][0]) !== -1) {
+            (function (target) {
+              btn.addEventListener("click", function () { window.location.href = target; });
+            })(rules[i][1]);
+            break;
+          }
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

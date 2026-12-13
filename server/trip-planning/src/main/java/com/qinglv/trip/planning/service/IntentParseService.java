@@ -1,0 +1,299 @@
+package com.qinglv.trip.planning.service;
+
+import com.qinglv.trip.infrastructure.gateway.MapGateway;
+import com.qinglv.trip.infrastructure.model.PlaceCandidate;
+import com.qinglv.trip.planning.domain.model.TravelIntent;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+@Service
+@RequiredArgsConstructor
+public class IntentParseService {
+
+    private static final Pattern ORIGIN_PATTERN = Pattern.compile("从([\\u4e00-\\u9fa5]{2,5}?)(?:出发|走|坐|飞|去)");
+    private static final Pattern EXCLUDE_PATTERN = Pattern.compile("(?:不去|排除|不要去|去掉|移除)([\\u4e00-\\u9fa5]{2,5})");
+    private static final Pattern DAYS_NUM_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:天|日)");
+    private static final Pattern BUDGET_PATTERN = Pattern.compile("(?:预算|控制在|不超过|大概)?\\s*(\\d{3,5})\\s*(?:元|块|以内|左右)?");
+    private static final Pattern DATE_PATTERN = Pattern.compile("(20\\d{2}-\\d{2}-\\d{2})");
+    private static final Pattern TRAVELERS_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:个人|人|位)");
+
+    private static final Map<String, Integer> CN_DAYS = Map.of(
+            "两天", 2, "二天", 2, "三天", 3, "四天", 4, "五天", 5,
+            "六天", 6, "七天", 7, "一周", 7, "周末", 2, "十天", 10
+    );
+
+    private static final List<String> KNOWN_INTERESTS = List.of(
+            "美食", "大熊猫", "熊猫", "自然", "历史", "人文", "摄影", "夜景", "古镇", "园林", "海滨", "亲子", "茶馆"
+    );
+
+    private final MapGateway mapGateway;
+
+    public TravelIntent parseAndMerge(TravelIntent previous, String text, Map<String, Object> widgetResponse) {
+        TravelIntent intent = copyOrDefault(previous);
+
+        if (widgetResponse != null && !widgetResponse.isEmpty()) {
+            applyWidgetResponse(intent, widgetResponse);
+        }
+
+        if (text != null && !text.isBlank()) {
+            applyNaturalLanguage(intent, text);
+        }
+
+        recalculateMissingAndAssumptions(intent);
+        return intent;
+    }
+
+    private void applyWidgetResponse(TravelIntent intent, Map<String, Object> resp) {
+        Object fieldObj = resp.get("field");
+        String field = fieldObj == null ? "" : String.valueOf(fieldObj);
+
+        if ("origin".equals(field) && resp.get("value") != null) {
+            String cityName = String.valueOf(resp.get("value")).trim();
+            Optional<PlaceCandidate> resolved = mapGateway.findByNameOrCode(cityName);
+            intent.setOrigin(resolved.map(PlaceCandidate::getName).orElse(cityName));
+            intent.setOriginCode(resolved.map(PlaceCandidate::getCityCode).orElse(null));
+        } else if ("mustVisit".equals(field) && resp.get("values") instanceof List<?> values) {
+            Set<String> merged = new LinkedHashSet<>(intent.getMustVisit());
+            for (Object v : values) {
+                if (v != null && !String.valueOf(v).isBlank()) {
+                    String name = String.valueOf(v).trim();
+                    merged.add(mapGateway.findByNameOrCode(name).map(PlaceCandidate::getName).orElse(name));
+                }
+            }
+            intent.setMustVisit(new ArrayList<>(merged));
+        } else if ("dateRange".equals(field)) {
+            if (resp.get("startDate") != null && !String.valueOf(resp.get("startDate")).isBlank()) {
+                intent.setStartDate(String.valueOf(resp.get("startDate")).trim());
+            }
+            if (resp.get("endDate") != null && !String.valueOf(resp.get("endDate")).isBlank()) {
+                intent.setEndDate(String.valueOf(resp.get("endDate")).trim());
+            }
+            if (resp.get("days") != null) {
+                intent.setDays(Integer.parseInt(String.valueOf(resp.get("days"))));
+            } else if (intent.getStartDate() != null && intent.getEndDate() != null) {
+                LocalDate start = LocalDate.parse(intent.getStartDate());
+                LocalDate end = LocalDate.parse(intent.getEndDate());
+                long diff = ChronoUnit.DAYS.between(start, end) + 1;
+                if (diff > 0) {
+                    intent.setDays((int) diff);
+                }
+            }
+        } else if ("preferences".equals(field)) {
+            if (resp.get("travelers") != null) {
+                intent.setTravelers(Integer.parseInt(String.valueOf(resp.get("travelers"))));
+                intent.setTravelersAssumed(false);
+            }
+            if (resp.get("budgetMax") != null && !String.valueOf(resp.get("budgetMax")).isBlank()) {
+                intent.setBudgetMax(new BigDecimal(String.valueOf(resp.get("budgetMax"))));
+            }
+            if (resp.get("pace") != null && !String.valueOf(resp.get("pace")).isBlank()) {
+                intent.setPace(String.valueOf(resp.get("pace")));
+            }
+            if (resp.get("forbiddenModes") instanceof List<?> modes) {
+                List<String> list = new ArrayList<>();
+                for (Object m : modes) {
+                    if (m != null) {
+                        list.add(String.valueOf(m));
+                    }
+                }
+                intent.setForbiddenModes(list);
+            }
+        }
+    }
+
+    private void applyNaturalLanguage(TravelIntent intent, String text) {
+        // 1. Origin
+        Matcher originMatcher = ORIGIN_PATTERN.matcher(text);
+        if (originMatcher.find()) {
+            String candidate = originMatcher.group(1);
+            mapGateway.findByNameOrCode(candidate).ifPresent(place -> {
+                intent.setOrigin(place.getName());
+                intent.setOriginCode(place.getCityCode());
+            });
+        }
+
+        // 2. Exclusions (must be checked before mustVisit)
+        Set<String> excluded = new LinkedHashSet<>(intent.getExcluded());
+        Matcher excludeMatcher = EXCLUDE_PATTERN.matcher(text);
+        while (excludeMatcher.find()) {
+            String raw = excludeMatcher.group(1);
+            for (PlaceCandidate city : mapGateway.searchPlaces("")) {
+                if (raw.contains(city.getName())) {
+                    excluded.add(city.getName());
+                }
+            }
+        }
+        intent.setExcluded(new ArrayList<>(excluded));
+
+        // 3. Must-visit cities from known catalog (excluding origin and excluded cities)
+        Set<String> mustVisit = new LinkedHashSet<>(intent.getMustVisit());
+        mustVisit.removeAll(excluded);
+        for (PlaceCandidate city : mapGateway.listPopularCities()) {
+            String name = city.getName();
+            if (text.contains(name) && !name.equals(intent.getOrigin()) && !excluded.contains(name)) {
+                if (!text.contains("不去" + name) && !text.contains("排除" + name) && !text.contains("不要去" + name)) {
+                    mustVisit.add(name);
+                }
+            }
+        }
+        // Also check non-popular cities in catalog (e.g. 乐山, 都江堰, 扬州, 丽江, 昆明, 广州)
+        for (String extra : List.of("乐山", "都江堰", "扬州", "宜昌", "丽江", "昆明", "广州")) {
+            if (text.contains(extra) && !extra.equals(intent.getOrigin()) && !excluded.contains(extra)
+                    && !text.contains("不去" + extra) && !text.contains("移除" + extra)) {
+                mustVisit.add(extra);
+            }
+        }
+        intent.setMustVisit(new ArrayList<>(mustVisit));
+
+        // 4. Explicit ISO dates
+        List<String> dates = new ArrayList<>();
+        Matcher dateMatcher = DATE_PATTERN.matcher(text);
+        while (dateMatcher.find()) {
+            dates.add(dateMatcher.group(1));
+        }
+        if (dates.size() >= 2) {
+            intent.setStartDate(dates.get(0));
+            intent.setEndDate(dates.get(1));
+            long diff = ChronoUnit.DAYS.between(LocalDate.parse(dates.get(0)), LocalDate.parse(dates.get(1))) + 1;
+            if (diff > 0) {
+                intent.setDays((int) diff);
+            }
+        } else if (dates.size() == 1) {
+            intent.setStartDate(dates.get(0));
+        }
+
+        // 5. Days
+        Matcher daysMatcher = DAYS_NUM_PATTERN.matcher(text);
+        if (daysMatcher.find()) {
+            int d = Integer.parseInt(daysMatcher.group(1));
+            if (d >= 1 && d <= 30) {
+                intent.setDays(d);
+            }
+        } else {
+            for (Map.Entry<String, Integer> entry : CN_DAYS.entrySet()) {
+                if (text.contains(entry.getKey())) {
+                    intent.setDays(entry.getValue());
+                    break;
+                }
+            }
+        }
+
+        // 6. Budget
+        if (text.contains("预算") || text.contains("元") || text.contains("块") || text.contains("控制在")) {
+            Matcher budgetMatcher = BUDGET_PATTERN.matcher(text);
+            if (budgetMatcher.find()) {
+                intent.setBudgetMax(new BigDecimal(budgetMatcher.group(1)));
+            }
+        } else if (text.contains("省钱") || text.contains("预算再降一点") || text.contains("便宜")) {
+            BigDecimal current = intent.getBudgetMax() != null ? intent.getBudgetMax() : BigDecimal.valueOf(2800);
+            intent.setBudgetMax(current.multiply(BigDecimal.valueOf(0.8)).setScale(0, java.math.RoundingMode.HALF_UP));
+        }
+
+        // 7. Forbidden transport modes
+        Set<String> forbidden = new LinkedHashSet<>(intent.getForbiddenModes());
+        if (text.contains("不坐飞机") || text.contains("不要飞机") || text.contains("只坐高铁")) {
+            forbidden.add("FLIGHT");
+        }
+        if (text.contains("不自驾") || text.contains("不开车")) {
+            forbidden.add("DRIVE");
+        }
+        intent.setForbiddenModes(new ArrayList<>(forbidden));
+
+        // 8. Pace
+        if (text.contains("轻松") || text.contains("慢节奏") || text.contains("不想早起") || text.contains("放松")) {
+            intent.setPace("RELAXED");
+        } else if (text.contains("特种兵") || text.contains("紧凑") || text.contains("多玩")) {
+            intent.setPace("INTENSIVE");
+        }
+
+        // 9. Travelers
+        Matcher travelerMatcher = TRAVELERS_PATTERN.matcher(text);
+        if (travelerMatcher.find()) {
+            intent.setTravelers(Integer.parseInt(travelerMatcher.group(1)));
+            intent.setTravelersAssumed(false);
+        } else if (text.contains("两位朋友") || text.contains("三个人")) {
+            intent.setTravelers(3);
+            intent.setTravelersAssumed(false);
+        } else if (text.contains("情侣") || text.contains("两人") || text.contains("两个人") || text.contains("和朋友")) {
+            intent.setTravelers(2);
+            intent.setTravelersAssumed(false);
+        }
+
+        // 10. Interests
+        Set<String> interests = new LinkedHashSet<>(intent.getInterests());
+        for (String tag : KNOWN_INTERESTS) {
+            if (text.contains(tag)) {
+                interests.add("熊猫".equals(tag) ? "大熊猫" : tag);
+            }
+        }
+        intent.setInterests(new ArrayList<>(interests));
+
+        // 11. Return mode
+        if (text.contains("往返") || text.contains("回程")) {
+            intent.setReturnMode("ROUND_TRIP");
+        }
+    }
+
+    public void recalculateMissingAndAssumptions(TravelIntent intent) {
+        List<String> missing = new ArrayList<>();
+        if (intent.getOrigin() == null || intent.getOrigin().isBlank()) {
+            missing.add("origin");
+        }
+        if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
+            missing.add("mustVisit");
+        }
+        if (intent.getDays() == null && (intent.getStartDate() == null || intent.getEndDate() == null)) {
+            missing.add("dateRange");
+        }
+        intent.setMissingFields(missing);
+
+        List<String> assumptions = new ArrayList<>();
+        if (Boolean.TRUE.equals(intent.getTravelersAssumed())) {
+            assumptions.add("默认 1 人出行 · 可修改");
+        }
+        if (intent.getStartDate() == null && intent.getDays() != null) {
+            assumptions.add("未指定具体出发日 · 按灵活日期估算");
+        }
+        if (intent.getBudgetMax() == null) {
+            assumptions.add("预算未限 · 提供多档参考区间");
+        }
+        intent.setAssumptions(assumptions);
+    }
+
+    private TravelIntent copyOrDefault(TravelIntent prev) {
+        if (prev == null) {
+            return TravelIntent.builder().build();
+        }
+        return TravelIntent.builder()
+                .origin(prev.getOrigin())
+                .originCode(prev.getOriginCode())
+                .mustVisit(new ArrayList<>(prev.getMustVisit()))
+                .excluded(new ArrayList<>(prev.getExcluded()))
+                .startDate(prev.getStartDate())
+                .endDate(prev.getEndDate())
+                .days(prev.getDays())
+                .returnMode(prev.getReturnMode())
+                .travelers(prev.getTravelers())
+                .travelersAssumed(prev.getTravelersAssumed())
+                .budgetMax(prev.getBudgetMax())
+                .budgetScope(prev.getBudgetScope())
+                .forbiddenModes(new ArrayList<>(prev.getForbiddenModes()))
+                .pace(prev.getPace())
+                .interests(new ArrayList<>(prev.getInterests()))
+                .missingFields(new ArrayList<>(prev.getMissingFields()))
+                .assumptions(new ArrayList<>(prev.getAssumptions()))
+                .build();
+    }
+}

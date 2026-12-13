@@ -1,0 +1,53 @@
+name: TripApp
+options:
+  bundleIdPrefix: com.qinglv
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    PRODUCT_NAME: "QingLvTrip"
+
+targets:
+  TripApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: DesignSystem
+      - path: Core
+      - path: Domain
+      - path: Features
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.qinglv.tripapp
+        INFOPLIST_FILE: Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: 轻旅 AI
+        CFBundleName: QingLvTrip
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen:
+          UIColorName: ""
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSMicrophoneUsageDescription: "轻旅 AI 需要使用麦克风来实时录入您的旅行语音需求。"
+        NSSpeechRecognitionUsageDescription: "轻旅 AI 需要使用语音识别将您的口述旅行计划实时转为文字。"
+        NSLocationWhenInUseUsageDescription: "轻旅 AI 仅在您主动点击定位时获取出发城市或打卡位置。"
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true

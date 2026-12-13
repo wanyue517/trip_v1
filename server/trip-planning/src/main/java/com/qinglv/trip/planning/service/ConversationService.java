@@ -1,0 +1,254 @@
+package com.qinglv.trip.planning.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qinglv.trip.common.error.BizException;
+import com.qinglv.trip.common.error.ErrorCode;
+import com.qinglv.trip.common.util.IdGenerator;
+import com.qinglv.trip.common.util.JsonCodec;
+import com.qinglv.trip.planning.convert.PlanningConvert;
+import com.qinglv.trip.planning.domain.entity.AiConversation;
+import com.qinglv.trip.planning.domain.entity.AiMessage;
+import com.qinglv.trip.planning.domain.entity.IntentSnapshot;
+import com.qinglv.trip.planning.domain.model.AgentBlock;
+import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.dto.CreateConversationRequest;
+import com.qinglv.trip.planning.dto.PatchIntentRequest;
+import com.qinglv.trip.planning.dto.SendMessageRequest;
+import com.qinglv.trip.planning.mapper.AiConversationMapper;
+import com.qinglv.trip.planning.mapper.AiMessageMapper;
+import com.qinglv.trip.planning.mapper.IntentSnapshotMapper;
+import com.qinglv.trip.planning.vo.AgentMessageVO;
+import com.qinglv.trip.planning.vo.ConversationVO;
+import com.qinglv.trip.planning.vo.IntentSnapshotVO;
+import com.qinglv.trip.planning.vo.PlanningJobVO;
+import com.qinglv.trip.planning.vo.SendMessageResponseVO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class ConversationService {
+
+    private final AiConversationMapper conversationMapper;
+    private final AiMessageMapper messageMapper;
+    private final IntentSnapshotMapper intentMapper;
+    private final IntentParseService intentParseService;
+    private final AgentMessageBuilder agentMessageBuilder;
+    private final PlanningJobService planningJobService;
+    private final PlanningConvert planningConvert;
+    private final JsonCodec jsonCodec;
+
+    @Transactional
+    public ConversationVO createConversation(Long ownerId, CreateConversationRequest request) {
+        Instant now = Instant.now();
+        AiConversation conv = new AiConversation();
+        conv.setId(IdGenerator.nextId());
+        conv.setOwnerId(ownerId);
+        String title = request != null && request.getTitle() != null && !request.getTitle().isBlank()
+                ? request.getTitle().trim()
+                : "轻旅规划对话";
+        conv.setTitle(title);
+        conv.setCreatedAt(now);
+        conv.setUpdatedAt(now);
+        conversationMapper.insert(conv);
+        return planningConvert.toConversationVO(conv, "");
+    }
+
+    public List<ConversationVO> listConversations(Long ownerId) {
+        return conversationMapper.selectList(new LambdaQueryWrapper<AiConversation>()
+                        .eq(AiConversation::getOwnerId, ownerId)
+                        .isNull(AiConversation::getArchivedAt)
+                        .orderByDesc(AiConversation::getUpdatedAt))
+                .stream()
+                .map(c -> planningConvert.toConversationVO(c, buildRoutePreview(c.getId())))
+                .toList();
+    }
+
+    public List<AgentMessageVO> listMessages(Long ownerId, Long conversationId) {
+        requireOwnedConversation(ownerId, conversationId);
+        return messageMapper.selectList(new LambdaQueryWrapper<AiMessage>()
+                        .eq(AiMessage::getConversationId, conversationId)
+                        .orderByAsc(AiMessage::getCreatedAt))
+                .stream()
+                .map(planningConvert::toMessageVO)
+                .toList();
+    }
+
+    public IntentSnapshotVO getLatestIntent(Long ownerId, Long conversationId) {
+        requireOwnedConversation(ownerId, conversationId);
+        IntentSnapshot latest = findLatestIntentEntity(conversationId);
+        return latest == null ? null : planningConvert.toIntentVO(latest);
+    }
+
+    @Transactional
+    public SendMessageResponseVO sendMessage(Long ownerId, Long conversationId, SendMessageRequest request) {
+        AiConversation conv = requireOwnedConversation(ownerId, conversationId);
+        Instant now = Instant.now();
+
+        String displayContent = resolveUserDisplayContent(request);
+        AiMessage userMsg = new AiMessage();
+        userMsg.setId(IdGenerator.nextId());
+        userMsg.setConversationId(conversationId);
+        userMsg.setRole("USER");
+        userMsg.setContent(displayContent);
+        userMsg.setBlocksJson(jsonCodec.toJson(List.of(AgentBlock.builder()
+                .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
+                .blockType("TEXT")
+                .payload(Map.of("text", displayContent))
+                .build())));
+        userMsg.setClientMessageId(request.getClientMessageId());
+        userMsg.setCreatedAt(now);
+        messageMapper.insert(userMsg);
+
+        // Merge with latest intent snapshot
+        IntentSnapshot prevEntity = findLatestIntentEntity(conversationId);
+        TravelIntent prevIntent = prevEntity == null ? null
+                : jsonCodec.fromJson(prevEntity.getPayloadJson(), TravelIntent.class);
+        TravelIntent merged = intentParseService.parseAndMerge(prevIntent, request.getContent(), request.getWidgetResponse());
+
+        IntentSnapshot newSnap = new IntentSnapshot();
+        newSnap.setId(IdGenerator.nextId());
+        newSnap.setConversationId(conversationId);
+        newSnap.setVersionNo(prevEntity == null ? 1 : prevEntity.getVersionNo() + 1);
+        newSnap.setPayloadJson(jsonCodec.toJson(merged));
+        newSnap.setSchemaVersion(1);
+        newSnap.setCreatedAt(Instant.now());
+        intentMapper.insert(newSnap);
+
+        // Update conversation title once we have destinations
+        if (merged.getOrigin() != null && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()) {
+            conv.setTitle(merged.getOrigin() + " → " + String.join(" · ", merged.getMustVisit()));
+        }
+        conv.setUpdatedAt(Instant.now());
+        conversationMapper.updateById(conv);
+
+        List<AgentBlock> assistantBlocks;
+        String assistantText;
+        String activeJobId = null;
+
+        if (merged.getMissingFields() != null && !merged.getMissingFields().isEmpty()) {
+            assistantBlocks = agentMessageBuilder.buildClarificationBlocks(merged);
+            assistantText = "还需要补充一点信息，请直接点选下方卡片：";
+        } else {
+            PlanningJobVO job = planningJobService.createJob(
+                    ownerId, conversationId, newSnap.getId(), "conv_" + conversationId + "_v" + newSnap.getVersionNo());
+            activeJobId = job.getJobId();
+            assistantBlocks = agentMessageBuilder.buildPlanningStartedBlocks(merged, activeJobId);
+            assistantText = "条件已齐全，正在为你实时规划多套差异化路线方案…";
+        }
+
+        AiMessage assistantMsg = new AiMessage();
+        assistantMsg.setId(IdGenerator.nextId());
+        assistantMsg.setConversationId(conversationId);
+        assistantMsg.setRole("ASSISTANT");
+        assistantMsg.setContent(assistantText);
+        assistantMsg.setBlocksJson(jsonCodec.toJson(assistantBlocks));
+        assistantMsg.setCreatedAt(Instant.now());
+        messageMapper.insert(assistantMsg);
+
+        return SendMessageResponseVO.builder()
+                .userMessage(planningConvert.toMessageVO(userMsg))
+                .assistantMessage(planningConvert.toMessageVO(assistantMsg))
+                .latestIntent(planningConvert.toIntentVO(newSnap))
+                .activeJobId(activeJobId)
+                .readyPlans(List.of())
+                .build();
+    }
+
+    @Transactional
+    public IntentSnapshotVO patchIntent(Long ownerId, Long intentId, PatchIntentRequest request) {
+        IntentSnapshot prev = intentMapper.selectById(intentId);
+        if (prev == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "意图快照不存在");
+        }
+        requireOwnedConversation(ownerId, prev.getConversationId());
+        TravelIntent intent = jsonCodec.fromJson(prev.getPayloadJson(), TravelIntent.class);
+
+        if (request.getOrigin() != null) intent.setOrigin(request.getOrigin());
+        if (request.getMustVisit() != null) intent.setMustVisit(request.getMustVisit());
+        if (request.getExcluded() != null) intent.setExcluded(request.getExcluded());
+        if (request.getStartDate() != null) intent.setStartDate(request.getStartDate());
+        if (request.getEndDate() != null) intent.setEndDate(request.getEndDate());
+        if (request.getDays() != null) intent.setDays(request.getDays());
+        if (request.getTravelers() != null) {
+            intent.setTravelers(request.getTravelers());
+            intent.setTravelersAssumed(false);
+        }
+        if (request.getBudgetMax() != null) intent.setBudgetMax(request.getBudgetMax());
+        if (request.getForbiddenModes() != null) intent.setForbiddenModes(request.getForbiddenModes());
+        if (request.getPace() != null) intent.setPace(request.getPace());
+        if (request.getInterests() != null) intent.setInterests(request.getInterests());
+
+        intentParseService.recalculateMissingAndAssumptions(intent);
+
+        IntentSnapshot next = new IntentSnapshot();
+        next.setId(IdGenerator.nextId());
+        next.setConversationId(prev.getConversationId());
+        next.setVersionNo(prev.getVersionNo() + 1);
+        next.setPayloadJson(jsonCodec.toJson(intent));
+        next.setSchemaVersion(1);
+        next.setCreatedAt(Instant.now());
+        intentMapper.insert(next);
+
+        return planningConvert.toIntentVO(next);
+    }
+
+    private String resolveUserDisplayContent(SendMessageRequest request) {
+        if (request.getContent() != null && !request.getContent().isBlank()) {
+            return request.getContent().trim();
+        }
+        Map<String, Object> wr = request.getWidgetResponse();
+        if (wr != null && !wr.isEmpty()) {
+            String field = String.valueOf(wr.getOrDefault("field", ""));
+            if ("origin".equals(field)) {
+                return "我从 " + wr.getOrDefault("value", "") + " 出发";
+            }
+            if ("mustVisit".equals(field)) {
+                return "我想去：" + wr.getOrDefault("values", "");
+            }
+            if ("dateRange".equals(field)) {
+                if (wr.get("startDate") != null && wr.get("endDate") != null) {
+                    return "出行日期：" + wr.get("startDate") + " 至 " + wr.get("endDate");
+                }
+                return "计划玩 " + wr.getOrDefault("days", "") + " 天";
+            }
+        }
+        throw new BizException(ErrorCode.BAD_REQUEST, "请输入消息内容或完成卡片选择");
+    }
+
+    private AiConversation requireOwnedConversation(Long ownerId, Long conversationId) {
+        AiConversation conv = conversationMapper.selectById(conversationId);
+        if (conv == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "对话不存在");
+        }
+        if (!conv.getOwnerId().equals(ownerId)) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        return conv;
+    }
+
+    private IntentSnapshot findLatestIntentEntity(Long conversationId) {
+        return intentMapper.selectOne(new LambdaQueryWrapper<IntentSnapshot>()
+                .eq(IntentSnapshot::getConversationId, conversationId)
+                .orderByDesc(IntentSnapshot::getVersionNo)
+                .last("LIMIT 1"));
+    }
+
+    private String buildRoutePreview(Long conversationId) {
+        IntentSnapshot latest = findLatestIntentEntity(conversationId);
+        if (latest == null) {
+            return "";
+        }
+        TravelIntent intent = jsonCodec.fromJson(latest.getPayloadJson(), TravelIntent.class);
+        if (intent.getOrigin() != null && intent.getMustVisit() != null && !intent.getMustVisit().isEmpty()) {
+            return intent.getOrigin() + " → " + String.join(" · ", intent.getMustVisit());
+        }
+        return "";
+    }
+}

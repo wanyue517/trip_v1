@@ -1,0 +1,20 @@
+# Java / Maven
+server/**/target/
+*.jar
+*.war
+*.log
+
+# Xcode / iOS
+apps/ios/TripApp.xcodeproj/
+apps/ios/build/
+DerivedData/
+*.ipa
+*.xcarchive
+*.xcuserdata
+
+# OS / IDE
+.DS_Store
+.idea/
+*.iml
+.vscode/
+.env

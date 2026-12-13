@@ -1,0 +1,24 @@
+package com.qinglv.trip.itinerary.vo;
+
+import lombok.Builder;
+import lombok.Data;
+
+import java.util.List;
+
+@Data
+@Builder
+public class CityStopVO {
+    private String nodeKey;
+    private int seq;
+    private String cityCode;
+    private String displayName;
+    private String province;
+    private String role;
+    private String source;
+    private boolean required;
+    private int stayNights;
+    private double latitude;
+    private double longitude;
+    private String crs;
+    private List<String> highlights;
+}

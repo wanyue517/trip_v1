@@ -1,0 +1,371 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>交通与住宿 — 预订准备</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 上下文顶栏 -->
+    <header class="sticky top-0 z-20 bg-surface px-page-margin pt-lg pb-md flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-md">
+        <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="返回行程详情" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        </button>
+
+        <div class="flex flex-col items-center">
+          <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">交通与住宿</h1>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">川渝初冬漫游</span>
+        </div>
+
+        <span class="w-11 h-11 shrink-0" aria-hidden="true"></span>
+      </div>
+
+      <!-- 分段切换：城际交通 / 住宿安排 -->
+      <div role="tablist" aria-label="预订分类" class="grid grid-cols-2 p-xs rounded-lg bg-surface-container-low gap-xs">
+        <button role="tab" id="tab-transport" aria-selected="true" aria-controls="panel-transport" tabindex="0" class="booking-tab h-10 rounded-md bg-surface-container-lowest text-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">train</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">城际交通</span>
+        </button>
+        <button role="tab" id="tab-stay" aria-selected="false" aria-controls="panel-stay" tabindex="-1" class="booking-tab h-10 rounded-md bg-transparent text-on-surface-variant hover:text-on-surface transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hotel</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">住宿安排</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 px-page-margin pb-[120px] flex flex-col gap-lg">
+
+      <!-- 面板 1：城际交通 -->
+      <section id="panel-transport" role="tabpanel" aria-labelledby="tab-transport" class="booking-panel flex flex-col gap-lg">
+        <!-- 分段 1：已预订锁定 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+          <header class="flex items-start justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-success-container text-on-success-container font-label text-label-sm">已预订 · 已锁定</span>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">武汉站 → 成都东站</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">12月18日 · G1316 · 08:12 – 14:27</p>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums shrink-0">¥528</span>
+          </header>
+
+          <div class="bg-surface-container-low rounded-md px-md py-sm flex items-center justify-between">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">二等座 · 手工确认订单</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-secondary">不参与重算覆盖</span>
+          </div>
+        </article>
+
+        <!-- 分段 2：待核实 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <header class="flex items-start justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">未预订 · 时刻待核实</span>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">成都东站 → 乐山站</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">12月20日 · 建议 10:00 前后 · 约 50 分钟</p>
+            </div>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant shrink-0">待查询</span>
+          </header>
+
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">已预留 40 分钟进站接驳缓冲，请在铁路 12306 核实当日余票。</p>
+
+          <footer class="grid grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+            <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="h-10 px-md rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">去 12306 查询</span>
+            </button>
+            <button type="button" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" class="h-10 px-md rounded-md bg-surface-container-low text-on-surface hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">手工填订单</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- 分段 3：待核实 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <header class="flex items-start justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">未预订 · 时刻待核实</span>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">乐山站 → 重庆西站</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">12月21日 · 建议午后出发 · 约 1h45m</p>
+            </div>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant shrink-0">待查询</span>
+          </header>
+
+          <footer class="grid grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+            <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="h-10 px-md rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">去 12306 查询</span>
+            </button>
+            <button type="button" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" class="h-10 px-md rounded-md bg-surface-container-low text-on-surface hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit_note</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">手工填订单</span>
+            </button>
+          </footer>
+        </article>
+      </section>
+
+      <!-- 面板 2：住宿安排 -->
+      <section id="panel-stay" role="tabpanel" aria-labelledby="tab-stay" hidden class="booking-panel flex flex-col gap-lg">
+        <!-- 成都住宿 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-md">
+          <header class="flex items-start justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">已计划片区 · 2 晚</span>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">成都 · 春熙路太古里</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">12月18日 入住 – 12月20日 退房</p>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">¥350–550</span>
+          </header>
+
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">地铁 2 号线直达成都东站约 25 分钟，往返宽窄巷子与熊猫基地直通车均便利。</p>
+
+          <footer class="grid grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+            <button type="button" class="h-10 px-md rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">外部查房态</span>
+            </button>
+            <button type="button" class="h-10 px-md rounded-md bg-surface-container-low text-on-surface hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">锁定已订酒店</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- 乐山住宿 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <header class="flex items-start justify-between gap-sm">
+            <div class="flex flex-col gap-xs">
+              <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-sm">顺路推荐 · 1 晚</span>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">乐山 · 张公桥附近</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">12月20日 入住 – 12月21日 退房</p>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">¥220–360</span>
+          </header>
+
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">步行可达夜市美食街，打车前往乐山大佛与高铁站均在 15 分钟内。</p>
+
+          <footer class="grid grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+            <button type="button" class="h-10 px-md rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">open_in_new</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">外部查房态</span>
+            </button>
+            <button type="button" class="h-10 px-md rounded-md bg-surface-container-low text-on-surface hover:bg-surface-container-high transition-colors duration-state-change inline-flex items-center justify-center gap-xs">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md">锁定已订酒店</span>
+            </button>
+          </footer>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- 吸底汇总与录入操作 -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-surface border-t border-outline-variant px-page-margin pt-md pb-lg flex items-center justify-between gap-md shadow-[0_-4px_16px_rgba(31,42,55,0.04)]">
+      <div class="flex flex-col">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">已确认 1/5 项</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">凭证默认仅本人可见</span>
+      </div>
+
+      <button type="button" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="h-12 px-xl rounded-md bg-primary text-on-primary shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-sky-blue-hover active:scale-[0.98] transition-transform duration-state-change inline-flex items-center justify-center gap-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">记录新订单</span>
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('.booking-tab');
+      var panels = document.querySelectorAll('.booking-panel');
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var targetId = tab.getAttribute('aria-controls');
+          tabs.forEach(function (t) {
+            var active = t === tab;
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            t.setAttribute('tabindex', active ? '0' : '-1');
+            if (active) {
+              t.classList.remove('bg-transparent', 'text-on-surface-variant');
+              t.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+            } else {
+              t.classList.remove('bg-surface-container-lowest', 'text-primary', 'shadow-[0_4px_12px_rgba(31,42,55,0.06)]');
+              t.classList.add('bg-transparent', 'text-on-surface-variant');
+            }
+          });
+          panels.forEach(function (p) {
+            if (p.id === targetId) {
+              p.removeAttribute('hidden');
+            } else {
+              p.setAttribute('hidden', '');
+            }
+          });
+        });
+      });
+    })();
+  </script>
+
+  <script data-proto-nav="true">
+    (function () {
+      var rules = [['返回', '../trip-detail/TripDetail.html']];
+      document.querySelectorAll("button").forEach(function (btn) {
+        var txt = (btn.getAttribute("aria-label") || "") + " " + (btn.textContent || "");
+        for (var i = 0; i < rules.length; i++) {
+          if (txt.indexOf(rules[i][0]) !== -1) {
+            (function (target) {
+              btn.addEventListener("click", function () { window.location.href = target; });
+            })(rules[i][1]);
+            break;
+          }
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>

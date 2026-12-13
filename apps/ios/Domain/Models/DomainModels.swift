@@ -1,0 +1,303 @@
+import Foundation
+
+// MARK: - API Envelope
+public struct APIResponse<T: Decodable>: Decodable {
+    public let code: Int
+    public let message: String
+    public let requestId: String?
+    public let data: T?
+}
+
+// MARK: - Auth & User
+public struct AuthTokenData: Decodable {
+    public let accessToken: String
+    public let refreshToken: String
+    public let expiresInSeconds: Int
+    public let user: UserProfile
+}
+
+public struct UserProfile: Codable, Identifiable {
+    public var id: String { userId }
+    public let userId: String
+    public let username: String
+    public let displayName: String
+    public var preferences: UserPreference
+}
+
+public struct UserPreference: Codable {
+    public var homeCity: String?
+    public var budgetPref: String?
+    public var transportPref: String?
+    public var pacePref: String?
+    public var interests: [String]?
+}
+
+// MARK: - Places
+public struct PlaceCandidate: Codable, Identifiable, Hashable {
+    public var id: String { cityCode }
+    public let cityCode: String
+    public let name: String
+    public let province: String
+    public let region: String?
+    public let latitude: Double
+    public let longitude: Double
+    public let crs: String?
+    public let highlights: [String]?
+    public let tags: [String]?
+}
+
+// MARK: - Travel Intent & Agent Structured Messages
+public struct TravelIntent: Codable {
+    public var origin: String?
+    public var originCode: String?
+    public var mustVisit: [String]
+    public var excluded: [String]
+    public var startDate: String?
+    public var endDate: String?
+    public var days: Int?
+    public var returnMode: String
+    public var travelers: Int
+    public var travelersAssumed: Bool
+    public var budgetMax: Double?
+    public var forbiddenModes: [String]
+    public var pace: String
+    public var interests: [String]
+    public var missingFields: [String]
+    public var assumptions: [String]
+}
+
+public struct ConversationItem: Codable, Identifiable {
+    public var id: String { conversationId }
+    public let conversationId: String
+    public let title: String
+    public let routePreview: String?
+}
+
+public struct IntentChip: Codable, Identifiable {
+    public var id: String { key + label }
+    public let key: String
+    public let label: String
+    public let tone: String
+    public let removable: Bool
+}
+
+public struct DatePreset: Codable, Identifiable {
+    public var id: String { label }
+    public let label: String
+    public let days: Int
+}
+
+public struct FollowupSuggestion: Codable, Identifiable {
+    public var id: String { label }
+    public let label: String
+    public let prompt: String
+}
+
+public struct PlanningStageItem: Codable, Identifiable {
+    public var id: String { code }
+    public let code: String
+    public let label: String
+}
+
+public enum AgentBlockContent: Equatable {
+    case text(String)
+    case intentSummary(title: String, statusBadge: String, chips: [IntentChip])
+    case locationPicker(field: String, title: String, subtitle: String, multiSelect: Bool, allowCurrentLocation: Bool, cities: [PlaceCandidate])
+    case datePicker(field: String, title: String, subtitle: String, defaultStartDate: String, presets: [DatePreset])
+    case planningProgress(jobId: String, stage: String, message: String, stages: [PlanningStageItem])
+    case planCandidateList(jobId: String, summary: String, plans: [PlanCandidate])
+    case followupSuggestions([FollowupSuggestion])
+
+    public static func == (lhs: AgentBlockContent, rhs: AgentBlockContent) -> Bool {
+        switch (lhs, rhs) {
+        case (.text(let a), .text(let b)): return a == b
+        case (.planningProgress(let j1, let s1, _, _), .planningProgress(let j2, let s2, _, _)):
+            return j1 == j2 && s1 == s2
+        case (.planCandidateList(let j1, _, let p1), .planCandidateList(let j2, _, let p2)):
+            return j1 == j2 && p1.count == p2.count
+        default: return false
+        }
+    }
+}
+
+public struct AgentBlockItem: Identifiable {
+    public let id: String
+    public let blockType: String
+    public let content: AgentBlockContent
+
+    public init(id: String = UUID().uuidString, blockType: String, content: AgentBlockContent) {
+        self.id = id
+        self.blockType = blockType
+        self.content = content
+    }
+}
+
+public struct AgentMessageItem: Identifiable {
+    public let id: String
+    public let role: String // USER, ASSISTANT
+    public let content: String
+    public var blocks: [AgentBlockItem]
+    public let createdAt: Date
+
+    public init(id: String = UUID().uuidString, role: String, content: String, blocks: [AgentBlockItem], createdAt: Date = Date()) {
+        self.id = id
+        self.role = role
+        self.content = content
+        self.blocks = blocks
+        self.createdAt = createdAt
+    }
+}
+
+// MARK: - Plan Candidates
+public struct PlanCandidate: Codable, Identifiable, Hashable {
+    public var id: String { planId }
+    public let planId: String
+    public let jobId: String
+    public let strategy: String
+    public let validationState: String
+    public let state: String
+    public let payload: PlanPayload
+
+    public static func == (lhs: PlanCandidate, rhs: PlanCandidate) -> Bool {
+        lhs.planId == rhs.planId && lhs.payload.routeSummary == rhs.payload.routeSummary
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(planId)
+    }
+}
+
+public struct PlanPayload: Codable {
+    public let schemaVersion: Int
+    public let intentVersion: Int
+    public let strategy: String
+    public let strategyLabel: String
+    public let title: String
+    public let routeSummary: String
+    public let reasonSummary: String
+    public let tripMode: String
+    public let totalDays: Int
+    public let totalNights: Int
+    public let totalTravelMinutes: Int
+    public let transferCount: Int
+    public let paceLabel: String
+    public let startDate: String?
+    public let endDate: String?
+    public let recommendedExtraCityCount: Int
+    public let score: Double
+    public let nodes: [PlanNode]
+    public let legs: [PlanLeg]
+    public let budget: BudgetBreakdown
+    public let warnings: [String]
+    public let verificationLabel: String
+}
+
+public struct PlanNode: Codable, Identifiable {
+    public var id: String { key }
+    public let key: String
+    public let cityCode: String
+    public let name: String
+    public let province: String
+    public let role: String
+    public let source: String
+    public let required: Bool
+    public let stayNights: Int
+    public let latitude: Double
+    public let longitude: Double
+    public let crs: String
+    public let highlights: [String]?
+    public let recommendationReason: String?
+    public let detourMinutes: Int?
+    public let detourBudgetDelta: Int?
+}
+
+public struct PlanLeg: Codable, Identifiable {
+    public var id: String { key }
+    public let key: String
+    public let fromKey: String
+    public let toKey: String
+    public let fromName: String
+    public let toName: String
+    public let mode: String
+    public let fromStation: String?
+    public let toStation: String?
+    public let durationMinutes: Int?
+    public let transferBufferMinutes: Int?
+    public let priceMin: Double?
+    public let priceMax: Double?
+    public let verification: String
+    public let geometryType: String
+}
+
+public struct BudgetBreakdown: Codable {
+    public let currency: String
+    public let scope: String
+    public let transportMin: Double
+    public let transportMax: Double
+    public let hotelMin: Double
+    public let hotelMax: Double
+    public let foodAndTicketMin: Double
+    public let foodAndTicketMax: Double
+    public let totalMin: Double
+    public let totalMax: Double
+    public let complete: Bool
+}
+
+// MARK: - Confirmed Formal Trip
+public struct TripDetail: Codable, Identifiable, Hashable {
+    public var id: String { tripId }
+    public let tripId: String
+    public let title: String
+    public let state: String
+    public let currentVersion: Int
+    public let startDate: String?
+    public let endDate: String?
+    public let totalDays: Int
+    public let budgetMin: Double?
+    public let budgetMax: Double?
+    public let routeSummary: String
+    public let stops: [CityStopItem]
+    public let legs: [TransportLegItem]
+
+    public static func == (lhs: TripDetail, rhs: TripDetail) -> Bool {
+        lhs.tripId == rhs.tripId && lhs.currentVersion == rhs.currentVersion
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(tripId)
+    }
+}
+
+public struct CityStopItem: Codable, Identifiable {
+    public var id: String { nodeKey }
+    public let nodeKey: String
+    public let seq: Int
+    public let cityCode: String
+    public let displayName: String
+    public let province: String?
+    public let role: String
+    public let source: String
+    public let required: Bool
+    public let stayNights: Int
+    public let latitude: Double
+    public let longitude: Double
+    public let crs: String
+    public let highlights: [String]?
+}
+
+public struct TransportLegItem: Codable, Identifiable {
+    public var id: String { legKey }
+    public let legKey: String
+    public let fromNodeKey: String
+    public let toNodeKey: String
+    public let fromName: String
+    public let toName: String
+    public let mode: String
+    public let fromStation: String?
+    public let toStation: String?
+    public let durationMin: Int?
+    public let priceMin: Double?
+    public let priceMax: Double?
+    public let verification: String
+    public let geometryType: String
+}

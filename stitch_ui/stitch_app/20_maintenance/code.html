@@ -1,0 +1,420 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>系统维护 — 邀请码与额度</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-blue': '#4B8BFF',
+        'sky-blue-hover': '#3E7BEB',
+        'mint-teal': '#3FD6BE',
+        'sunlight-orange': '#FFB45A',
+        'soft-lavender': '#B78CFF',
+        'text-primary': '#1F2A37',
+        'text-secondary': '#5B677A',
+        'text-tertiary': '#8994A3',
+        'border-subtle': '#E8EDF5',
+        'surface-card': '#FFFFFF',
+        'bg-page': '#F6F9FC',
+        'bg-soft': '#EEF5FF',
+        'success': '#1A8257',
+        'success-container': '#C0FFD7',
+        'on-success-container': '#005233',
+        'warning': '#946B2D',
+        'warning-container': '#FFEEDC',
+        'on-warning-container': '#633F00',
+        'error-brand': '#FF6B7A',
+        'info': '#3F75B2',
+        'info-container': '#EAF1FF',
+        'on-info-container': '#004880',
+        'lavender-container': '#F7EDFF',
+        'on-lavender-container': '#582C9B',
+        'primary': '#0057C0',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#EDF0FF',
+        'on-primary-container': '#004397',
+        'secondary': '#006B5D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B6FFEE',
+        'on-secondary-container': '#005046',
+        'tertiary': '#845000',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#FFEEDF',
+        'on-tertiary-container': '#673D00',
+        'error': '#AD2E41',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEC',
+        'on-error-container': '#8C132B',
+        'background': '#F6F9FC',
+        'on-background': '#1F2A37',
+        'surface': '#F6F9FC',
+        'surface-dim': '#CEDBF1',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#EEF5FF',
+        'surface-container': '#E6EEFF',
+        'surface-container-high': '#DDE9FF',
+        'surface-container-highest': '#D7E3FA',
+        'on-surface': '#1F2A37',
+        'surface-variant': '#E8EDF5',
+        'on-surface-variant': '#5B677A',
+        'outline': '#8994A3',
+        'outline-variant': '#E8EDF5',
+        'inverse-surface': '#1F2A37',
+        'inverse-on-surface': '#F6F9FC',
+        'inverse-primary': '#AEC6FF',
+      },
+      borderRadius: {
+        'sm': '10px',
+        'DEFAULT': '14px',
+        'md': '14px',
+        'lg': '18px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'page-margin': '20px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '40px',
+      },
+      fontFamily: {
+        'headline': ['"Noto Sans SC"', 'sans-serif'],
+        'title': ['"Noto Sans SC"', 'sans-serif'],
+        'body': ['"Noto Sans SC"', 'sans-serif'],
+        'label': ['"Noto Sans SC"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'card-enter': '260ms',
+        'sheet-present': '300ms',
+        'ai-breathe': '2000ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'card-enter': '0ms',
+        'sheet-present': '0ms',
+        'ai-breathe': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-present': 'cubic-bezier(0.2, 0, 0, 1)',
+        'ai-breathe': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[430px] mx-auto bg-surface relative flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 上下文顶栏：返回 + 标题 + 刷新用量 -->
+    <header class="sticky top-0 z-20 bg-surface px-page-margin pt-lg pb-md flex items-center justify-between gap-md">
+      <button type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="返回我的页面" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </button>
+
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface text-center truncate">系统维护与额度</h1>
+
+      <button id="refresh-stats-btn" type="button" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="刷新用量统计" class="w-11 h-11 rounded-full bg-surface-container-lowest text-on-surface shadow-[0_4px_12px_rgba(31,42,55,0.06)] hover:bg-surface-container-low active:scale-[0.96] transition-transform duration-state-change inline-flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">refresh</span>
+      </button>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-1 px-page-margin pb-3xl flex flex-col gap-xl">
+
+      <!-- 服务状态与月度用量概览 -->
+      <section aria-label="服务状态与月度用量" class="bg-surface-container-lowest rounded-xl p-page-margin shadow-[0_8px_24px_rgba(31,42,55,0.08)] flex flex-col gap-lg">
+        <header class="flex items-center justify-between gap-md">
+          <div class="flex flex-col gap-xs">
+            <span data-design-text-token="label-sm" class="self-start px-sm py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">运行正常 · 仅受邀访问</span>
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">12月服务额度概览</h2>
+          </div>
+          <span id="last-sync-time" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums shrink-0">更新于 14:30</span>
+        </header>
+
+        <!-- 3 项核心配额进度 -->
+        <div class="flex flex-col gap-md">
+          <!-- AI 规划次数 -->
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-baseline justify-between gap-sm">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">AI 路线与攻略生成</span>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums">18 / 50 次</span>
+            </div>
+            <div class="h-2 rounded-full bg-surface-container-low overflow-hidden">
+              <div class="h-full w-1/3 rounded-full bg-primary"></div>
+            </div>
+          </div>
+
+          <!-- 地图 LBS 调用 -->
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-baseline justify-between gap-sm">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">地图路径与地点解析</span>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-secondary tabular-nums">4,280 / 150,000</span>
+            </div>
+            <div class="h-2 rounded-full bg-surface-container-low overflow-hidden">
+              <div class="h-full w-1/12 rounded-full bg-secondary"></div>
+            </div>
+          </div>
+
+          <!-- 私有相册存储 -->
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-baseline justify-between gap-sm">
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">私有媒体与语音转写</span>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">142 MB · 12 分钟</span>
+            </div>
+            <div class="h-2 rounded-full bg-surface-container-low overflow-hidden">
+              <div class="h-full w-1/6 rounded-full bg-sky-blue"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-surface-container-low rounded-lg px-md py-sm flex items-center gap-sm">
+          <span class="material-symbols-outlined text-[18px] text-primary shrink-0" aria-hidden="true">shield</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">达到月度上限时仅暂停新 AI 生成，已保存行程与手动编辑不受影响。</span>
+        </div>
+      </section>
+
+      <!-- 用户邀请码管理 -->
+      <section aria-label="用户邀请码管理" class="flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-md">
+          <div class="flex items-center gap-sm">
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">邀请码管理</h2>
+            <span data-design-text-token="label-sm" class="px-sm py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums">3 / 10 名额</span>
+          </div>
+          <button id="gen-invite-btn" type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="h-10 px-md rounded-md bg-primary-container text-on-primary-container hover:bg-surface-container-high active:scale-[0.98] transition-transform duration-state-change inline-flex items-center gap-xs shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">生成邀请码</span>
+          </button>
+        </div>
+
+        <div id="invite-list" class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <!-- 邀请码 1：未使用 -->
+          <div class="invite-row flex items-center justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex flex-col gap-xs">
+              <div class="flex items-center gap-sm">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">QL-8F29-XK</span>
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-sm">未使用</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">有效期至 12月18日</span>
+            </div>
+            <div class="flex items-center gap-xs shrink-0">
+              <button type="button" data-copy-code="QL-8F29-XK" class="copy-code-btn h-10 px-md rounded-md bg-surface-container-low text-primary hover:bg-surface-container transition-colors duration-state-change inline-flex items-center">
+                <span data-design-text-token="label-md" class="font-label text-label-md">复制</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 邀请码 2：已绑定 -->
+          <div class="invite-row flex items-center justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex flex-col gap-xs">
+              <div class="flex items-center gap-sm">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">QL-3A71-MP</span>
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-surface-variant text-on-surface-variant font-label text-label-sm">已使用</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">已绑定：小林 · 本月 6 次规划</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-success shrink-0" aria-hidden="true">verified_user</span>
+          </div>
+
+          <!-- 邀请码 3：已绑定 -->
+          <div class="invite-row flex items-center justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <div class="flex items-center gap-sm">
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">QL-9C04-VR</span>
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-surface-variant text-on-surface-variant font-label text-label-sm">已使用</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">已绑定：阿泽 · 本月 4 次规划</span>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-success shrink-0" aria-hidden="true">verified_user</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 限流与预算保护规则 -->
+      <section aria-label="限流与预算保护" class="flex flex-col gap-md">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">限流与预算保护</h2>
+
+        <div class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex flex-col">
+              <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">每人每日 AI 任务上限</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">防止误触或异常重复调用</span>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-primary tabular-nums shrink-0">5 次 / 天</span>
+          </div>
+
+          <div class="flex items-center justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex flex-col">
+              <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">单次顺路候选城市上限</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">控制联网检索与路径验证开销</span>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums shrink-0">3 个城市</span>
+          </div>
+
+          <div class="flex items-center justify-between gap-md">
+            <div class="flex flex-col">
+              <span data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">超额自动暂停新任务</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">仅限制新生成，保留查看与编辑</span>
+            </div>
+            <button id="budget-guard-toggle" type="button" role="switch" aria-checked="true" aria-label="超额自动暂停新任务" class="w-12 h-7 rounded-full bg-primary p-1 transition-colors duration-state-change flex items-center justify-end shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="w-5 h-5 rounded-full bg-on-primary shadow-[0_2px_4px_rgba(31,42,55,0.16)] block"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 最近服务异常与降级记录 -->
+      <section aria-label="最近服务异常记录" class="flex flex-col gap-md">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">最近服务状态记录</h2>
+
+        <div class="bg-surface-container-lowest rounded-xl p-lg shadow-[0_4px_12px_rgba(31,42,55,0.06)] flex flex-col gap-md">
+          <div class="flex items-start justify-between gap-md pb-md border-b border-outline-variant">
+            <div class="flex flex-col gap-xs">
+              <div class="flex items-center gap-sm">
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">已自动恢复</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">高德跨城路径查询超时</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">触发退避重试 1 次后恢复，未影响行程保存</span>
+            </div>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums shrink-0">12月11日</span>
+          </div>
+
+          <div class="flex items-start justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <div class="flex items-center gap-sm">
+                <span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-info-container text-on-info-container font-label text-label-sm">已降级展示</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">部分城际车次时刻未核实</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">已标记为“时刻待核实”，引导外部官方查询</span>
+            </div>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums shrink-0">12月10日</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      var copyBtns = document.querySelectorAll('.copy-code-btn');
+      var genBtn = document.getElementById('gen-invite-btn');
+      var inviteList = document.getElementById('invite-list');
+      var toggleBtn = document.getElementById('budget-guard-toggle');
+      var refreshBtn = document.getElementById('refresh-stats-btn');
+      var lastSyncEl = document.getElementById('last-sync-time');
+
+      function bindCopy(btn) {
+        btn.addEventListener('click', function () {
+          var textEl = btn.querySelector('[data-design-text-token]');
+          if (textEl) {
+            textEl.textContent = '已复制';
+            setTimeout(function () {
+              textEl.textContent = '复制';
+            }, 1500);
+          }
+        });
+      }
+
+      copyBtns.forEach(bindCopy);
+
+      if (genBtn && inviteList) {
+        genBtn.addEventListener('click', function () {
+          var code = 'QL-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-N1';
+          var row = document.createElement('div');
+          row.className = 'invite-row flex items-center justify-between gap-md pb-md border-b border-outline-variant';
+          row.innerHTML =
+            '<div class="flex flex-col gap-xs">' +
+              '<div class="flex items-center gap-sm">' +
+                '<span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">' + code + '</span>' +
+                '<span data-design-text-token="label-sm" class="px-sm py-xs rounded-sm bg-secondary-container text-on-secondary-container font-label text-label-sm">新生成</span>' +
+              '</div>' +
+              '<span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">有效期 7 天 · 单次有效</span>' +
+            '</div>' +
+            '<div class="flex items-center gap-xs shrink-0">' +
+              '<button type="button" data-copy-code="' + code + '" class="copy-code-btn h-10 px-md rounded-md bg-surface-container-low text-primary hover:bg-surface-container transition-colors duration-state-change inline-flex items-center">' +
+                '<span data-design-text-token="label-md" class="font-label text-label-md">复制</span>' +
+              '</button>' +
+            '</div>';
+          inviteList.insertBefore(row, inviteList.firstChild);
+          var newCopy = row.querySelector('.copy-code-btn');
+          if (newCopy) bindCopy(newCopy);
+        });
+      }
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', function () {
+          var checked = toggleBtn.getAttribute('aria-checked') === 'true';
+          var next = !checked;
+          toggleBtn.setAttribute('aria-checked', next ? 'true' : 'false');
+          if (next) {
+            toggleBtn.classList.add('bg-primary', 'justify-end');
+            toggleBtn.classList.remove('bg-surface-variant', 'justify-start');
+          } else {
+            toggleBtn.classList.remove('bg-primary', 'justify-end');
+            toggleBtn.classList.add('bg-surface-variant', 'justify-start');
+          }
+        });
+      }
+
+      if (refreshBtn && lastSyncEl) {
+        refreshBtn.addEventListener('click', function () {
+          lastSyncEl.textContent = '刚刚更新';
+        });
+      }
+
+      document.querySelectorAll('header button').forEach(function (btn) {
+        if ((btn.getAttribute('aria-label') || '').indexOf('返回') !== -1) {
+          btn.addEventListener('click', function () { window.location.href = '../profile/Profile.html'; });
+        }
+      });
+    })();
+  </script>
+
+
+</body></html>
