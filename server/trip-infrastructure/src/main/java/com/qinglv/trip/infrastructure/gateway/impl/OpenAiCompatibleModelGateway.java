@@ -93,6 +93,48 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
         }
     }
 
+    @Override
+    public Optional<String> generateText(String systemPrompt, String userPrompt) {
+        if (!isLiveConfigured()) {
+            return Optional.empty();
+        }
+        try {
+            String baseUrl = props.getOpenaiBaseUrl();
+            if (baseUrl.endsWith("/")) {
+                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+            }
+            URI endpoint = URI.create(baseUrl + "/chat/completions");
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("model", props.getOpenaiModel());
+            body.put("temperature", 0.6);
+            body.put("messages", List.of(
+                    Map.of("role", "system", "content", systemPrompt),
+                    Map.of("role", "user", "content", userPrompt)
+            ));
+
+            String jsonBody = objectMapper.writeValueAsString(body);
+            HttpRequest request = HttpRequest.newBuilder(endpoint)
+                    .timeout(Duration.ofSeconds(25))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + props.getOpenaiApiKey().trim())
+                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("LLM text call returned HTTP {}", response.statusCode());
+                return Optional.empty();
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            String content = root.path("choices").path(0).path("message").path("content").asText("").trim();
+            return content.isEmpty() ? Optional.empty() : Optional.of(content);
+        } catch (Exception ex) {
+            log.warn("LLM text call failed ({})", ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
     /**
      * Package-private helper (also unit-tested) that extracts and sanitizes the JSON content from Chat Completions output.
      */

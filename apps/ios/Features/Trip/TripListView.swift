@@ -73,6 +73,12 @@ public struct TripListView: View {
             .padding(.bottom, 100)
         }
         .background(AppColor.bgPage)
+        .refreshable {
+            await appState.refreshTrips()
+        }
+        .task {
+            await appState.refreshTrips()
+        }
     }
 }
 

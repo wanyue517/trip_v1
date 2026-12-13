@@ -2,6 +2,7 @@ import MapKit
 import SwiftUI
 
 public struct LocationPickerWidget: View {
+    @Environment(AppState.self) private var appState
     let field: String
     let title: String
     let subtitle: String
@@ -11,6 +12,7 @@ public struct LocationPickerWidget: View {
     let onSubmit: ([String: Any], String) -> Void
 
     @State private var searchText = ""
+    @State private var remoteSearchResults: [PlaceCandidate] = []
     @State private var selectedCities: Set<String> = []
     @State private var locationManager = LocationManager()
     @State private var cameraPosition: MapCameraPosition = .region(
@@ -24,6 +26,7 @@ public struct LocationPickerWidget: View {
     private var filteredCities: [PlaceCandidate] {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return cities }
+        if !remoteSearchResults.isEmpty { return remoteSearchResults }
         return cities.filter { $0.name.contains(trimmed) || $0.province.contains(trimmed) }
     }
 
@@ -78,6 +81,17 @@ public struct LocationPickerWidget: View {
                             .foregroundStyle(AppColor.textTertiary)
                         TextField("搜索城市名，如 武汉、成都…", text: $searchText)
                             .font(AppFont.bodySm)
+                            .task(id: searchText) {
+                                let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !q.isEmpty, !appState.useOfflineDemoMode else {
+                                    remoteSearchResults = []
+                                    return
+                                }
+                                try? await Task.sleep(nanoseconds: 250_000_000)
+                                if let found = try? await appState.apiClient.searchPlaces(query: q) {
+                                    remoteSearchResults = found
+                                }
+                            }
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 40)

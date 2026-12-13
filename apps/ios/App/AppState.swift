@@ -29,12 +29,25 @@ public enum AppTab: Int, CaseIterable {
 @MainActor
 @Observable
 public final class AppState {
+    private static let baseURLKey = "qinglv_server_base_url"
+    private static let tokenKey = "qinglv_access_token"
+    private static let offlineModeKey = "qinglv_offline_demo_mode"
+
     public var selectedTab: AppTab = .home
-    public var isLoggedIn: Bool = true // Demo-ready out of the box on iOS unsigned IPA
-    public var useOfflineDemoMode: Bool = true
-    public var serverBaseURL: String = "http://127.0.0.1:8080" {
-        didSet { apiClient.baseURL = serverBaseURL }
+    public var isLoggedIn: Bool = false
+    public var useOfflineDemoMode: Bool {
+        didSet { UserDefaults.standard.set(useOfflineDemoMode, forKey: Self.offlineModeKey) }
     }
+    public var serverBaseURL: String {
+        didSet {
+            apiClient.baseURL = serverBaseURL
+            UserDefaults.standard.set(serverBaseURL, forKey: Self.baseURLKey)
+        }
+    }
+    public var capabilities: SystemCapabilities?
+    public var connectionError: String?
+    public var isConnecting: Bool = false
+
     public var currentUser = UserProfile(
         userId: "1001",
         username: "linxia",
@@ -54,19 +67,106 @@ public final class AppState {
     public let apiClient: APIClient
 
     public init() {
-        self.apiClient = APIClient(baseURL: "http://127.0.0.1:8080")
-        self.trips = [Self.sampleTrip()]
+        let savedURL = UserDefaults.standard.string(forKey: Self.baseURLKey)
+        let resolvedURL = (savedURL != nil && !savedURL!.isEmpty) ? savedURL! : APIClient.defaultBaseURL
+        self.serverBaseURL = resolvedURL
+        self.useOfflineDemoMode = UserDefaults.standard.bool(forKey: Self.offlineModeKey) // defaults to false (real backend)
+        self.apiClient = APIClient(baseURL: resolvedURL)
+        if let savedToken = UserDefaults.standard.string(forKey: Self.tokenKey), !savedToken.isEmpty {
+            self.apiClient.accessToken = savedToken
+            self.isLoggedIn = true
+        }
+    }
+
+    public func bootstrapSession() async {
+        guard !useOfflineDemoMode else { return }
+        isConnecting = true
+        connectionError = nil
+        defer { isConnecting = false }
+
+        do {
+            capabilities = try await apiClient.fetchCapabilities()
+            try await ensureAuthenticated()
+            await refreshTrips()
+        } catch {
+            connectionError = "连接 \(serverBaseURL) 失败：\(error.localizedDescription)"
+        }
+    }
+
+    public func ensureAuthenticated() async throws {
+        if let token = apiClient.accessToken, !token.isEmpty {
+            isLoggedIn = true
+            return
+        }
+        try await login(username: "linxia", password: "123456")
+    }
+
+    public func login(username: String, password: String) async throws {
+        let data = try await apiClient.login(username: username, password: password)
+        currentUser = data.user
+        isLoggedIn = true
+        connectionError = nil
+        UserDefaults.standard.set(data.accessToken, forKey: Self.tokenKey)
+        await refreshTrips()
+    }
+
+    public func register(username: String, password: String, displayName: String, inviteCode: String) async throws {
+        let data = try await apiClient.register(
+            username: username,
+            password: password,
+            displayName: displayName,
+            inviteCode: inviteCode
+        )
+        currentUser = data.user
+        isLoggedIn = true
+        connectionError = nil
+        UserDefaults.standard.set(data.accessToken, forKey: Self.tokenKey)
+        await refreshTrips()
+    }
+
+    public func logout() {
+        apiClient.accessToken = nil
+        isLoggedIn = false
+        trips = []
+        UserDefaults.standard.removeObject(forKey: Self.tokenKey)
+    }
+
+    public func refreshTrips() async {
+        guard !useOfflineDemoMode else { return }
+        do {
+            try await ensureAuthenticated()
+            let remote = try await apiClient.listTrips()
+            trips = remote
+            latestConfirmedTrip = remote.first
+            connectionError = nil
+        } catch {
+            // If saved token expired, retry once with fresh login
+            if let nsErr = error as NSError?, (nsErr.code == 40100 || nsErr.code == 40101 || nsErr.code == 401) {
+                apiClient.accessToken = nil
+                UserDefaults.standard.removeObject(forKey: Self.tokenKey)
+                if (try? await login(username: currentUser.username, password: "123456")) != nil {
+                    if let retried = try? await apiClient.listTrips() {
+                        trips = retried
+                        latestConfirmedTrip = retried.first
+                        return
+                    }
+                }
+            }
+            connectionError = "获取行程列表失败：\(error.localizedDescription)"
+        }
     }
 
     public func confirmTrip(from plan: PlanCandidate, customTitle: String? = nil) async -> TripDetail {
         if !useOfflineDemoMode {
             do {
+                try await ensureAuthenticated()
                 let remote = try await apiClient.createTrip(planId: plan.planId, title: customTitle)
                 trips.insert(remote, at: 0)
                 latestConfirmedTrip = remote
+                connectionError = nil
                 return remote
             } catch {
-                // Fall back seamlessly if server is unreachable
+                connectionError = "创建正式行程失败：\(error.localizedDescription)"
             }
         }
         let stops = plan.payload.nodes.enumerated().map { idx, n in
@@ -120,31 +220,5 @@ public final class AppState {
         trips.insert(trip, at: 0)
         latestConfirmedTrip = trip
         return trip
-    }
-
-    private static func sampleTrip() -> TripDetail {
-        TripDetail(
-            tripId: "trip_sample_01",
-            title: "川渝初冬漫游",
-            state: "READY",
-            currentVersion: 1,
-            startDate: "2026-12-18",
-            endDate: "2026-12-22",
-            totalDays: 5,
-            budgetMin: 2480,
-            budgetMax: 2960,
-            routeSummary: "武汉 → 成都 → 乐山 → 重庆",
-            stops: [
-                CityStopItem(nodeKey: "n1", seq: 1, cityCode: "420100", displayName: "武汉", province: "湖北省", role: "ORIGIN", source: "user_intent", required: true, stayNights: 0, latitude: 30.5928, longitude: 114.3055, crs: "GCJ-02", highlights: ["出发地"]),
-                CityStopItem(nodeKey: "n2", seq: 2, cityCode: "510100", displayName: "成都", province: "四川省", role: "VISIT", source: "user_intent", required: true, stayNights: 2, latitude: 30.5728, longitude: 104.0668, crs: "GCJ-02", highlights: ["大熊猫繁育研究基地", "人民公园茶馆"]),
-                CityStopItem(nodeKey: "n3", seq: 3, cityCode: "511100", displayName: "乐山", province: "四川省", role: "VISIT", source: "ai_recommended", required: false, stayNights: 1, latitude: 29.5521, longitude: 103.7656, crs: "GCJ-02", highlights: ["乐山大佛", "张公桥跷脚牛肉"]),
-                CityStopItem(nodeKey: "n4", seq: 4, cityCode: "500100", displayName: "重庆", province: "重庆市", role: "VISIT", source: "user_intent", required: true, stayNights: 1, latitude: 29.5630, longitude: 106.5516, crs: "GCJ-02", highlights: ["洪崖洞夜景", "李子坝轻轨"])
-            ],
-            legs: [
-                TransportLegItem(legKey: "l1", fromNodeKey: "n1", toNodeKey: "n2", fromName: "武汉", toName: "成都", mode: "RAIL", fromStation: "汉口站", toStation: "成都东站", durationMin: 465, priceMin: 432, priceMax: 498, verification: "VERIFIED_REFERENCE", geometryType: "SCHEMATIC"),
-                TransportLegItem(legKey: "l2", fromNodeKey: "n2", toNodeKey: "n3", fromName: "成都", toName: "乐山", mode: "RAIL", fromStation: "成都东站", toStation: "乐山站", durationMin: 50, priceMin: 54, priceMax: 68, verification: "VERIFIED_REFERENCE", geometryType: "SCHEMATIC"),
-                TransportLegItem(legKey: "l3", fromNodeKey: "n3", toNodeKey: "n4", fromName: "乐山", toName: "重庆", mode: "RAIL", fromStation: "乐山站", toStation: "重庆西站", durationMin: 125, priceMin: 148, priceMax: 182, verification: "VERIFIED_REFERENCE", geometryType: "SCHEMATIC")
-            ]
-        )
     }
 }

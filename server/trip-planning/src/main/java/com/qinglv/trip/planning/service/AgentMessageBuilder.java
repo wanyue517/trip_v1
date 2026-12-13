@@ -1,6 +1,7 @@
 package com.qinglv.trip.planning.service;
 
 import com.qinglv.trip.infrastructure.gateway.MapGateway;
+import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.planning.domain.model.AgentBlock;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
@@ -20,8 +21,13 @@ import java.util.UUID;
 public class AgentMessageBuilder {
 
     private final MapGateway mapGateway;
+    private final ModelGateway modelGateway;
 
     public List<AgentBlock> buildClarificationBlocks(TravelIntent intent) {
+        return buildClarificationBlocks(intent, null);
+    }
+
+    public List<AgentBlock> buildClarificationBlocks(TravelIntent intent, String latestUserText) {
         List<AgentBlock> blocks = new ArrayList<>();
         List<String> missing = intent.getMissingFields();
 
@@ -32,36 +38,77 @@ public class AgentMessageBuilder {
 
         // Prioritize one crisp interactive widget per missing key slot (never ask user to type walls of text)
         if (missing.contains("origin")) {
+            String reply = generateDynamicClarification(
+                    latestUserText, intent, "出发城市",
+                    "收到啦！在帮你规划路线前，请先选一下你的出发城市：");
             blocks.add(AgentBlock.builder()
                     .blockId(nextBlockId())
                     .blockType("TEXT")
-                    .payload(Map.of("text", "收到啦！在帮你规划路线前，请先选一下你的出发城市："))
+                    .payload(Map.of("text", reply))
                     .build());
             blocks.add(buildLocationPickerBlock("origin", "选择出发城市", "点击地图标点或下方城市快捷选定", false, intent.getOrigin()));
             return blocks;
         }
 
         if (missing.contains("mustVisit")) {
+            String reply = generateDynamicClarification(
+                    latestUserText, intent, "想去的目的地城市",
+                    "从 " + intent.getOrigin() + " 出发很方便！这次最想去哪些城市呢？");
             blocks.add(AgentBlock.builder()
                     .blockId(nextBlockId())
                     .blockType("TEXT")
-                    .payload(Map.of("text", "从 " + intent.getOrigin() + " 出发很方便！这次最想去哪些城市呢？"))
+                    .payload(Map.of("text", reply))
                     .build());
             blocks.add(buildLocationPickerBlock("mustVisit", "在地图上选择目的地（可多选）", "点选城市即可加入必去清单", true, null));
             return blocks;
         }
 
         if (missing.contains("dateRange")) {
+            String reply = generateDynamicClarification(
+                    latestUserText, intent, "出发日期或游玩天数",
+                    "目的地已记好！请选择预计出发日期或游玩天数：");
             blocks.add(AgentBlock.builder()
                     .blockId(nextBlockId())
                     .blockType("TEXT")
-                    .payload(Map.of("text", "目的地已记好！请选择预计出发日期或游玩天数："))
+                    .payload(Map.of("text", reply))
                     .build());
             blocks.add(buildDatePickerBlock(intent));
             return blocks;
         }
 
         return blocks;
+    }
+
+    public List<AgentBlock> buildConversationalQaBlocks(TravelIntent intent, String latestUserText) {
+        String systemPrompt = "你是轻旅AI旅行规划助手。请用友好、简洁、实用的中文直接回答用户的旅行咨询（不超过180字），不编造具体实时票价或精准车次。";
+        String userPrompt = "当前行程背景：出发地=" + intent.getOrigin()
+                + "，目的地=" + intent.getMustVisit()
+                + "，天数=" + intent.getDays()
+                + "\n用户提问：" + latestUserText;
+        String answer = modelGateway.generateText(systemPrompt, userPrompt)
+                .orElse("已收到你的问题！如果你想继续调整路线、增减城市或修改天数，可以直接告诉我。");
+        return List.of(
+                AgentBlock.builder()
+                        .blockId(nextBlockId())
+                        .blockType("TEXT")
+                        .payload(Map.of("text", answer))
+                        .build(),
+                buildFollowupSuggestionsBlock()
+        );
+    }
+
+    private String generateDynamicClarification(String latestUserText, TravelIntent intent,
+                                                String missingSlotLabel, String fallback) {
+        if (!modelGateway.isLiveConfigured() || latestUserText == null || latestUserText.isBlank()) {
+            return fallback;
+        }
+        String systemPrompt = "你是轻旅AI旅行助手。请用1到2句自然亲切的中文回应用户的话（不超过60字），"
+                + "并引导用户直接点击下方的交互卡片选择「" + missingSlotLabel + "」，不要让用户打字输入一大段信息。";
+        String userPrompt = "用户刚说：" + latestUserText
+                + "\n已识别信息：出发地=" + intent.getOrigin()
+                + "，目的地=" + intent.getMustVisit()
+                + "，天数=" + intent.getDays();
+        return modelGateway.generateText(systemPrompt, userPrompt).orElse(fallback);
     }
 
     public List<AgentBlock> buildPlanningStartedBlocks(TravelIntent intent, String jobId) {
@@ -198,6 +245,18 @@ public class AgentMessageBuilder {
                 || (intent.getMustVisit() != null && !intent.getMustVisit().isEmpty())
                 || intent.getDays() != null
                 || intent.getBudgetMax() != null;
+    }
+
+    private AgentBlock buildFollowupSuggestionsBlock() {
+        return AgentBlock.builder()
+                .blockId(nextBlockId())
+                .blockType("FOLLOWUP_SUGGESTIONS")
+                .payload(Map.of("suggestions", List.of(
+                        Map.of("label", "帮我按这个条件规划路线", "prompt", "按现在的条件直接帮我生成路线方案"),
+                        Map.of("label", "预算控制在 2500 以内", "prompt", "把预算控制在2500元以内重新规划"),
+                        Map.of("label", "节奏更轻松一些", "prompt", "把行程节奏调轻松一点")
+                )))
+                .build();
     }
 
     private String nextBlockId() {

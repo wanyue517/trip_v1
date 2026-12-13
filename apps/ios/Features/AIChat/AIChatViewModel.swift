@@ -151,6 +151,7 @@ public final class AIChatViewModel {
 
         if !appState.useOfflineDemoMode {
             do {
+                try await appState.ensureAuthenticated()
                 if conversationId == nil {
                     let conv = try await appState.apiClient.createConversation(title: "轻旅规划对话")
                     conversationId = conv.conversationId
@@ -170,7 +171,13 @@ public final class AIChatViewModel {
                     return
                 }
             } catch {
-                // Gracefully degrade to local interactive demo engine if server is unreachable
+                let errText = "请求后端（\(appState.serverBaseURL)）失败：\(error.localizedDescription)。请检查网络或在「我的」确认服务状态。"
+                messages.append(AgentMessageItem(
+                    role: "ASSISTANT",
+                    content: errText,
+                    blocks: [AgentBlockItem(blockType: "TEXT", content: .text(errText))]
+                ))
+                return
             }
         }
 
@@ -178,11 +185,25 @@ public final class AIChatViewModel {
     }
 
     private func pollRemoteJob(jobId: String) async {
-        for _ in 0..<25 {
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if let job = try? await appState.apiClient.getJob(jobId: jobId), job.state == "SUCCEEDED" {
+        for _ in 0..<40 {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let job = try? await appState.apiClient.getJob(jobId: jobId) else { continue }
+            if job.state == "FAILED" {
+                let msg = "本次路线规划任务执行失败，请调整条件后重试。"
+                messages.append(AgentMessageItem(
+                    role: "ASSISTANT",
+                    content: msg,
+                    blocks: [AgentBlockItem(blockType: "TEXT", content: .text(msg))]
+                ))
+                return
+            }
+            if job.state == "SUCCEEDED" {
                 if let plans = try? await appState.apiClient.listPlans(jobId: jobId) {
                     latestPlans = plans
+                    if let first = plans.first {
+                        routeHeaderSummary = first.payload.routeSummary
+                        constraintHeaderSummary = "\(first.payload.totalDays)天 · 已生成 \(plans.count) 套方案"
+                    }
                     messages.append(AgentMessageItem(
                         role: "ASSISTANT",
                         content: "为你生成了 \(plans.count) 套差异化方案",

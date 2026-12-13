@@ -5,6 +5,7 @@ import com.qinglv.trip.common.error.BizException;
 import com.qinglv.trip.common.error.ErrorCode;
 import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.common.util.JsonCodec;
+import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.planning.convert.PlanningConvert;
 import com.qinglv.trip.planning.domain.entity.AiConversation;
 import com.qinglv.trip.planning.domain.entity.AiMessage;
@@ -42,6 +43,7 @@ public class ConversationService {
     private final AgentMessageBuilder agentMessageBuilder;
     private final PlanningJobService planningJobService;
     private final PlanningConvert planningConvert;
+    private final ModelGateway modelGateway;
     private final JsonCodec jsonCodec;
 
     @Transactional
@@ -132,9 +134,13 @@ public class ConversationService {
         String assistantText;
         String activeJobId = null;
 
-        if (merged.getMissingFields() != null && !merged.getMissingFields().isEmpty()) {
-            assistantBlocks = agentMessageBuilder.buildClarificationBlocks(merged);
-            assistantText = "还需要补充一点信息，请直接点选下方卡片：";
+        boolean isGeneralQuestion = isGeneralTravelQuestion(prevIntent, merged, request);
+        if (isGeneralQuestion) {
+            assistantBlocks = agentMessageBuilder.buildConversationalQaBlocks(merged, request.getContent());
+            assistantText = extractFirstTextBlock(assistantBlocks, "已为你解答，有需要可以继续问我。");
+        } else if (merged.getMissingFields() != null && !merged.getMissingFields().isEmpty()) {
+            assistantBlocks = agentMessageBuilder.buildClarificationBlocks(merged, request.getContent());
+            assistantText = extractFirstTextBlock(assistantBlocks, "还需要补充一点信息，请直接点选下方卡片：");
         } else {
             PlanningJobVO job = planningJobService.createJob(
                     ownerId, conversationId, newSnap.getId(), "conv_" + conversationId + "_v" + newSnap.getVersionNo());
@@ -250,5 +256,46 @@ public class ConversationService {
             return intent.getOrigin() + " → " + String.join(" · ", intent.getMustVisit());
         }
         return "";
+    }
+
+    private boolean isGeneralTravelQuestion(TravelIntent prev, TravelIntent merged, SendMessageRequest request) {
+        if (!modelGateway.isLiveConfigured()) {
+            return false;
+        }
+        if (request.getWidgetResponse() != null && !request.getWidgetResponse().isEmpty()) {
+            return false;
+        }
+        String text = request.getContent();
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        boolean looksLikeQuestion = text.contains("?") || text.contains("？")
+                || text.contains("吗") || text.contains("怎么") || text.contains("冷不冷")
+                || text.contains("天气") || text.contains("穿什么") || text.contains("带什么")
+                || text.contains("为什么") || text.contains("注意") || text.contains("攻略");
+        if (!looksLikeQuestion) {
+            return false;
+        }
+        // Only treat as pure Q&A if core route slots did not change compared to previous snapshot
+        if (prev == null) {
+            return merged.getOrigin() == null
+                    && (merged.getMustVisit() == null || merged.getMustVisit().isEmpty())
+                    && merged.getDays() == null;
+        }
+        boolean sameOrigin = java.util.Objects.equals(prev.getOrigin(), merged.getOrigin());
+        boolean sameMust = java.util.Objects.equals(prev.getMustVisit(), merged.getMustVisit());
+        boolean sameDays = java.util.Objects.equals(prev.getDays(), merged.getDays());
+        boolean sameStart = java.util.Objects.equals(prev.getStartDate(), merged.getStartDate());
+        return sameOrigin && sameMust && sameDays && sameStart;
+    }
+
+    private String extractFirstTextBlock(List<AgentBlock> blocks, String fallback) {
+        return blocks.stream()
+                .filter(b -> "TEXT".equals(b.getBlockType()))
+                .map(b -> b.getPayload().get("text"))
+                .filter(java.util.Objects::nonNull)
+                .map(Object::toString)
+                .findFirst()
+                .orElse(fallback);
     }
 }

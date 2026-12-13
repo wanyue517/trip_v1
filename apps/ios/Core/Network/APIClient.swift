@@ -98,11 +98,20 @@ public struct SystemCapabilities: Decodable {
 }
 
 public final class APIClient {
-    public var baseURL: String
+    public static let defaultBaseURL = "https://trip.prixz.fun"
+
+    public var baseURL: String {
+        didSet {
+            let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.hasSuffix("/") {
+                baseURL = String(trimmed.dropLast())
+            }
+        }
+    }
     public var accessToken: String?
 
-    public init(baseURL: String = "http://127.0.0.1:8080") {
-        self.baseURL = baseURL
+    public init(baseURL: String = APIClient.defaultBaseURL) {
+        self.baseURL = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
     }
 
     public func fetchCapabilities() async throws -> SystemCapabilities {
@@ -114,6 +123,31 @@ public final class APIClient {
         let data: AuthTokenData = try await request(path: "/api/v1/auth/login", method: "POST", body: body, requiresAuth: false)
         self.accessToken = data.accessToken
         return data
+    }
+
+    public func register(username: String, password: String, displayName: String, inviteCode: String) async throws -> AuthTokenData {
+        let body: [String: Any] = [
+            "username": username,
+            "password": password,
+            "displayName": displayName,
+            "inviteCode": inviteCode
+        ]
+        let data: AuthTokenData = try await request(path: "/api/v1/auth/register", method: "POST", body: body, requiresAuth: false)
+        self.accessToken = data.accessToken
+        return data
+    }
+
+    public func searchPlaces(query: String) async throws -> [PlaceCandidate] {
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        return try await request(path: "/api/v1/places/search?q=\(encoded)", method: "GET")
+    }
+
+    public func reverseGeocode(latitude: Double, longitude: Double) async throws -> PlaceCandidate {
+        try await request(
+            path: "/api/v1/places/reverse",
+            method: "POST",
+            body: ["latitude": latitude, "longitude": longitude]
+        )
     }
 
     public func createConversation(title: String = "轻旅规划对话") async throws -> ConversationItem {
@@ -311,8 +345,14 @@ public final class APIClient {
         }
 
         let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
+        }
+        if !(200..<300).contains(http.statusCode) {
+            if let errEnv = try? JSONDecoder().decode(APIResponse<String?>.self, from: data), !errEnv.message.isEmpty {
+                throw NSError(domain: "TripAPI", code: errEnv.code, userInfo: [NSLocalizedDescriptionKey: errEnv.message])
+            }
+            throw NSError(domain: "TripAPI", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "服务返回状态码 HTTP \(http.statusCode)"])
         }
         let envelope = try JSONDecoder().decode(APIResponse<T>.self, from: data)
         guard envelope.code == 0, let payload = envelope.data else {

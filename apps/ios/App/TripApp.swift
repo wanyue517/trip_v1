@@ -11,6 +11,9 @@ public struct TripApp: App {
             MainTabView()
                 .environment(appState)
                 .preferredColorScheme(.light)
+                .task {
+                    await appState.bootstrapSession()
+                }
         }
     }
 }
