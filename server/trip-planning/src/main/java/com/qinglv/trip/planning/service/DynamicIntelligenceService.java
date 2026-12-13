@@ -26,6 +26,7 @@ public class DynamicIntelligenceService {
 
     private final KbCityCostProfileMapper costProfileMapper;
     private final KbDynamicAdvisoryMapper advisoryMapper;
+    private final CityMasterService cityMasterService;
 
     public KbCityCostProfile getOrDefaultCostProfile(String cityName) {
         String normalized = normalizeCity(cityName);
@@ -126,6 +127,9 @@ public class DynamicIntelligenceService {
     public KbCityCostProfile upsertCostProfile(KbCityCostProfile profile) {
         String normalized = normalizeCity(profile.getCityName());
         profile.setCityName(normalized);
+        if (profile.getCityId() == null) {
+            profile.setCityId(cityMasterService.resolveCityId(normalized));
+        }
         profile.setUpdatedAt(Instant.now());
         KbCityCostProfile existing = costProfileMapper.selectOne(new LambdaQueryWrapper<KbCityCostProfile>()
                 .eq(KbCityCostProfile::getCityName, normalized)
@@ -166,6 +170,9 @@ public class DynamicIntelligenceService {
 
     public KbDynamicAdvisory saveAdvisory(KbDynamicAdvisory adv) {
         adv.setCityName(normalizeCity(adv.getCityName()));
+        if (adv.getCityId() == null) {
+            adv.setCityId(cityMasterService.resolveCityId(adv.getCityName()));
+        }
         if (adv.getId() == null) {
             adv.setId(IdGenerator.nextId());
         }

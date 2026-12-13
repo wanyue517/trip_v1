@@ -16,6 +16,7 @@
 
 ## 2. Backend & Data Architecture
 - Strict MVC modular structure (`controller` / `service` / `mapper` / `domain` / `dto` / `vo` / `convert`).
+- **City-Centric Master-Detail Architecture (Strictly Enforced)**: `kb_city_profile` is the single authoritative City Master table (`id`, `adcode`, `city_code`, `city_name`, `province`, `latitude`, `longitude`, `popular_score`). All city-scoped knowledge tables (`kb_city_hub`, `kb_city_guide_entry`, `kb_city_cost_profile`, `kb_dynamic_advisory`, `kb_user_feedback`) MUST link to it via `city_id`. Province-to-city decomposition and future city-level extensions MUST build on `kb_city_profile` rather than standalone "wild" tables or hardcoded Java maps.
 - **DB-First / Grounded AI (Strictly Enforced)**: All city facts, transport hubs (`kb_city_hub`), POIs/landmarks (`kb_city_guide_entry`), city cost profiles (`kb_city_cost_profile`), and dynamic advisories (`kb_dynamic_advisory`) MUST come from the database or live Map/Amap POI gateways. **NEVER** let LLM hallucinate or fabricate city names, stations, attractions, or coordinates directly in output; AI acts strictly as the intent/constraint reasoning & tool-orchestration layer over grounded DB/gateway data.
 - Origin (`ORIGIN`) and return (`RETURN`) stops never display tourist attractions.
 

@@ -12,6 +12,7 @@ import java.time.Instant;
 public class KbCityGuideEntry {
     @TableId(type = IdType.INPUT)
     private Long id;
+    private Long cityId;
     private String cityCode;
     private String cityName;
     private String category; // SPOT, FOOD, REST, HOTEL_ZONE

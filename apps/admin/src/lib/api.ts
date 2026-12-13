@@ -111,6 +111,7 @@ export interface CityCostProfileItem {
 
 export interface DynamicAdvisoryItem {
   id: number | string
+  cityId?: number | string
   targetType: string
   cityName: string
   targetName: string
@@ -122,6 +123,32 @@ export interface DynamicAdvisoryItem {
   validFrom: string
   validUntil: string
   enabled: boolean
+}
+
+export interface CityProfileItem {
+  id: number | string
+  cityCode: string
+  cityName: string
+  province: string
+  region?: string
+  adcode?: string
+  latitude?: number
+  longitude?: number
+  cityTier?: string
+  popularScore: number
+  recommendedDaysMin: number
+  recommendedDaysMax: number
+  intro?: string
+  coverImageUrl?: string
+  enabled: boolean
+}
+
+export interface CityAggregateVO {
+  city: CityProfileItem
+  hubs: CityHubItem[]
+  guides: KbGuideEntry[]
+  costProfile: CityCostProfileItem
+  advisories: DynamicAdvisoryItem[]
 }
 
 const TOKEN_KEY = 'trip_admin_token'
@@ -306,6 +333,31 @@ export const adminApi = {
 
   deleteAdvisory(id: number | string) {
     return request<void>(`/api/v1/admin/advisories/${id}`, {
+      method: 'DELETE'
+    })
+  },
+
+  listCities(province?: string, keyword?: string) {
+    const params = new URLSearchParams()
+    if (province) params.set('province', province)
+    if (keyword) params.set('keyword', keyword)
+    const qs = params.toString()
+    return request<CityProfileItem[]>(`/api/v1/admin/cities${qs ? `?${qs}` : ''}`)
+  },
+
+  saveCity(payload: Partial<CityProfileItem>) {
+    return request<CityProfileItem>('/api/v1/admin/cities', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  getCityAggregate(id: number | string) {
+    return request<CityAggregateVO>(`/api/v1/admin/cities/${id}/aggregate`)
+  },
+
+  deleteCity(id: number | string) {
+    return request<void>(`/api/v1/admin/cities/${id}`, {
       method: 'DELETE'
     })
   }

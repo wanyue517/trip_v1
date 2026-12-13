@@ -13,6 +13,7 @@ import java.time.Instant;
 public class KbCityCostProfile {
     @TableId(type = IdType.INPUT)
     private Long id;
+    private Long cityId;
     private String cityName;
     private BigDecimal hotelMin;
     private BigDecimal hotelMax;

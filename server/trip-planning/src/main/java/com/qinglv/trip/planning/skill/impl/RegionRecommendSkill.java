@@ -3,7 +3,9 @@ package com.qinglv.trip.planning.skill.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinglv.trip.infrastructure.gateway.ModelGateway;
+import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.domain.model.AgentBlock;
+import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.skill.AgentSkill;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,6 +27,7 @@ public class RegionRecommendSkill implements AgentSkill {
 
     private final ModelGateway modelGateway;
     private final ObjectMapper objectMapper;
+    private final CityMasterService cityMasterService;
 
     @Override
     public String skillId() {
@@ -58,7 +61,11 @@ public class RegionRecommendSkill implements AgentSkill {
         String origin = context.getMergedIntent().getOrigin() != null
                 ? context.getMergedIntent().getOrigin() : context.getCurrentCity();
 
-        List<Map<String, Object>> combos = tryGenerateCombosViaLlm(region, origin, days, context.getLatestUserText());
+        // DB-First: query actual cities belonging to this province from kb_city_profile first!
+        List<KbCityProfile> dbCities = cityMasterService.findEnabledByProvince(region);
+        List<Map<String, Object>> combos = !dbCities.isEmpty()
+                ? buildCombosFromDbCities(region, dbCities, days)
+                : tryGenerateCombosViaLlm(region, origin, days, context.getLatestUserText());
         if (combos.isEmpty()) {
             combos = defaultCombosForRegion(region, days);
         }
@@ -84,6 +91,35 @@ public class RegionRecommendSkill implements AgentSkill {
                         .build()
         );
         return SkillResult.builder().blocks(blocks).summaryText(text).build();
+    }
+
+    private List<Map<String, Object>> buildCombosFromDbCities(String region, List<KbCityProfile> dbCities, int days) {
+        List<String> names = dbCities.stream().map(KbCityProfile::getCityName).toList();
+        int count = days <= 3 ? 2 : (days <= 5 ? 3 : Math.min(4, names.size()));
+        List<Map<String, Object>> out = new ArrayList<>();
+
+        List<String> top = names.subList(0, Math.min(count, names.size()));
+        Map<String, Object> c1 = new LinkedHashMap<>();
+        c1.put("id", "db_c1");
+        c1.put("title", region + "热门精选");
+        c1.put("tag", "人气首选");
+        c1.put("cities", top);
+        c1.put("days", days);
+        c1.put("reason", String.join("、", top) + "串联，覆盖核心地标");
+        out.add(c1);
+
+        if (names.size() >= 3) {
+            List<String> alt = names.subList(1, Math.min(1 + Math.min(3, count), names.size()));
+            Map<String, Object> c2 = new LinkedHashMap<>();
+            c2.put("id", "db_c2");
+            c2.put("title", region + "深度慢游");
+            c2.put("tag", "错峰顺路");
+            c2.put("cities", alt);
+            c2.put("days", days);
+            c2.put("reason", String.join("、", alt) + "顺路组合，节奏舒缓");
+            out.add(c2);
+        }
+        return out;
     }
 
     private List<Map<String, Object>> tryGenerateCombosViaLlm(String region, String origin, int days, String userText) {

@@ -13,6 +13,7 @@ import java.time.LocalDate;
 public class KbDynamicAdvisory {
     @TableId(type = IdType.INPUT)
     private Long id;
+    private Long cityId;
     /** CITY or POI */
     private String targetType;
     private String cityName;

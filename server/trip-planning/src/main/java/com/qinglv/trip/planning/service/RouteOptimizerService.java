@@ -5,6 +5,7 @@ import com.qinglv.trip.infrastructure.gateway.TransportGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.infrastructure.model.TransportOption;
 import com.qinglv.trip.planning.domain.entity.KbCityCostProfile;
+import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.domain.entity.KbDynamicAdvisory;
 import com.qinglv.trip.planning.domain.model.BudgetBreakdown;
 import com.qinglv.trip.planning.domain.model.PlanLeg;
@@ -34,35 +35,8 @@ public class RouteOptimizerService {
     private final MapGateway mapGateway;
     private final TransportGateway transportGateway;
     private final CityHubService cityHubService;
+    private final CityMasterService cityMasterService;
     private final DynamicIntelligenceService intelligenceService;
-
-    private static final Map<String, List<List<String>>> PROVINCE_ROUTE_EXPANSIONS = Map.of(
-            "山西", List.of(
-                    List.of("运城", "平遥", "太原"),
-                    List.of("运城", "太原", "大同"),
-                    List.of("太原", "忻州", "大同")
-            ),
-            "山东", List.of(
-                    List.of("济南", "青岛", "威海"),
-                    List.of("青岛", "烟台", "威海")
-            ),
-            "四川", List.of(
-                    List.of("成都", "乐山", "都江堰"),
-                    List.of("成都", "九寨沟")
-            ),
-            "云南", List.of(
-                    List.of("昆明", "大理", "丽江"),
-                    List.of("丽江", "香格里拉")
-            ),
-            "陕西", List.of(
-                    List.of("西安", "华山", "延安"),
-                    List.of("西安", "汉中")
-            ),
-            "浙江", List.of(
-                    List.of("杭州", "乌镇", "宁波"),
-                    List.of("杭州", "舟山")
-            )
-    );
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
@@ -76,30 +50,31 @@ public class RouteOptimizerService {
 
         List<PlanPayload> candidates = new ArrayList<>();
 
-        // 0. Strip/expand province names (e.g. ["山西省"] or ["山西省", "太原"]) so a province is NEVER emitted as a city stop!
+        // 0. DB-First Province Decomposition: look up tourist cities of the province directly from kb_city_profile!
         List<String> cleanedMustVisit = new ArrayList<>();
-        String detectedProvince = null;
+        List<KbCityProfile> detectedProvinceCities = List.of();
         for (String item : rawMustVisit) {
             if (item == null || item.isBlank()) continue;
-            String stripped = item.replace("省", "").replace("自治区", "").trim();
-            if (PROVINCE_ROUTE_EXPANSIONS.containsKey(stripped)) {
-                detectedProvince = stripped;
+            List<KbCityProfile> provinceCities = cityMasterService.findEnabledByProvince(item);
+            // Only treat as a province if DB has multiple cities under this province (excludes direct municipalities like 北京/上海/重庆)
+            if (provinceCities.size() >= 2) {
+                detectedProvinceCities = provinceCities;
             } else {
                 cleanedMustVisit.add(item.trim());
             }
         }
-        if (detectedProvince != null && cleanedMustVisit.isEmpty()) {
-            List<List<String>> expandedProvinceRoutes = PROVINCE_ROUTE_EXPANSIONS.get(detectedProvince);
+        if (!detectedProvinceCities.isEmpty() && cleanedMustVisit.isEmpty()) {
+            List<List<String>> expandedProvinceRoutes = buildDynamicProvinceCombos(originName, detectedProvinceCities, totalDays);
             int idx = 0;
             for (List<String> cityCombo : expandedProvinceRoutes) {
                 idx++;
                 List<String> ordered = optimizeCityOrder(originName, cityCombo);
                 List<PlanNode> nodes = buildBaseNodes(originName, ordered, totalDays, roundTrip);
-                String label = idx == 1 ? "顺路经典" : (idx == 2 ? "全境深度" : "古建精华");
+                String label = idx == 1 ? "顺路经典" : (idx == 2 ? "全境深度" : "热门精选");
                 candidates.add(assemblePlan(
                         "PROVINCE_COMBO_" + idx,
                         label,
-                        "已按顺路拆解（" + String.join(" → ", ordered) + "），避免走回头路。",
+                        "已从城市库按顺路组合（" + String.join(" → ", ordered) + "），避免走回头路。",
                         nodes, intent, intentVersion, travelers,
                         TransportProfile.HSR_PRIMARY, 0,
                         List.of("HSR", "MULTI_CITY", "TRANSFER")
@@ -223,12 +198,33 @@ public class RouteOptimizerService {
         );
     }
 
-    private List<List<String>> expandProvinceRoutes(List<String> mustVisit) {
-        if (mustVisit.size() != 1) {
-            return List.of();
+    /**
+     * Dynamically constructs 2-3 differentiated multi-city combinations from DB kb_city_profile rows
+     * belonging to a province (zero hardcoded province-to-city lists!).
+     */
+    private List<List<String>> buildDynamicProvinceCombos(String originName, List<KbCityProfile> dbCities, int totalDays) {
+        int cityBudget = totalDays <= 3 ? 2 : (totalDays <= 5 ? 3 : Math.min(4, dbCities.size()));
+        List<String> byPopularity = dbCities.stream().map(KbCityProfile::getCityName).toList();
+        List<List<String>> combos = new ArrayList<>();
+
+        // Combo 1: Top popular cities in the province
+        combos.add(byPopularity.subList(0, Math.min(cityBudget, byPopularity.size())));
+
+        // Combo 2: Nearest-first geographic progression from origin (if different)
+        List<String> geoAll = optimizeCityOrder(originName, byPopularity);
+        List<String> nearCombo = geoAll.subList(0, Math.min(cityBudget, geoAll.size()));
+        if (!new LinkedHashSet<>(nearCombo).equals(new LinkedHashSet<>(combos.get(0)))) {
+            combos.add(nearCombo);
         }
-        String raw = mustVisit.get(0).replace("省", "").replace("自治区", "").trim();
-        return PROVINCE_ROUTE_EXPANSIONS.getOrDefault(raw, List.of());
+
+        // Combo 3: Alternative slice excluding the #1 city (useful when #1 city has active renovation advisory!)
+        if (byPopularity.size() >= 3) {
+            List<String> alt = byPopularity.subList(1, Math.min(1 + Math.min(3, cityBudget), byPopularity.size()));
+            if (combos.stream().noneMatch(c -> new LinkedHashSet<>(c).equals(new LinkedHashSet<>(alt)))) {
+                combos.add(alt);
+            }
+        }
+        return combos;
     }
 
     private List<PlanNode> buildBaseNodes(String originName, List<String> mustVisit, int totalDays, boolean roundTrip) {
@@ -557,11 +553,12 @@ public class RouteOptimizerService {
                 if (other == cand) continue;
                 boolean sameRoute = other.getRouteSummary().equals(cand.getRouteSummary());
                 boolean sameMainMode = firstLegMode(other).equals(firstLegMode(cand));
+                boolean distinctSleeper = "OVERNIGHT_SLEEPER".equals(cand.getStrategy()) && !"OVERNIGHT_SLEEPER".equals(other.getStrategy());
                 boolean cheaper = other.getBudget().getTotalMin().compareTo(cand.getBudget().getTotalMin()) <= 0;
                 boolean faster = other.getTotalTravelMinutes() <= cand.getTotalTravelMinutes();
                 boolean strictlyBetter = other.getBudget().getTotalMin().compareTo(cand.getBudget().getTotalMin()) < 0
                         || other.getTotalTravelMinutes() < cand.getTotalTravelMinutes();
-                if (sameRoute && sameMainMode && cheaper && faster && strictlyBetter) {
+                if (sameRoute && sameMainMode && !distinctSleeper && cheaper && faster && strictlyBetter) {
                     dominated = true;
                     break;
                 }
@@ -742,7 +739,19 @@ public class RouteOptimizerService {
 
     private PlanNode toPlanNode(String key, String cityName, String role, String source,
                                 boolean required, int stayNights, String recReason) {
-        PlaceCandidate p = mapGateway.findByNameOrCode(cityName)
+        PlaceCandidate p = cityMasterService.findByName(cityName)
+                .filter(c -> c.getLatitude() != null && c.getLongitude() != null)
+                .map(c -> PlaceCandidate.builder()
+                        .cityCode(c.getCityCode())
+                        .name(c.getCityName())
+                        .province(c.getProvince())
+                        .latitude(c.getLatitude())
+                        .longitude(c.getLongitude())
+                        .crs("GCJ02")
+                        .highlights(c.getIntro() != null && !c.getIntro().isBlank()
+                                ? List.of(c.getIntro()) : List.of("地标打卡", "地道美食"))
+                        .build())
+                .or(() -> mapGateway.findByNameOrCode(cityName))
                 .or(() -> mapGateway.searchPlaces(cityName).stream()
                         .filter(c -> c.getLatitude() != 0.0 && c.getLongitude() != 0.0)
                         .findFirst())

@@ -27,6 +27,7 @@ public class CityHubService {
 
     private final KbCityHubMapper hubMapper;
     private final MapGateway mapGateway;
+    private final CityMasterService cityMasterService;
     private final ConcurrentHashMap<String, ResolvedHub> liveHubCache = new ConcurrentHashMap<>();
 
     public List<KbCityHub> findEnabledHubs(String cityName, String mode) {
@@ -164,6 +165,9 @@ public class CityHubService {
 
     public KbCityHub saveOrUpdateHub(KbCityHub hub) {
         hub.setCityName(normalizeCityName(hub.getCityName()));
+        if (hub.getCityId() == null) {
+            hub.setCityId(cityMasterService.resolveCityId(hub.getCityName()));
+        }
         if (hub.getId() == null) {
             hub.setId(IdGenerator.nextId());
         }

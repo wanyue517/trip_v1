@@ -2,6 +2,8 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import { getAccessToken } from '@/lib/api'
 import LoginView from '@/views/LoginView.vue'
 import DashboardView from '@/views/DashboardView.vue'
+import CitiesView from '@/views/CitiesView.vue'
+import CityDetailView from '@/views/CityDetailView.vue'
 import BannersView from '@/views/BannersView.vue'
 import KnowledgeBaseView from '@/views/KnowledgeBaseView.vue'
 import HubsView from '@/views/HubsView.vue'
@@ -14,6 +16,8 @@ export const router = createRouter({
   routes: [
     { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
     { path: '/', name: 'dashboard', component: DashboardView },
+    { path: '/cities', name: 'cities', component: CitiesView },
+    { path: '/cities/:id', name: 'city-detail', component: CityDetailView },
     { path: '/banners', name: 'banners', component: BannersView },
     { path: '/kb', name: 'kb', component: KnowledgeBaseView },
     { path: '/hubs', name: 'hubs', component: HubsView },

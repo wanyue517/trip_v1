@@ -13,6 +13,7 @@ import java.time.Instant;
 public class KbCityHub {
     @TableId(type = IdType.INPUT)
     private Long id;
+    private Long cityId;
     private String cityCode;
     private String cityName;
     private String hubName;
