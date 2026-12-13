@@ -201,6 +201,72 @@ public final class APIClient {
         )
     }
 
+    public func updateTripState(tripId: String, state: String) async throws -> TripDetail {
+        try await request(path: "/api/v1/trips/\(tripId)", method: "PATCH", body: ["state": state])
+    }
+
+    public func createCheckin(
+        tripId: String,
+        nodeKey: String,
+        cityCode: String?,
+        cityName: String,
+        placeName: String,
+        source: String,
+        latitude: Double?,
+        longitude: Double?,
+        note: String?,
+        confirmImmediately: Bool
+    ) async throws -> CheckinRecord {
+        var body: [String: Any] = [
+            "nodeKey": nodeKey,
+            "cityName": cityName,
+            "placeName": placeName,
+            "source": source,
+            "confirmImmediately": confirmImmediately
+        ]
+        if let cityCode { body["cityCode"] = cityCode }
+        if let latitude { body["latitude"] = latitude }
+        if let longitude { body["longitude"] = longitude }
+        if let note, !note.isEmpty { body["note"] = note }
+        return try await request(path: "/api/v1/trips/\(tripId)/checkins", method: "POST", body: body)
+    }
+
+    public func listTripCheckins(tripId: String) async throws -> [CheckinRecord] {
+        try await request(path: "/api/v1/trips/\(tripId)/checkins", method: "GET")
+    }
+
+    public func confirmCheckin(checkinId: String) async throws -> CheckinRecord {
+        try await request(path: "/api/v1/checkins/\(checkinId)/confirm", method: "PATCH")
+    }
+
+    public func revokeCheckin(checkinId: String) async throws -> CheckinRecord {
+        try await request(path: "/api/v1/checkins/\(checkinId)/revoke", method: "PATCH")
+    }
+
+    public func addTravelPhoto(
+        tripId: String,
+        checkinId: String?,
+        cityName: String,
+        fileUrl: String,
+        caption: String?
+    ) async throws -> TravelPhoto {
+        var body: [String: Any] = [
+            "cityName": cityName,
+            "fileUrl": fileUrl
+        ]
+        if let checkinId, let cid = Int64(checkinId) { body["checkinId"] = cid }
+        if let caption, !caption.isEmpty { body["caption"] = caption }
+        return try await request(path: "/api/v1/trips/\(tripId)/photos", method: "POST", body: body)
+    }
+
+    public func listTripPhotos(tripId: String) async throws -> [TravelPhoto] {
+        try await request(path: "/api/v1/trips/\(tripId)/photos", method: "GET")
+    }
+
+    public func fetchFootprints() async throws -> FootprintSummary {
+        try await request(path: "/api/v1/footprints", method: "GET")
+    }
+
     private func requestVoid(path: String, method: String) async throws {
         guard let url = URL(string: baseURL + path) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)

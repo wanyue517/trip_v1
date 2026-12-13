@@ -49,6 +49,8 @@ public final class AppState {
     )
     public var trips: [TripDetail] = []
     public var latestConfirmedTrip: TripDetail?
+    public var localCheckins: [CheckinRecord] = []
+    public var localPhotos: [TravelPhoto] = []
     public let apiClient: APIClient
 
     public init() {

@@ -355,3 +355,56 @@ public struct HotelZone: Codable, Identifiable {
     public let transitConvenience: String
     public let recommended: Bool
 }
+
+// MARK: - Travel Execution, Check-ins, Photos & Footprints (Phase C)
+public struct CheckinRecord: Codable, Identifiable {
+    public var id: String { checkinId }
+    public let checkinId: String
+    public let tripId: String
+    public let nodeKey: String
+    public let cityCode: String?
+    public let cityName: String
+    public let planItemId: String?
+    public let placeName: String
+    public var status: String // PENDING_CONFIRMATION, CONFIRMED, REVOKED
+    public let source: String // FOREGROUND_GPS, MANUAL
+    public let latitude: Double?
+    public let longitude: Double?
+    public let accuracyM: Double?
+    public let note: String?
+    public let arrivedAt: String?
+    public var confirmedAt: String?
+}
+
+public struct TravelPhoto: Codable, Identifiable {
+    public var id: String { photoId }
+    public let photoId: String
+    public let tripId: String
+    public let checkinId: String?
+    public let cityName: String
+    public let fileUrl: String
+    public let thumbnailUrl: String?
+    public let caption: String?
+    public let latitude: Double?
+    public let longitude: Double?
+    public let createdAt: String?
+}
+
+public struct FootprintCity: Codable, Identifiable {
+    public var id: String { cityName }
+    public let cityCode: String?
+    public let cityName: String
+    public let checkinCount: Int
+    public let latitude: Double?
+    public let longitude: Double?
+    public let lastVisitedAt: String?
+}
+
+public struct FootprintSummary: Codable {
+    public let visitedCityCount: Int
+    public let confirmedCheckinCount: Int
+    public let photoCount: Int
+    public let cities: [FootprintCity]
+    public let recentCheckins: [CheckinRecord]
+    public let recentPhotos: [TravelPhoto]
+}

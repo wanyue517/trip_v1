@@ -37,7 +37,7 @@ public struct MainTabView: View {
                             }
                         )
                     case .footprints:
-                        FootprintPlaceholderView()
+                        FootprintsView()
                     case .profile:
                         ProfileView()
                     }

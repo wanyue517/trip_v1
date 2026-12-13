@@ -10,6 +10,7 @@ import com.qinglv.trip.itinerary.convert.CityPlanConvert;
 import com.qinglv.trip.itinerary.domain.entity.CityStop;
 import com.qinglv.trip.itinerary.domain.entity.DayPlan;
 import com.qinglv.trip.itinerary.domain.entity.HotelZone;
+import com.qinglv.trip.itinerary.domain.entity.KbCityGuideEntry;
 import com.qinglv.trip.itinerary.domain.entity.PlanItem;
 import com.qinglv.trip.itinerary.domain.entity.Trip;
 import com.qinglv.trip.itinerary.domain.entity.TripVersion;
@@ -49,6 +50,7 @@ public class CityPlanService {
     private final HotelZoneMapper hotelZoneMapper;
     private final CityPlanLlmBuilder llmBuilder;
     private final CityPlanTemplateBuilder templateBuilder;
+    private final KnowledgeBaseService knowledgeBaseService;
     private final CityPlanConvert convert;
     private final JsonCodec jsonCodec;
 
@@ -63,6 +65,8 @@ public class CityPlanService {
         clearExistingCityPlan(ctx.version.getId(), ctx.stop.getNodeKey());
 
         List<String> highlights = parseHighlights(ctx.stop.getHighlightsJson());
+        List<KbCityGuideEntry> kbEntries = knowledgeBaseService.findEnabledByCity(
+                ctx.stop.getCityCode(), ctx.stop.getDisplayName());
         LocalDate arrival = resolveArrivalDate(ctx.trip, ctx.allStops, ctx.stop);
         String normalizedPace = pace == null || pace.isBlank() ? "MODERATE" : pace.trim().toUpperCase();
 
@@ -74,11 +78,11 @@ public class CityPlanService {
         if (llmPlan.isPresent()) {
             drafts = llmPlan.get().days();
             zones = llmPlan.get().zones().isEmpty()
-                    ? templateBuilder.buildHotelZones(ctx.stop, ctx.version.getId())
+                    ? templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId())
                     : llmPlan.get().zones();
         } else {
-            drafts = templateBuilder.buildDays(ctx.stop, highlights, ctx.version.getId(), arrival, normalizedPace);
-            zones = templateBuilder.buildHotelZones(ctx.stop, ctx.version.getId());
+            drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival, normalizedPace);
+            zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId());
         }
 
         for (CityPlanTemplateBuilder.DayDraft draft : drafts) {

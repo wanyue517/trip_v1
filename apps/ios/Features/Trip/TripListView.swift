@@ -107,6 +107,25 @@ public struct TripDetailView: View {
                         }
                         .font(AppFont.labelMd)
                         .foregroundStyle(AppColor.primary)
+
+                        NavigationLink {
+                            TravelModeView(trip: trip)
+                        } label: {
+                            HStack {
+                                Image(systemName: "figure.walk.motion")
+                                Text("开启旅行模式 · 打卡与足迹")
+                                    .font(AppFont.labelLg)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 44)
+                            .background(AppColor.aiGradient01)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4)
                     }
                 }
 
