@@ -32,6 +32,21 @@ jobs:
 
           root = "apps/ios/Resources/Assets.xcassets"
           for imageset in sorted(glob.glob(os.path.join(root, "*.imageset"))):
+              webps = glob.glob(os.path.join(imageset, "*.webp"))
+              if webps:
+                  webp_path = webps[0]
+                  base = os.path.splitext(os.path.basename(webp_path))[0]
+                  jpg_name = f"{base}.jpg"
+                  jpg_path = os.path.join(imageset, jpg_name)
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "90", webp_path, "--out", jpg_path], check=True)
+                  os.remove(webp_path)
+                  contents = {
+                      "images": [{"filename": jpg_name, "idiom": "universal", "scale": "2x"}],
+                      "info": {"author": "xcode", "version": 1},
+                  }
+                  with open(os.path.join(imageset, "Contents.json"), "w", encoding="utf-8") as f:
+                      json.dump(contents, f, indent=2)
+                  continue
               svgs = glob.glob(os.path.join(imageset, "*.svg"))
               if not svgs:
                   continue

@@ -55,7 +55,7 @@ public struct MainTabView: View {
                     }
                     .tag(AppTab.profile)
             }
-            .tint(AppColor.primary)
+            .tint(Color(hex: 0x268578))
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AppRoute.self) { route in
                 switch route {
