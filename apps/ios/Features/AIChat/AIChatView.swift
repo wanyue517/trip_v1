@@ -34,20 +34,40 @@ public struct AIChatView: View {
         self.onPlanConfirmed = onPlanConfirmed
     }
 
+    private let chatBg = Color(hex: 0xF6F8F7)
+    private let brandDark = Color(hex: 0x21796C)
+    private let inkPrimary = Color(hex: 0x192D35)
+    private let inkMuted = Color(hex: 0x63786F)
+
+    private var hasUserMessages: Bool {
+        vm.messages.contains(where: { $0.role == "USER" })
+    }
+
     public var body: some View {
         ZStack(alignment: .bottom) {
-            AppAmbientBackground()
+            // Full-bleed immersive #F6F8F7 canvas extending edge-to-edge (including behind bottom home indicator)
+            chatBg.ignoresSafeArea()
 
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
-                        ForEach(vm.messages) { msg in
-                            messageRow(msg)
-                                .id(msg.id)
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if !hasUserMessages && !vm.isSending {
+                            welcomeCanvas
+                        } else {
+                            ForEach(vm.messages) { msg in
+                                messageRow(msg)
+                                    .id(msg.id)
+                            }
+                        }
+
+                        // Live AI thinking / workflow status card so user ALWAYS gets immediate feedback
+                        if vm.isSending {
+                            AiThinkingStatusView(statusText: "正在理解你的想法并检索目的地…")
+                                .id("ai_thinking_indicator")
                         }
                     }
-                    .padding(.horizontal, AppSpacing.pageMargin)
-                    .padding(.vertical, AppSpacing.lg)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 16)
                 }
                 .background(Color.clear)
                 .scrollDismissesKeyboard(.interactively)
@@ -58,13 +78,13 @@ public struct AIChatView: View {
                         }
                     }
                 }
-            }
-
-            if isHoldingVoice {
-                floatingVoiceBubble
-                    .padding(.horizontal, AppSpacing.pageMargin)
-                    .padding(.bottom, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                .onChange(of: vm.isSending) { _, sending in
+                    if sending {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("ai_thinking_indicator", anchor: .bottom)
+                        }
+                    }
+                }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -72,41 +92,60 @@ public struct AIChatView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
-                if let anchor = vm.anchoredPlan {
-                    HStack(spacing: 8) {
-                        Text("调整 方案\(anchor.index)")
-                            .font(AppFont.labelSm)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(AppColor.primary)
-                            .clipShape(Capsule())
-                        Text(anchor.plan.payload.routeSummary)
-                            .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .lineLimit(1)
-                        Spacer()
-                        Button {
-                            vm.clearAnchoredPlan()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 16))
-                                .foregroundStyle(AppColor.textTertiary)
+                if isHoldingVoice {
+                    AnimatedVoiceRecordingCard(
+                        transcript: speechManager.transcript,
+                        isCanceling: isCancelingVoice
+                    )
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    if let anchor = vm.anchoredPlan {
+                        HStack(spacing: 8) {
+                            Text("调整 方案\(anchor.index)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(brandDark)
+                                .clipShape(Capsule())
+                            Text(anchor.plan.payload.routeSummary)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(inkPrimary)
+                                .lineLimit(1)
+                            Spacer()
+                            Button {
+                                vm.clearAnchoredPlan()
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(inkMuted)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                        .padding(.horizontal, 16)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.65), lineWidth: 0.75))
-                    .padding(.horizontal, AppSpacing.pageMargin)
-                }
 
-                bottomInputBar
+                    bottomInputBar
+                }
             }
+            .padding(.top, 6)
+            .padding(.bottom, 8)
+            .background(
+                LinearGradient(
+                    colors: [chatBg.opacity(0.0), chatBg.opacity(0.92), chatBg],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: .bottom)
+            )
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {
@@ -133,30 +172,113 @@ public struct AIChatView: View {
         }
     }
 
+    // MARK: - 01-welcome.png Clean AI Welcome Canvas
+    private var welcomeCanvas: some View {
+        VStack(spacing: 18) {
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color(hex: 0xD9D0FA).opacity(0.7), Color(hex: 0xE7F1FE).opacity(0.2), .clear],
+                            center: .center,
+                            startRadius: 8,
+                            endRadius: 56
+                        )
+                    )
+                    .frame(width: 112, height: 112)
+
+                Image(systemName: "sparkles")
+                    .font(.system(size: 36, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x7A66CC))
+            }
+            .padding(.top, 20)
+
+            VStack(spacing: 8) {
+                Text("轻旅 AI")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x7A66CC))
+
+                Text("下一站，想去哪？")
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(inkPrimary)
+
+                Text("告诉我你的旅行想法，一起找到适合你的路线。")
+                    .font(.system(size: 14))
+                    .foregroundStyle(inkMuted)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text("从一个想法开始")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(inkPrimary)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 10)
+
+                ForEach([
+                    "山西五日游",
+                    "想去沿海城市旅游，有什么推荐？",
+                    "周末从\(appState.currentCity.isEmpty ? "西安" : appState.currentCity)出发",
+                    "预算 1500 元，想出去走走"
+                ], id: \.self) { prompt in
+                    Divider().padding(.horizontal, 16)
+                    Button {
+                        Task { await vm.sendUserText(prompt) }
+                    } label: {
+                        HStack {
+                            Text(prompt)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(inkPrimary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(inkMuted)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(height: 50)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+            )
+            .padding(.top, 8)
+        }
+    }
+
     private var headerBar: some View {
         VStack(spacing: 8) {
             HStack {
                 Button(action: { dismiss() }) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppColor.textPrimary)
+                        .foregroundStyle(inkPrimary)
                         .frame(width: 36, height: 36)
-                        .background(AppColor.bgSoft)
+                        .background(Color.white)
                         .clipShape(Circle())
+                        .overlay(Circle().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
 
                 Spacer()
 
-                VStack(spacing: 1) {
-                    Text("轻旅 AI 规划")
-                        .font(AppFont.titleLg)
-                        .foregroundStyle(AppColor.textPrimary)
-                    if !appState.currentCity.isEmpty {
-                        Text("当前出发地：\(appState.currentCity)")
-                            .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.textSecondary)
+                VStack(spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text("轻旅 AI 规划")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(inkPrimary)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0x7A66CC))
                     }
+                    Text(appState.currentCity.isEmpty ? "你的专属旅行搭子" : "出发地 · \(appState.currentCity)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(inkMuted)
                 }
 
                 Spacer()
@@ -168,76 +290,52 @@ public struct AIChatView: View {
                     }) {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(AppColor.textPrimary)
+                            .foregroundStyle(inkPrimary)
                             .frame(width: 36, height: 36)
-                            .background(AppColor.bgSoft)
+                            .background(Color.white)
                             .clipShape(Circle())
+                            .overlay(Circle().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
 
                     Button(action: {
-                        if !vm.latestPlans.isEmpty {
-                            onOpenAllPlans(vm.latestPlans)
-                        }
+                        vm.startNewConversation()
                     }) {
-                        Image(systemName: "square.grid.2x2")
+                        Image(systemName: "plus")
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(vm.latestPlans.isEmpty ? AppColor.textTertiary : AppColor.primary)
+                            .foregroundStyle(inkPrimary)
                             .frame(width: 36, height: 36)
-                            .background(AppColor.bgSoft)
+                            .background(Color.white)
                             .clipShape(Circle())
+                            .overlay(Circle().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-                    .disabled(vm.latestPlans.isEmpty)
                 }
             }
 
-            // Quiet tonal route summary strip (no stacked shadow)
+            // Quiet tonal route summary strip
             if !vm.latestPlans.isEmpty {
                 HStack {
                     Text(vm.routeHeaderSummary)
-                        .font(AppFont.labelMd)
-                        .foregroundStyle(AppColor.textPrimary)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(inkPrimary)
                         .lineLimit(1)
                     Spacer()
                     Text(vm.constraintHeaderSummary)
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(AppColor.textSecondary)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(inkMuted)
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(AppColor.bgSoft)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                .background(Color(hex: 0xEDF3EF))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .padding(.horizontal, AppSpacing.pageMargin)
+        .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 10)
-        .background(.ultraThinMaterial)
-    }
-
-    private var floatingVoiceBubble: some View {
-        HStack(spacing: 10) {
-            Image(systemName: isCancelingVoice ? "xmark.circle.fill" : "waveform")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(isCancelingVoice ? AppColor.error : AppColor.primary)
-
-            Text(speechManager.transcript.isEmpty ? "…" : speechManager.transcript)
-                .font(AppFont.bodyMd)
-                .foregroundStyle(isCancelingVoice ? AppColor.error : AppColor.textPrimary)
-                .lineLimit(3)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(isCancelingVoice ? AppColor.errorContainer : Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
-                .stroke(isCancelingVoice ? AppColor.error.opacity(0.4) : AppColor.borderSubtle, lineWidth: 1)
-        )
-        .shadow(color: AppColor.textPrimary.opacity(0.06), radius: 10, x: 0, y: 4)
+        .background(chatBg.opacity(0.96))
     }
 
     @ViewBuilder
@@ -246,15 +344,15 @@ public struct AIChatView: View {
             HStack {
                 Spacer(minLength: 48)
                 Text(msg.content)
-                    .font(AppFont.bodyMd)
+                    .font(.system(size: 16))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .background(AppColor.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                    .background(brandDark)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         } else {
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
+            VStack(alignment: .leading, spacing: 12) {
                 ForEach(msg.blocks) { block in
                     renderBlock(block)
                 }
@@ -266,18 +364,28 @@ public struct AIChatView: View {
     private func renderBlock(_ block: AgentBlockItem) -> some View {
         switch block.content {
         case .text(let text):
-            Text(text)
-                .font(AppFont.bodyMd)
-                .foregroundStyle(AppColor.textPrimary)
-                .lineSpacing(3)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
-                        .stroke(AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
-                )
+            // 02-route-choice.png / 19-recording.png: AI prose directly on canvas with purple sparkle avatar (no heavy box)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(Color(hex: 0xEFEAFD))
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color(hex: 0x7A66CC))
+                    }
+                    Text("轻旅 AI")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(inkMuted)
+                }
+
+                Text(text)
+                    .font(.system(size: 16))
+                    .foregroundStyle(inkPrimary)
+                    .lineSpacing(5)
+                    .textSelection(.enabled)
+            }
 
         case .intentSummary(let title, let badge, let chips):
             AppCard(padding: 12, style: .subtle) {
@@ -333,31 +441,8 @@ public struct AIChatView: View {
                 Task { await vm.submitWidgetResponse(payload, displayText: display) }
             }
 
-        case .planningProgress(_, _, let message, let stages):
-            AppCard {
-                VStack(alignment: .leading, spacing: AppSpacing.md) {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                            .tint(AppColor.skyBlue)
-                        Text(message)
-                            .font(AppFont.labelLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                    }
-                    FlowLayout(spacing: 6, lineSpacing: 6) {
-                        ForEach(stages) { st in
-                            Text(st.label)
-                                .font(AppFont.labelSm)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(AppColor.onPrimaryContainer)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(AppColor.primaryContainer)
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
-            }
+        case .planningProgress(_, let stage, let message, let stages):
+            AiGeneratingWorkflowCard(currentStage: stage, message: message, stages: stages)
 
         case .planCandidateList(_, let summary, let plans):
             PlanCandidateListSection(
@@ -382,92 +467,13 @@ public struct AIChatView: View {
             )
 
         case .regionRecommendList(let region, let days, let combos):
-            regionRecommendCard(region: region, days: days, combos: combos)
+            RouteChoiceCardView(region: region, days: days, combos: combos) { combo in
+                Task { await vm.selectRegionCombo(combo) }
+            }
 
         case .followupSuggestions(let suggestions):
             followupSuggestionsView(suggestions)
         }
-    }
-
-    private func regionRecommendCard(region: String, days: Int, combos: [RegionComboOption]) -> some View {
-        AppCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("\(region)热门路线")
-                        .font(AppFont.titleLg)
-                        .foregroundStyle(AppColor.textPrimary)
-                    Spacer()
-                    AppTag("\(days)天推荐", tone: .primary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-
-                VStack(spacing: 10) {
-                    ForEach(combos) { combo in
-                        regionComboRow(combo)
-                    }
-                }
-            }
-        }
-    }
-
-    private func regionComboRow(_ combo: RegionComboOption) -> some View {
-        Button {
-            let payload: [String: Any] = [
-                "field": "mustVisit",
-                "values": combo.cities
-            ]
-            Task {
-                await vm.submitWidgetResponse(
-                    payload,
-                    displayText: combo.cities.joined(separator: " → ")
-                )
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(combo.title)
-                        .font(AppFont.labelLg)
-                        .foregroundStyle(AppColor.textPrimary)
-                    Spacer()
-                    Text("\(combo.days)天")
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(AppColor.primary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(AppColor.primaryContainer)
-                        .clipShape(Capsule())
-                }
-
-                Text(combo.reason)
-                    .font(AppFont.bodySm)
-                    .foregroundStyle(AppColor.textSecondary)
-                    .multilineTextAlignment(.leading)
-
-                FlowLayout(spacing: 6, lineSpacing: 6) {
-                    ForEach(combo.cities, id: \.self) { city in
-                        Text(city)
-                            .font(AppFont.labelSm)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(AppColor.bgSoft)
-                            .clipShape(Capsule())
-                    }
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppColor.surfaceCard)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
-                    .stroke(AppColor.borderSubtle, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     private func followupSuggestionsView(_ suggestions: [FollowupSuggestion]) -> some View {
@@ -495,59 +501,99 @@ public struct AIChatView: View {
         }
     }
 
-    // MARK: - Doubao-Style Pure Immersive Floating Composer
-    // Default: one clean glass pill (Tap to type / Press-and-hold directly for voice, zero left toggle clutter).
-    // Typing: TextField with right-side switch back to voice mode or send CTA.
+    // MARK: - Doubao-Style Pure Immersive Floating Composer (V1 Design Kit)
+    // Default: one clean pill (Tap to type / Press-and-hold directly for voice, zero left toggle clutter).
+    // Generating: 08-generating.png live status pill.
+    // Typing: TextField with right-side switch back to voice mode or #21796C send CTA.
     private var bottomInputBar: some View {
         Group {
-            if isVoiceBarMode && vm.inputText.isEmpty && !isInputFocused {
-                HStack(spacing: 10) {
-                    Text(isHoldingVoice ? (isCancelingVoice ? "松开取消" : "松开发送") : "说说你的旅行想法…")
-                        .font(.system(size: 15, weight: isHoldingVoice ? .semibold : .medium))
-                        .foregroundStyle(isHoldingVoice ? .white : AppColor.textSecondary)
+            if vm.isSending {
+                HStack(spacing: 12) {
+                    Text("正在为你规划中…")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(inkMuted)
                         .lineLimit(1)
 
                     Spacer()
 
                     ZStack {
                         Circle()
-                            .fill(isHoldingVoice ? Color.white.opacity(0.25) : Color(hex: 0xB5A8F4).opacity(0.40))
-                            .frame(width: 42, height: 42)
-                        Circle()
-                            .fill(isHoldingVoice ? AnyShapeStyle(Color.white) : AnyShapeStyle(AppColor.aiGradient01))
-                            .frame(width: 34, height: 34)
-                        Image(systemName: isHoldingVoice ? "waveform" : "mic.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(isHoldingVoice ? AppColor.primary : .white)
+                            .fill(accentTeal)
+                            .frame(width: 38, height: 38)
+                        ProgressView()
+                            .tint(.white)
+                            .scaleEffect(0.82)
                     }
                 }
                 .padding(.leading, 18)
                 .padding(.trailing, 7)
                 .frame(height: 52)
+                .background(Color.white)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                .shadow(color: inkPrimary.opacity(0.06), radius: 10, x: 0, y: 3)
+            } else if isVoiceBarMode && vm.inputText.isEmpty && !isInputFocused {
+                HStack(spacing: 10) {
+                    Text(isHoldingVoice ? (isCancelingVoice ? "松开取消" : "松开发送") : "说说你的旅行想法…")
+                        .font(.system(size: 15, weight: isHoldingVoice ? .semibold : .medium))
+                        .foregroundStyle(isHoldingVoice ? .white : inkMuted)
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    ZStack {
+                        if isHoldingVoice {
+                            Circle()
+                                .fill(Color.white.opacity(0.25))
+                                .frame(width: 42, height: 42)
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 34, height: 34)
+                            Image(systemName: "waveform")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(accentTeal)
+                        } else {
+                            Image("home_ai_mic")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 40, height: 40)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                }
+                .padding(.leading, 18)
+                .padding(.trailing, 6)
+                .frame(height: 52)
                 .background(
                     isHoldingVoice
-                        ? AnyShapeStyle(AppColor.aiGradient01)
-                        : AnyShapeStyle(.ultraThinMaterial)
+                        ? AnyShapeStyle(
+                            LinearGradient(
+                                colors: [Color(hex: 0x6F7BF7), Color(hex: 0x21796C)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        : AnyShapeStyle(Color.white)
                 )
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
-                        .stroke(isHoldingVoice ? Color.clear : Color.white.opacity(0.85), lineWidth: 1)
+                        .stroke(isHoldingVoice ? Color.clear : Color(hex: 0xE3EBE6), lineWidth: 1)
                 )
-                .shadow(color: AppColor.textPrimary.opacity(0.10), radius: 14, x: 0, y: 4)
+                .shadow(color: inkPrimary.opacity(0.07), radius: 12, x: 0, y: 4)
                 .contentShape(Capsule())
                 .gesture(holdToSpeakGesture(allowTapToSwitchToText: true))
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("说说你的旅行想法…", text: $vm.inputText, axis: .vertical)
                         .font(.system(size: 16))
-                        .foregroundStyle(AppColor.textPrimary)
+                        .foregroundStyle(inkPrimary)
                         .lineLimit(1...4)
                         .focused($isInputFocused)
                         .submitLabel(.send)
                         .onSubmit { sendCurrentInput() }
                         .padding(.vertical, 10)
-                        .padding(.leading, 14)
+                        .padding(.leading, 16)
 
                     if vm.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Button {
@@ -556,44 +602,42 @@ public struct AIChatView: View {
                                 isVoiceBarMode = true
                             }
                         } label: {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.white)
+                            Image("home_ai_mic")
+                                .resizable()
+                                .scaledToFit()
                                 .frame(width: 38, height: 38)
-                                .background(AppColor.aiGradient01)
-                                .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .padding(.trailing, 6)
-                        .padding(.bottom, 5)
+                        .padding(.bottom, 6)
                     } else {
                         Button(action: sendCurrentInput) {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 38, height: 38)
-                                .background(AppColor.aiGradient01)
+                                .background(accentTeal)
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .disabled(vm.isSending)
                         .padding(.trailing, 6)
-                        .padding(.bottom, 5)
+                        .padding(.bottom, 6)
                     }
                 }
-                .frame(minHeight: 50)
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                .frame(minHeight: 52)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .stroke(Color.white.opacity(0.85), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
                 )
-                .shadow(color: AppColor.textPrimary.opacity(0.10), radius: 14, x: 0, y: 4)
+                .shadow(color: inkPrimary.opacity(0.07), radius: 12, x: 0, y: 4)
             }
         }
-        .padding(.horizontal, AppSpacing.pageMargin)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
     }
 
     private func holdToSpeakGesture(allowTapToSwitchToText: Bool) -> some Gesture {
@@ -780,18 +824,38 @@ private struct PlanCandidateListSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack {
-                Text(summary)
-                    .font(AppFont.bodySm)
-                    .foregroundStyle(AppColor.textSecondary)
-                Spacer()
-                if plans.count >= 2 {
-                    Button("对比方案") {
-                        onOpenAllPlans(filteredPlans)
+        VStack(alignment: .leading, spacing: 14) {
+            // 09-results.png Section Header
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0x7A66CC))
+                        Text("轻旅 AI 为你定制")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0x7A66CC))
                     }
-                    .font(AppFont.labelMd)
-                    .foregroundStyle(AppColor.primary)
+                    Text("\(plans.count) 种出发的可能")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Color(hex: 0x16241F))
+                }
+
+                Spacer()
+
+                if plans.count >= 2 {
+                    Button {
+                        onOpenAllPlans(filteredPlans)
+                    } label: {
+                        Text("对比方案")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0x21796C))
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(Color(hex: 0xE6F3EE))
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -804,13 +868,13 @@ private struct PlanCandidateListSection: View {
                             showAll = false
                         } label: {
                             Text(item.code == "ALL" ? "\(item.label)(\(plans.count))" : item.label)
-                                .font(AppFont.labelSm)
+                                .font(.system(size: 12, weight: .semibold))
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(active ? .white : AppColor.textSecondary)
+                                .foregroundStyle(active ? .white : Color(hex: 0x5B6F67))
                                 .padding(.horizontal, 12)
                                 .frame(height: 30)
-                                .background(active ? AppColor.primary : AppColor.bgSoft)
+                                .background(active ? Color(hex: 0x21796C) : Color(hex: 0xEDF3EF))
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)

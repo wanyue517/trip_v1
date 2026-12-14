@@ -147,8 +147,12 @@ public class RegionRecommendSkill implements AgentSkill {
         if (!modelGateway.isLiveConfigured()) {
             return List.of();
         }
-        String sys = "Return strict JSON object: {\"combos\":[{\"id\":\"c1\",\"title\":\"组合名\",\"tag\":\"古建经典\",\"cities\":[\"太原\",\"平遥\",\"大同\"],\"days\":7,\"reason\":\"一句话亮点\"}]}. "
-                + "Provide 2 to 3 realistic Chinese city combinations for the requested province/region, ordered geographically without backtracking.";
+        List<String> availableDbCities = cityMasterService.listCities(null, null).stream()
+                .map(KbCityProfile::getCityName)
+                .toList();
+        String sys = "Return strict JSON object: {\"combos\":[{\"id\":\"c1\",\"title\":\"组合名\",\"tag\":\"海滨慢游\",\"cities\":[\"青岛\",\"威海\"],\"days\":5,\"reason\":\"一句话亮点\"}]}. "
+                + "Provide 2 to 3 realistic Chinese city combinations for the requested province/theme, ordered geographically without backtracking. "
+                + "Prefer cities from this verified catalog: " + String.join("、", availableDbCities);
         String usr = String.format("Region: %s, Origin: %s, Days: %d, UserText: %s", region, origin, days, userText);
         Optional<String> raw = modelGateway.generateJson(sys, usr);
         if (raw.isEmpty()) {
@@ -183,6 +187,43 @@ public class RegionRecommendSkill implements AgentSkill {
     }
 
     private List<Map<String, Object>> defaultCombosForRegion(String region, int days) {
+        if (region.contains("沿海") || region.contains("海滨") || region.contains("海")) {
+            return List.of(
+                    combo("sea1", "胶东山海环线", "海滨首选", List.of("青岛", "威海", "烟台"), days, "红瓦绿树与蔚蓝海岸线，高铁顺路串联"),
+                    combo("sea2", "闽南海风慢游", "文艺海岛", List.of("厦门", "泉州"), days, "鼓浪屿海风与世遗古城，美食与海景兼得"),
+                    combo("sea3", "北方浪漫看海线", "滨海避暑", List.of("大连", "沈阳"), days, "星海湾跨海大桥与盛京人文轻松衔接")
+            );
+        }
+        if (region.contains("冰雪") || region.contains("看雪")) {
+            return List.of(
+                    combo("snow1", "冰城雪乡经典线", "冬日首选", List.of("哈尔滨", "牡丹江"), days, "圣索菲亚教堂、冰雪大世界与雪乡一线顺游"),
+                    combo("snow2", "东北冰雪山海行", "雪景+海滨", List.of("哈尔滨", "大连"), days, "一次打卡北国冰城与浪漫海滨")
+            );
+        }
+        if (region.contains("古镇") || region.contains("水乡") || region.contains("江浙沪") || region.contains("江南")) {
+            return List.of(
+                    combo("jz1", "宁苏沪经典顺路", "园林都市", List.of("南京", "苏州", "上海"), days, "高铁30分钟一城，不走回头路"),
+                    combo("jz2", "苏杭水乡慢游", "治愈轻松", List.of("苏州", "杭州"), days, "园林与西湖慢节奏度假")
+            );
+        }
+        if (region.contains("古建") || region.contains("人文")) {
+            return List.of(
+                    combo("hist1", "三晋古建经典线", "古建首选", List.of("太原", "平遥", "大同"), days, "高铁串联晋祠、平遥古城与云冈石窟"),
+                    combo("hist2", "盛唐双都人文线", "历史古都", List.of("西安", "洛阳"), days, "兵马俑与龙门石窟，高铁 1.5 小时直达")
+            );
+        }
+        if (region.contains("美食")) {
+            return List.of(
+                    combo("food1", "巴蜀烟火美食线", "吃货首选", List.of("成都", "重庆"), days, "火锅、茶馆、川菜与山城夜市一次吃遍"),
+                    combo("food2", "星城江城嗦粉线", "夜市美食", List.of("长沙", "武汉"), days, "茶颜悦色、小龙虾与汉味过早无缝串联")
+            );
+        }
+        if (region.contains("山水") || region.contains("自然")) {
+            return List.of(
+                    combo("nat1", "彩云之南洱海线", "自然治愈", List.of("昆明", "大理", "丽江"), days, "苍山洱海与玉龙雪山，动车直达不绕路"),
+                    combo("nat2", "桂林阳朔山水线", "山水画卷", List.of("桂林", "长沙"), days, "漓江山水竹筏与悠闲慢节奏")
+            );
+        }
         if (region.contains("山西")) {
             return List.of(
                     combo("sx1", "晋中晋北古建经典线", "古建首选", List.of("太原", "平遥", "大同"), days, "高铁串联晋祠、平遥古城与云冈石窟"),

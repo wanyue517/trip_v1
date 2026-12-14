@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -24,6 +25,16 @@ public class AgentIntentRouter {
             "山西", "云南", "四川", "川西", "江浙沪", "江南", "青海", "甘肃", "贵州",
             "福建", "山东", "东北", "海南", "潮汕", "湘西", "甘南", "皖南",
             "吉林", "辽宁", "陕西", "河南", "河北", "湖北", "湖南", "广东", "江苏", "浙江", "安徽", "江西"
+    );
+
+    private static final Map<String, List<String>> THEME_DISCOVERY_KEYWORDS = Map.of(
+            "沿海海滨", List.of("沿海", "海边", "海滨", "看海", "海岛", "沙滩", "吹海风"),
+            "冰雪看雪", List.of("看雪", "冰雪", "滑雪", "雪乡", "雾凇", "玩雪"),
+            "古镇水乡", List.of("古镇", "水乡", "园林", "小桥流水"),
+            "人文古建", List.of("古建", "古城", "历史", "古都", "博物馆"),
+            "美食烟火", List.of("美食", "吃货", "夜市", "火锅", "小吃"),
+            "山水自然", List.of("山水", "草原", "自然", "徒步", "避暑", "看山"),
+            "亲子休闲", List.of("亲子", "带娃", "带父母", "老人", "轻松度假")
     );
 
     private static final List<String> OUT_OF_SCOPE_KEYWORDS = List.of(
@@ -95,6 +106,18 @@ public class AgentIntentRouter {
 
                 if (!alreadyHasCityInRegion) {
                     return new RouteDecision("SKILL_REGION_RECOMMEND", detectedRegion, null);
+                }
+            }
+
+            // 4b. Open-ended theme/vibe/coastal discovery (e.g. "我想去沿海城市旅游有什么推荐吗")
+            if (merged.getMustVisit() == null || merged.getMustVisit().isEmpty()) {
+                for (Map.Entry<String, List<String>> entry : THEME_DISCOVERY_KEYWORDS.entrySet()) {
+                    if (entry.getValue().stream().anyMatch(text::contains)) {
+                        return new RouteDecision("SKILL_REGION_RECOMMEND", entry.getKey(), null);
+                    }
+                }
+                if (text.contains("推荐") || text.contains("去哪") || text.contains("哪里好玩") || text.contains("适合去")) {
+                    return new RouteDecision("SKILL_REGION_RECOMMEND", "热门目的地", null);
                 }
             }
         }
