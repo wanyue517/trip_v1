@@ -89,6 +89,10 @@ public class TripService {
             trip.setBudgetMax(payload.getBudget().getTotalMax());
         }
         trip.setSourcePlanId(planId);
+        trip.setThemeName(payload.getThemeName());
+        trip.setThemeIllustrationUrl(payload.getThemeIllustrationUrl());
+        trip.setThemeColorHex(payload.getThemeColorHex());
+        trip.setRouteTopology(payload.getRouteTopology() != null ? payload.getRouteTopology() : "OUT_AND_BACK");
         trip.setIdempotencyKey(key);
         trip.setCreatedAt(now);
         trip.setUpdatedAt(now);

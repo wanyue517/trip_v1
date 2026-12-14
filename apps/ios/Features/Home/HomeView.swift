@@ -26,17 +26,9 @@ public struct HomeView: View {
             // Bold atmospheric top-to-bottom ambient background
             ZStack(alignment: .top) {
                 AppColor.bgPage.ignoresSafeArea()
-                LinearGradient(
-                    colors: [
-                        Color(hex: 0xDBEAFE).opacity(0.85),
-                        Color(hex: 0xCCFBF1).opacity(0.45),
-                        AppColor.bgPage
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .frame(height: 360)
-                .ignoresSafeArea(edges: .top)
+                AppColor.aiHeroBackground
+                    .frame(height: 360)
+                    .ignoresSafeArea(edges: .top)
 
                 FlightArcDecoration(tint: AppColor.primary)
                     .frame(height: 160)
@@ -211,12 +203,20 @@ public struct HomeView: View {
     private func activeTripCard(trip: TripDetail) -> some View {
         TicketStubCard {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         PulsingStatusDot(color: AppColor.success)
                         Text(trip.title)
                             .font(AppFont.headlineMd)
                             .foregroundStyle(AppColor.textPrimary)
+                    }
+                    if let theme = trip.themeName, !theme.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            TripThemeBanner(themeName: theme, colorHex: trip.themeColorHex)
+                            if let topo = trip.routeTopology, !topo.isEmpty {
+                                RouteTopologyBadge(topology: topo)
+                            }
+                        }
                     }
                     Text("\(trip.startDate ?? "") · 共 \(trip.totalDays) 天")
                         .font(AppFont.bodySm)

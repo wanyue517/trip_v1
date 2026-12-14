@@ -25,6 +25,10 @@ public class Trip {
     private BigDecimal budgetMin;
     private BigDecimal budgetMax;
     private Long sourcePlanId;
+    private String themeName;
+    private String themeIllustrationUrl;
+    private String themeColorHex;
+    private String routeTopology;
     private String idempotencyKey;
     private Instant createdAt;
     private Instant updatedAt;

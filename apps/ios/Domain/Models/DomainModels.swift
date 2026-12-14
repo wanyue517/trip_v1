@@ -252,6 +252,11 @@ public struct PlanPayload: Codable {
     public let budget: BudgetBreakdown
     public let warnings: [String]
     public let filterTags: [String]?
+    public let routeTopology: String?
+    public let topologyLabel: String?
+    public let themeName: String?
+    public let themeIllustrationUrl: String?
+    public let themeColorHex: String?
     public let verificationLabel: String
 
     public init(
@@ -277,6 +282,11 @@ public struct PlanPayload: Codable {
         budget: BudgetBreakdown,
         warnings: [String],
         filterTags: [String]? = nil,
+        routeTopology: String? = nil,
+        topologyLabel: String? = nil,
+        themeName: String? = nil,
+        themeIllustrationUrl: String? = nil,
+        themeColorHex: String? = nil,
         verificationLabel: String
     ) {
         self.schemaVersion = schemaVersion
@@ -301,6 +311,11 @@ public struct PlanPayload: Codable {
         self.budget = budget
         self.warnings = warnings
         self.filterTags = filterTags
+        self.routeTopology = routeTopology
+        self.topologyLabel = topologyLabel
+        self.themeName = themeName
+        self.themeIllustrationUrl = themeIllustrationUrl
+        self.themeColorHex = themeColorHex
         self.verificationLabel = verificationLabel
     }
 }
@@ -428,8 +443,48 @@ public struct TripDetail: Codable, Identifiable, Hashable {
     public let budgetMin: Double?
     public let budgetMax: Double?
     public let routeSummary: String
+    public let themeName: String?
+    public let themeIllustrationUrl: String?
+    public let themeColorHex: String?
+    public let routeTopology: String?
     public let stops: [CityStopItem]
     public let legs: [TransportLegItem]
+
+    public init(
+        tripId: String,
+        title: String,
+        state: String,
+        currentVersion: Int,
+        startDate: String?,
+        endDate: String?,
+        totalDays: Int,
+        budgetMin: Double?,
+        budgetMax: Double?,
+        routeSummary: String,
+        themeName: String? = nil,
+        themeIllustrationUrl: String? = nil,
+        themeColorHex: String? = nil,
+        routeTopology: String? = nil,
+        stops: [CityStopItem],
+        legs: [TransportLegItem]
+    ) {
+        self.tripId = tripId
+        self.title = title
+        self.state = state
+        self.currentVersion = currentVersion
+        self.startDate = startDate
+        self.endDate = endDate
+        self.totalDays = totalDays
+        self.budgetMin = budgetMin
+        self.budgetMax = budgetMax
+        self.routeSummary = routeSummary
+        self.themeName = themeName
+        self.themeIllustrationUrl = themeIllustrationUrl
+        self.themeColorHex = themeColorHex
+        self.routeTopology = routeTopology
+        self.stops = stops
+        self.legs = legs
+    }
 
     public static func == (lhs: TripDetail, rhs: TripDetail) -> Bool {
         lhs.tripId == rhs.tripId && lhs.currentVersion == rhs.currentVersion

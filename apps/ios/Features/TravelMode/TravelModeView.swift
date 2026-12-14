@@ -232,6 +232,17 @@ public struct TravelModeView: View {
                     .font(AppFont.headlineMd)
                     .foregroundStyle(AppColor.textPrimary)
 
+                if trip.themeName != nil || trip.routeTopology != nil {
+                    FlowLayout(spacing: 6) {
+                        if let theme = trip.themeName, !theme.isEmpty {
+                            TripThemeBanner(themeName: theme, colorHex: trip.themeColorHex)
+                        }
+                        if let topo = trip.routeTopology, !topo.isEmpty {
+                            RouteTopologyBadge(topology: topo)
+                        }
+                    }
+                }
+
                 // Thin functional progress rail
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -287,7 +298,7 @@ public struct TravelModeView: View {
                     .font(AppFont.titleLg)
                     .foregroundStyle(AppColor.textPrimary)
 
-                HStack(spacing: 10) {
+                FlowLayout(spacing: 8) {
                     NavigationLink {
                         InAppNavigationView(
                             destinationName: hubName,
@@ -297,9 +308,11 @@ public struct TravelModeView: View {
                     } label: {
                         Label("导航去出发站", systemImage: "location.north.line.fill")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
                             .background(AppColor.primary)
                             .clipShape(Capsule())
                     }
@@ -313,9 +326,11 @@ public struct TravelModeView: View {
                     } label: {
                         Label("录车次/票价", systemImage: "ticket")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(AppColor.textPrimary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 32)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
                             .background(AppColor.bgSoft)
                             .clipShape(Capsule())
                     }
@@ -342,15 +357,17 @@ public struct TravelModeView: View {
                         .foregroundStyle(AppColor.textSecondary)
                 }
 
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 8) {
                     Button {
                         Task { await triggerCheckin(stop: stop, useGps: true) }
                     } label: {
                         Label("定位打卡", systemImage: "location.fill")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
-                            .frame(height: 32)
+                            .frame(height: 34)
                             .background(AppColor.primary)
                             .clipShape(Capsule())
                     }
@@ -361,9 +378,11 @@ public struct TravelModeView: View {
                     } label: {
                         Label("手动打卡", systemImage: "hand.tap.fill")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(AppColor.primary)
                             .padding(.horizontal, 12)
-                            .frame(height: 32)
+                            .frame(height: 34)
                             .background(AppColor.primaryContainer)
                             .clipShape(Capsule())
                     }
@@ -375,15 +394,15 @@ public struct TravelModeView: View {
                     } label: {
                         Label("记一张", systemImage: "camera.fill")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(AppColor.secondary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 32)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
                             .background(AppColor.secondaryContainer)
                             .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
-
-                    Spacer()
 
                     let navTarget = trip.navigationTarget(for: stop)
                     NavigationLink {
@@ -393,11 +412,15 @@ public struct TravelModeView: View {
                             subtitle: navTarget.subtitle
                         )
                     } label: {
-                        Image(systemName: "location.north.line.fill")
+                        Label("导航", systemImage: "location.north.line.fill")
+                            .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(AppColor.primary)
-                            .frame(width: 32, height: 32)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
                             .background(AppColor.bgSoft)
-                            .clipShape(Circle())
+                            .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }

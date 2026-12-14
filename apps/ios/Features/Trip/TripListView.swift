@@ -36,8 +36,10 @@ public struct TripListView: View {
                                 Text(label)
                                     .font(AppFont.labelMd)
                                     .foregroundStyle(active ? .white : AppColor.textSecondary)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .padding(.horizontal, 14)
-                                    .frame(height: 32)
+                                    .frame(height: 34)
                                     .background(active ? AppColor.primary : Color.white)
                                     .clipShape(Capsule())
                                     .overlay(
@@ -86,15 +88,22 @@ public struct TripListView: View {
                                     }
                                 }
 
-                                HStack(spacing: 8) {
+                                FlowLayout(spacing: 6) {
                                     AppTag(
                                         trip.state == "ACTIVE" ? "进行中" : (trip.state == "COMPLETED" ? "已完成" : "待出发"),
                                         tone: trip.state == "ACTIVE" ? .success : .neutral
                                     )
-                                    Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
-                                        .font(AppFont.bodySm)
-                                        .foregroundStyle(AppColor.textSecondary)
+                                    if let theme = trip.themeName, !theme.isEmpty {
+                                        TripThemeBanner(themeName: theme, colorHex: trip.themeColorHex)
+                                    }
+                                    if let topo = trip.routeTopology, !topo.isEmpty {
+                                        RouteTopologyBadge(topology: topo)
+                                    }
                                 }
+
+                                Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
+                                    .font(AppFont.bodySm)
+                                    .foregroundStyle(AppColor.textSecondary)
                             }
                         } bottom: {
                             HStack(spacing: 6) {
@@ -166,12 +175,19 @@ public struct TripDetailView: View {
                             .font(AppFont.bodyMd)
                             .foregroundStyle(AppColor.textSecondary)
 
-                        HStack(spacing: 12) {
+                        FlowLayout(spacing: 6) {
                             AppTag(trip.state == "ACTIVE" ? "进行中" : "已确认", tone: trip.state == "ACTIVE" ? .success : .neutral)
-                            Text("\(trip.startDate ?? "灵活日期") · \(trip.totalDays)天")
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.textSecondary)
+                            if let theme = trip.themeName, !theme.isEmpty {
+                                TripThemeBanner(themeName: theme, colorHex: trip.themeColorHex)
+                            }
+                            if let topo = trip.routeTopology, !topo.isEmpty {
+                                RouteTopologyBadge(topology: topo)
+                            }
                         }
+
+                        Text("\(trip.startDate ?? "灵活日期") · \(trip.totalDays)天")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(AppColor.textSecondary)
 
                         NavigationLink {
                             TravelModeView(trip: trip)
@@ -277,9 +293,11 @@ public struct TripDetailView: View {
                                                 } label: {
                                                     Label("每日攻略", systemImage: "list.bullet.rectangle.portrait")
                                                         .font(AppFont.labelSm)
+                                                        .lineLimit(1)
+                                                        .fixedSize(horizontal: true, vertical: false)
                                                         .foregroundStyle(AppColor.secondary)
-                                                        .padding(.horizontal, 10)
-                                                        .frame(height: 30)
+                                                        .padding(.horizontal, 12)
+                                                        .frame(height: 32)
                                                         .background(AppColor.secondaryContainer)
                                                         .clipShape(Capsule())
                                                 }
@@ -296,9 +314,10 @@ public struct TripDetailView: View {
                                                 Label(stop.role == "ORIGIN" ? navTarget.name : "导航", systemImage: "location.north.line.fill")
                                                     .font(AppFont.labelSm)
                                                     .lineLimit(1)
+                                                    .fixedSize(horizontal: true, vertical: false)
                                                     .foregroundStyle(AppColor.primary)
-                                                    .padding(.horizontal, 10)
-                                                    .frame(height: 30)
+                                                    .padding(.horizontal, 12)
+                                                    .frame(height: 32)
                                                     .background(AppColor.primaryContainer)
                                                     .clipShape(Capsule())
                                             }

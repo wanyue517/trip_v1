@@ -20,6 +20,10 @@ public class TripDetailVO {
     private BigDecimal budgetMin;
     private BigDecimal budgetMax;
     private String routeSummary;
+    private String themeName;
+    private String themeIllustrationUrl;
+    private String themeColorHex;
+    private String routeTopology;
     private List<CityStopVO> stops;
     private List<TransportLegVO> legs;
     private Instant updatedAt;

@@ -78,16 +78,28 @@ public struct PlanCandidateCardView: View {
                         .fixedSize(horizontal: true, vertical: false)
                 }
 
-                // Second row: plan index, concise highlight tag, total days & duration
-                HStack(spacing: 8) {
+                // Second row: FlowLayout so NO badge/tag can ever clip or overflow!
+                FlowLayout(spacing: 8, lineSpacing: 6) {
                     if let idx = planIndex {
                         Text("方案\(idx)")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
                             .background(AppColor.primary)
                             .clipShape(Capsule())
+                    }
+                    if let theme = plan.payload.themeName, !theme.isEmpty {
+                        TripThemeBanner(
+                            themeName: theme,
+                            illustrationUrl: plan.payload.themeIllustrationUrl,
+                            colorHex: plan.payload.themeColorHex
+                        )
+                    }
+                    if let topo = plan.payload.routeTopology {
+                        RouteTopologyBadge(topology: topo, label: plan.payload.topologyLabel)
                     }
                     if let tag = conciseTag {
                         AppTag(
@@ -97,8 +109,10 @@ public struct PlanCandidateCardView: View {
                     }
                     Text("\(plan.payload.totalDays)天 · 约\(max(1, plan.payload.totalTravelMinutes / 60))h")
                         .font(AppFont.labelSm)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(AppColor.textSecondary)
-                    Spacer()
+                        .padding(.vertical, 5)
                 }
             }
         } bottom: {
@@ -113,36 +127,42 @@ public struct PlanCandidateCardView: View {
                         Button(action: onAdjustPlan) {
                             Label("调整", systemImage: "slider.horizontal.3")
                                 .font(AppFont.labelSm)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(AppColor.primary)
-                                .padding(.horizontal, 10)
-                                .frame(height: 34)
+                                .padding(.horizontal, 12)
+                                .frame(height: 38)
                                 .background(AppColor.primaryContainer)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
                     Button(action: onTapDetail) {
                         Text("详情")
                             .font(AppFont.labelMd)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(AppColor.textPrimary)
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
+                            .padding(.horizontal, 16)
+                            .frame(height: 38)
                             .background(AppColor.bgSoft)
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                     }
                     .buttonStyle(.plain)
 
                     Button(action: onSelectPlan) {
                         Text("选定方案")
                             .font(AppFont.labelMd)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .frame(height: 36)
+                            .padding(.horizontal, 18)
+                            .frame(height: 38)
                             .background(AppColor.primary)
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }

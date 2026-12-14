@@ -414,9 +414,94 @@ public struct TransportModeBadge: View {
         }
         .fixedSize(horizontal: true, vertical: false)
         .foregroundStyle(style.color)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .background(style.color.opacity(0.12))
         .clipShape(Capsule())
+    }
+}
+
+// MARK: - Route Topology Badge (LOOP vs OUT_AND_BACK vs OPEN_JAW)
+public struct RouteTopologyBadge: View {
+    public let topology: String?
+    public let label: String?
+
+    public init(topology: String?, label: String? = nil) {
+        self.topology = topology
+        self.label = label
+    }
+
+    public var body: some View {
+        let code = (topology ?? "OUT_AND_BACK").uppercased()
+        let (icon, text, fg, bg): (String, String, Color, Color) = {
+            switch code {
+            case "LOOP":
+                return ("arrow.triangle.2.circlepath", label ?? "闭环环线", AppColor.secondary, AppColor.secondaryContainer)
+            case "OPEN_JAW":
+                return ("arrow.right", label ?? "单程顺游", AppColor.onLavenderContainer, AppColor.lavenderContainer)
+            default:
+                return ("arrow.left.arrow.right", label ?? "直达往返", AppColor.primary, AppColor.primaryContainer)
+            }
+        }()
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+            Text(text)
+                .font(AppFont.labelSm)
+                .lineLimit(1)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .foregroundStyle(fg)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(bg)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+    }
+}
+
+// MARK: - Trip Theme Atmosphere Header (V2.0 Light Roaming)
+public struct TripThemeBanner: View {
+    public let themeName: String?
+    public let illustrationUrl: String?
+    public let colorHex: String?
+
+    public init(themeName: String?, illustrationUrl: String? = nil, colorHex: String? = nil) {
+        self.themeName = themeName
+        self.illustrationUrl = illustrationUrl
+        self.colorHex = colorHex
+    }
+
+    public var body: some View {
+        if let name = themeName, !name.isEmpty {
+            let accent = Color.fromHexString(colorHex, fallback: AppColor.primary)
+            HStack(spacing: 8) {
+                if let urlStr = illustrationUrl, let url = URL(string: urlStr) {
+                    AsyncImage(url: url) { phase in
+                        if let img = phase.image {
+                            img.resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(accent)
+                        }
+                    }
+                    .frame(width: 24, height: 24)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                } else {
+                    Image(systemName: "leaf.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+                Text(name)
+                    .font(AppFont.labelSm)
+                    .lineLimit(1)
+                    .foregroundStyle(accent)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(accent.opacity(0.11))
+            .clipShape(Capsule())
+        }
     }
 }

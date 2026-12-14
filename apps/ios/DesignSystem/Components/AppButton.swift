@@ -41,7 +41,7 @@ public struct AppButton: View {
                 action()
             }
         }) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 if isLoading {
                     ProgressView()
                         .tint(foregroundColor)
@@ -50,14 +50,15 @@ public struct AppButton: View {
                 Text(title)
                     .font(AppFont.labelLg)
                     .lineLimit(1)
+                    .fixedSize(horizontal: !fullWidth, vertical: false)
                 if let icon, !isLoading {
                     Image(systemName: icon)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                 }
             }
             .foregroundStyle(foregroundColor)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(minHeight: 46)
+            .frame(minHeight: 48)
             .padding(.horizontal, 18)
             .background(backgroundView)
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))

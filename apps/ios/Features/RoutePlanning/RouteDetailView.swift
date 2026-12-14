@@ -18,8 +18,23 @@ public struct RouteDetailView: View {
         let mode: String
         let start: CLLocationCoordinate2D
         let end: CLLocationCoordinate2D
+        let isReturnArc: Bool
+
+        var pathCoordinates: [CLLocationCoordinate2D] {
+            guard isReturnArc else { return [start, end] }
+            // Offset midpoint perpendicularly so outbound & return legs are clearly distinct arcs on the map
+            let dLat = end.latitude - start.latitude
+            let dLon = end.longitude - start.longitude
+            let midLat = (start.latitude + end.latitude) / 2.0 + dLon * 0.14
+            let midLon = (start.longitude + end.longitude) / 2.0 - dLat * 0.14
+            return [start, CLLocationCoordinate2D(latitude: midLat, longitude: midLon), end]
+        }
+
         var midpoint: CLLocationCoordinate2D {
-            CLLocationCoordinate2D(
+            if isReturnArc {
+                return pathCoordinates[1]
+            }
+            return CLLocationCoordinate2D(
                 latitude: (start.latitude + end.latitude) / 2.0,
                 longitude: (start.longitude + end.longitude) / 2.0
             )
@@ -28,7 +43,8 @@ public struct RouteDetailView: View {
 
     private var legSegments: [LegSegment] {
         let nodeByKey = Dictionary(uniqueKeysWithValues: plan.payload.nodes.map { ($0.key, $0) })
-        return plan.payload.legs.compactMap { leg in
+        let isOutAndBack = plan.payload.routeTopology == "OUT_AND_BACK" || plan.payload.legs.count == 2
+        return Array(plan.payload.legs.enumerated()).compactMap { idx, leg in
             guard let fromNode = nodeByKey[leg.fromKey], let toNode = nodeByKey[leg.toKey] else { return nil }
             let start = CLLocationCoordinate2D(
                 latitude: leg.fromHubLat ?? fromNode.latitude,
@@ -38,7 +54,7 @@ public struct RouteDetailView: View {
                 latitude: leg.toHubLat ?? toNode.latitude,
                 longitude: leg.toHubLng ?? toNode.longitude
             )
-            return LegSegment(id: leg.id, mode: leg.mode, start: start, end: end)
+            return LegSegment(id: leg.id, mode: leg.mode, start: start, end: end, isReturnArc: isOutAndBack && idx == 1)
         }
     }
 
@@ -77,13 +93,15 @@ public struct RouteDetailView: View {
     private var summaryHeaderCard: some View {
         AppCard {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                HStack {
+                FlowLayout(spacing: 8, lineSpacing: 6) {
+                    TripThemeBanner(
+                        themeName: plan.payload.themeName,
+                        illustrationUrl: plan.payload.themeIllustrationUrl,
+                        colorHex: plan.payload.themeColorHex
+                    )
+                    RouteTopologyBadge(topology: plan.payload.routeTopology, label: plan.payload.topologyLabel)
                     AppTag(plan.payload.strategyLabel, tone: plan.strategy == "EN_ROUTE_DEPTH" ? .secondary : .primary)
                     AppTag(plan.payload.verificationLabel, tone: .success)
-                    Spacer()
-                    Text("评分 \(String(format: "%.1f", plan.payload.score))")
-                        .font(AppFont.labelMd)
-                        .foregroundStyle(AppColor.primary)
                 }
 
                 // Visual transport chain
@@ -136,10 +154,10 @@ public struct RouteDetailView: View {
             Map(position: $cameraPosition) {
                 ForEach(legSegments) { seg in
                     let style = TransportModeVisual.from(seg.mode)
-                    MapPolyline(coordinates: [seg.start, seg.end])
+                    MapPolyline(coordinates: seg.pathCoordinates)
                         .stroke(
-                            style.color,
-                            style: style.isDashed
+                            seg.isReturnArc ? AppColor.secondary : style.color,
+                            style: (style.isDashed || seg.isReturnArc)
                                 ? StrokeStyle(lineWidth: 3.5, dash: [7, 5])
                                 : StrokeStyle(lineWidth: 3.5)
                         )

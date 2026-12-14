@@ -37,6 +37,7 @@ public class RouteOptimizerService {
     private final CityHubService cityHubService;
     private final CityMasterService cityMasterService;
     private final DynamicIntelligenceService intelligenceService;
+    private final TripThemeResolverService themeResolver;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
@@ -69,7 +70,7 @@ public class RouteOptimizerService {
             int idx = 0;
             for (List<String> cityCombo : expandedProvinceRoutes) {
                 idx++;
-                List<String> ordered = optimizeCityOrder(originName, cityCombo);
+                List<String> ordered = optimizeCityOrder(originName, cityCombo, roundTrip);
                 List<PlanNode> nodes = buildBaseNodes(originName, ordered, totalDays, roundTrip);
                 String label = idx == 1 ? "顺路经典" : (idx == 2 ? "全境深度" : "热门精选");
                 candidates.add(assemblePlan(
@@ -85,7 +86,7 @@ public class RouteOptimizerService {
         }
 
         // 1. Optimize visit order geographically from origin
-        List<String> optimizedMustVisit = optimizeCityOrder(originName, cleanedMustVisit);
+        List<String> optimizedMustVisit = optimizeCityOrder(originName, cleanedMustVisit, roundTrip);
         boolean reordered = !optimizedMustVisit.equals(cleanedMustVisit);
         double primaryDistKm = estimatePrimaryDistanceKm(originName, optimizedMustVisit);
 
@@ -223,7 +224,7 @@ public class RouteOptimizerService {
         combos.add(byPopularity.subList(0, Math.min(cityBudget, byPopularity.size())));
 
         // Combo 2: Nearest-first geographic progression from origin (if different)
-        List<String> geoAll = optimizeCityOrder(originName, byPopularity);
+        List<String> geoAll = optimizeCityOrder(originName, byPopularity, false);
         List<String> nearCombo = geoAll.subList(0, Math.min(cityBudget, geoAll.size()));
         if (!new LinkedHashSet<>(nearCombo).equals(new LinkedHashSet<>(combos.get(0)))) {
             combos.add(nearCombo);
@@ -535,8 +536,24 @@ public class RouteOptimizerService {
         }
         double finalScore = Math.max(40.0, baseScore - advisoryPenaltyTotal * 0.5);
 
+        // Determine route topology (LOOP vs OUT_AND_BACK vs OPEN_JAW) & resolve 5-level Trip Theme
+        List<String> visitCityNames = nodes.stream()
+                .filter(n -> "VISIT".equals(n.getRole()))
+                .map(PlanNode::getName)
+                .toList();
+        boolean returnsToOrigin = nodes.size() >= 2 && "RETURN".equals(nodes.get(nodes.size() - 1).getRole());
+        String routeTopology = !returnsToOrigin
+                ? "OPEN_JAW"
+                : (visitCityNames.size() >= 2 ? "LOOP" : "OUT_AND_BACK");
+        String topologyLabel = switch (routeTopology) {
+            case "LOOP" -> "闭环环线";
+            case "OUT_AND_BACK" -> "直达往返";
+            default -> "单程顺游";
+        };
+        TripThemeResolverService.ResolvedTheme theme = themeResolver.resolveTheme(visitCityNames);
+
         return PlanPayload.builder()
-                .schemaVersion(2)
+                .schemaVersion(3)
                 .intentVersion(intentVersion)
                 .strategy(strategy)
                 .strategyLabel(strategyLabel)
@@ -558,6 +575,11 @@ public class RouteOptimizerService {
                 .budget(budget)
                 .warnings(warnings)
                 .filterTags(filterTags)
+                .routeTopology(routeTopology)
+                .topologyLabel(topologyLabel)
+                .themeName(theme.themeName())
+                .themeIllustrationUrl(theme.illustrationUrl())
+                .themeColorHex(theme.accentColor())
                 .verificationLabel("已核实参考")
                 .build();
     }
@@ -722,7 +744,7 @@ public class RouteOptimizerService {
                 .build();
     }
 
-    private List<String> optimizeCityOrder(String originName, List<String> mustVisit) {
+    private List<String> optimizeCityOrder(String originName, List<String> mustVisit, boolean roundTrip) {
         if (mustVisit == null || mustVisit.size() <= 1) {
             return mustVisit == null ? List.of() : mustVisit;
         }
@@ -756,7 +778,54 @@ public class RouteOptimizerService {
             curLat = bestLat;
             curLon = bestLon;
         }
+        // 2-Opt closed-loop refinement ONLY for round-trip loops (eliminates crossing edges when returning to origin)
+        if (roundTrip && ordered.size() >= 3) {
+            double oLat = originPlace.get().getLatitude();
+            double oLon = originPlace.get().getLongitude();
+            boolean improved = true;
+            int guard = 0;
+            while (improved && guard++ < 16) {
+                improved = false;
+                for (int i = 0; i < ordered.size() - 1; i++) {
+                    for (int k = i + 1; k < ordered.size(); k++) {
+                        List<String> swapped = twoOptSwap(ordered, i, k);
+                        if (closedLoopDistance(oLat, oLon, swapped) + 1.0 < closedLoopDistance(oLat, oLon, ordered)) {
+                            ordered = swapped;
+                            improved = true;
+                        }
+                    }
+                }
+            }
+        }
         return ordered;
+    }
+
+    private List<String> twoOptSwap(List<String> route, int i, int k) {
+        List<String> res = new ArrayList<>(route.subList(0, i));
+        for (int idx = k; idx >= i; idx--) {
+            res.add(route.get(idx));
+        }
+        res.addAll(route.subList(k + 1, route.size()));
+        return res;
+    }
+
+    private double closedLoopDistance(double originLat, double originLon, List<String> cities) {
+        double total = 0.0;
+        double prevLat = originLat;
+        double prevLon = originLon;
+        for (String name : cities) {
+            Optional<PlaceCandidate> c = cityMasterService.findByName(name)
+                    .filter(p -> p.getLatitude() != null && p.getLongitude() != null)
+                    .map(p -> PlaceCandidate.builder().latitude(p.getLatitude()).longitude(p.getLongitude()).build())
+                    .or(() -> mapGateway.findByNameOrCode(name));
+            if (c.isPresent()) {
+                total += haversineKm(prevLat, prevLon, c.get().getLatitude(), c.get().getLongitude());
+                prevLat = c.get().getLatitude();
+                prevLon = c.get().getLongitude();
+            }
+        }
+        total += haversineKm(prevLat, prevLon, originLat, originLon);
+        return total;
     }
 
     private double haversineKm(double lat1, double lon1, double lat2, double lon2) {

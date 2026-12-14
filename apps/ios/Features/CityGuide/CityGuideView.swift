@@ -164,30 +164,34 @@ public struct CityGuideView: View {
                     AppTag(viewModel.stop.province ?? "目的地", tone: .primary)
                 }
 
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 8) {
                     ForEach([("RELAXED", "轻松"), ("MODERATE", "适中"), ("INTENSIVE", "充实")], id: \.0) { code, label in
                         Button {
                             Task { await viewModel.regenerate(pace: code, appState: appState) }
                         } label: {
                             Text(label)
                                 .font(AppFont.labelMd)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(viewModel.selectedPace == code ? .white : AppColor.textSecondary)
-                                .padding(.horizontal, 12)
-                                .frame(height: 32)
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
                                 .background(viewModel.selectedPace == code ? AppColor.primary : AppColor.bgSoft)
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
                     }
-                    Spacer()
+
                     Button {
                         showHotelSheet = true
                     } label: {
                         Label("我的酒店", systemImage: "bed.double.fill")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(AppColor.onLavenderContainer)
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
                             .background(AppColor.lavenderContainer)
                             .clipShape(Capsule())
                     }
@@ -198,7 +202,13 @@ public struct CityGuideView: View {
                     } label: {
                         Label("重新生成", systemImage: "sparkles")
                             .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(AppColor.primary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
+                            .background(AppColor.primaryContainer)
+                            .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -422,9 +432,11 @@ public struct CityGuideView: View {
                         } label: {
                             Label("导航", systemImage: "location.north.line.fill")
                                 .font(AppFont.labelSm)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(AppColor.primary)
-                                .padding(.horizontal, 10)
-                                .frame(height: 28)
+                                .padding(.horizontal, 12)
+                                .frame(height: 30)
                                 .background(AppColor.primaryContainer)
                                 .clipShape(Capsule())
                         }

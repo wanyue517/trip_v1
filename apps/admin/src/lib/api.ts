@@ -151,6 +151,24 @@ export interface CityAggregateVO {
   advisories: DynamicAdvisoryItem[]
 }
 
+export interface TripThemeItem {
+  id: number | string
+  themeCode: string
+  themeName: string
+  subtitle?: string
+  minMatchCount: number
+  priority: number
+  illustrationUrl?: string
+  coverImageUrl?: string
+  accentColor: string
+  enabled: boolean
+}
+
+export interface AdminThemeRow {
+  theme: TripThemeItem
+  cityIds: Array<number | string>
+}
+
 const TOKEN_KEY = 'trip_admin_token'
 const BASE_URL_KEY = 'trip_admin_base_url'
 const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'https://trip.prixz.fun'
@@ -358,6 +376,23 @@ export const adminApi = {
 
   deleteCity(id: number | string) {
     return request<void>(`/api/v1/admin/cities/${id}`, {
+      method: 'DELETE'
+    })
+  },
+
+  listThemes() {
+    return request<AdminThemeRow[]>('/api/v1/admin/themes')
+  },
+
+  saveTheme(payload: Partial<TripThemeItem> & { cityIds?: Array<number | string> }) {
+    return request<TripThemeItem>('/api/v1/admin/themes', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  deleteTheme(id: number | string) {
+    return request<void>(`/api/v1/admin/themes/${id}`, {
       method: 'DELETE'
     })
   }

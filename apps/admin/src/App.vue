@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   LayoutDashboard,
   Building2,
+  Palette,
   Image as ImageIcon,
   MapPin,
   TrainFront,
@@ -24,6 +25,7 @@ const isPublic = computed(() => Boolean(route.meta.public))
 const navItems = [
   { to: '/', label: '概览', icon: LayoutDashboard },
   { to: '/cities', label: '城市中心', icon: Building2 },
+  { to: '/themes', label: '旅程主题', icon: Palette },
   { to: '/banners', label: '首页横幅', icon: ImageIcon },
   { to: '/kb', label: '城市知识库', icon: MapPin },
   { to: '/hubs', label: '交通枢纽', icon: TrainFront },

@@ -67,20 +67,21 @@ public struct AppTag: View {
     }
 
     public var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
             }
             Text(text)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(AppFont.labelSm)
                 .lineLimit(1)
         }
+        .fixedSize(horizontal: true, vertical: false)
         .foregroundStyle(fgColor)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3.5)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .background(bgColor)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
     }
 
     private var fgColor: Color {

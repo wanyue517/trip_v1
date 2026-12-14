@@ -33,6 +33,9 @@ public class KbCityProfile {
     private String tagsJson;
     private String intro;
     private String coverImageUrl;
+    private String illustrationUrl;
+    private String stampIconKey;
+    private String themeColorHex;
     private Boolean enabled;
     private Instant updatedAt;
 }
