@@ -10,350 +10,1484 @@
       "name": "轻旅",
       "source": "stitch_ui/stitch_app/01_login",
       "height": 844,
-      "path": "screens/01_login.svg"
+      "path": "screens/01_login.svg",
+      "layoutPath": "screens/01_login.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/jiangnan.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "02_home",
       "name": "早安，林夏",
       "source": "PRD UI-01 / stitch_ui/stitch_app/02_home / AI V2",
       "height": 936,
-      "path": "screens/02_home.svg"
+      "path": "screens/02_home.svg",
+      "layoutPath": "screens/02_home.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/jiangnan.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/spark.svg",
+        "assets/icons/mic.svg",
+        "assets/icons/pin.svg",
+        "assets/icons/camera.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "03_ai_chat",
       "name": "轻旅 AI 规划",
       "source": "PRD UI-02 / stitch_ui/stitch_app/03_aichat_ai",
       "height": 844,
-      "path": "screens/03_ai_chat.svg"
+      "path": "screens/03_ai_chat.svg",
+      "layoutPath": "screens/03_ai_chat.md",
+      "assets": [
+        {
+          "id": "train",
+          "x": 24,
+          "y": 450,
+          "w": 342,
+          "h": 82,
+          "path": "assets/illustrations/train.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/train.svg",
+        "assets/icons/spark.svg",
+        "assets/icons/mic.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "04_all_plans",
       "name": "全部规划",
       "source": "PRD UI-03 / stitch_ui/stitch_app/04_allplans",
       "height": 1117,
-      "path": "screens/04_all_plans.svg"
+      "path": "screens/04_all_plans.svg",
+      "layoutPath": "screens/04_all_plans.md",
+      "assets": [
+        {
+          "id": "train",
+          "x": 24,
+          "y": 339,
+          "w": 342,
+          "h": 82,
+          "path": "assets/illustrations/train.svg"
+        },
+        {
+          "id": "plane",
+          "x": 24,
+          "y": 567,
+          "w": 342,
+          "h": 82,
+          "path": "assets/illustrations/plane.svg"
+        },
+        {
+          "id": "jiangnan",
+          "x": 24,
+          "y": 795,
+          "w": 342,
+          "h": 82,
+          "path": "assets/illustrations/jiangnan.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/train.svg",
+        "assets/icons/plane.svg",
+        "assets/icons/pin.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 134,
+          "w": 354,
+          "h": 143
+        }
+      ]
     },
     {
       "id": "05_compare",
       "name": "方案比较",
       "source": "PRD UI-04 / stitch_ui/stitch_app/05_plancompare",
       "height": 882,
-      "path": "screens/05_compare.svg"
+      "path": "screens/05_compare.svg",
+      "layoutPath": "screens/05_compare.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/train.svg",
+        "assets/icons/wallet.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "06_route_detail",
       "name": "路线详情",
       "source": "PRD UI-05 / stitch_ui/stitch_app/06_routedetail",
       "height": 1362,
-      "path": "screens/06_route_detail.svg"
+      "path": "screens/06_route_detail.svg",
+      "layoutPath": "screens/06_route_detail.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 621,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "suzhou",
+          "x": 26,
+          "y": 722,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/suzhou.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 26,
+          "y": 823,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/shanghai.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/train.svg",
+        "assets/icons/wallet.svg",
+        "assets/icons/pin.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 423,
+          "w": 354,
+          "h": 143
+        }
+      ]
     },
     {
       "id": "07_trips",
       "name": "我的行程",
       "source": "PRD UI-06 / stitch_ui/stitch_app/07_trips",
       "height": 844,
-      "path": "screens/07_trips.svg"
+      "path": "screens/07_trips.svg",
+      "layoutPath": "screens/07_trips.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 26,
+          "y": 209,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 26,
+          "y": 310,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/shanghai.svg"
+        },
+        {
+          "id": "panda",
+          "x": 26,
+          "y": 411,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/panda.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/list.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "08_trip_overview",
       "name": "行程总览",
       "source": "PRD UI-07 / stitch_ui/stitch_app/08_tripdetail",
       "height": 1312,
-      "path": "screens/08_trip_overview.svg"
+      "path": "screens/08_trip_overview.svg",
+      "layoutPath": "screens/08_trip_overview.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 280,
+          "y": 993,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "suzhou",
+          "x": 280,
+          "y": 1101,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/suzhou.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 280,
+          "y": 1209,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/shanghai.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/list.svg",
+        "assets/icons/wallet.svg",
+        "assets/icons/share.svg",
+        "assets/icons/train.svg",
+        "assets/icons/nav.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 717,
+          "w": 354,
+          "h": 143
+        }
+      ]
     },
     {
       "id": "09_destination_explore",
       "name": "目的地探索",
       "source": "stitch_ui/stitch_app/09_destinationexplore",
       "height": 923,
-      "path": "screens/09_destination_explore.svg"
+      "path": "screens/09_destination_explore.svg",
+      "layoutPath": "screens/09_destination_explore.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 201,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 451,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "suzhou",
+          "x": 26,
+          "y": 552,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/suzhou.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 26,
+          "y": 653,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/shanghai.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/pin.svg",
+        "assets/icons/bed.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "10_transport_stay",
       "name": "交通与住宿",
       "source": "PRD UI-09 / stitch_ui/stitch_app/10_transportstay / V3",
       "height": 948,
-      "path": "screens/10_transport_stay.svg"
+      "path": "screens/10_transport_stay.svg",
+      "layoutPath": "screens/10_transport_stay.md",
+      "assets": [
+        {
+          "id": "hotel",
+          "x": 26,
+          "y": 589,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/hotel.svg"
+        },
+        {
+          "id": "suzhou",
+          "x": 26,
+          "y": 690,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/suzhou.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/train.svg",
+        "assets/icons/bed.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "11_checklist",
       "name": "行前清单",
       "source": "PRD UI-16 / stitch_ui/stitch_app/11_packingchecklist",
       "height": 946,
-      "path": "screens/11_checklist.svg"
+      "path": "screens/11_checklist.svg",
+      "layoutPath": "screens/11_checklist.md",
+      "assets": [
+        {
+          "id": "train",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/train.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/list.svg",
+        "assets/icons/check.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "12_travel_mode",
       "name": "今日行程",
       "source": "PRD UI-10 / stitch_ui/stitch_app/12_travelmode / V3",
       "height": 1211,
-      "path": "screens/12_travel_mode.svg"
+      "path": "screens/12_travel_mode.svg",
+      "layoutPath": "screens/12_travel_mode.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 18,
+          "y": 124,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 280,
+          "y": 751,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 280,
+          "y": 859,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "food",
+          "x": 280,
+          "y": 967,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/food.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/nav.svg",
+        "assets/icons/camera.svg",
+        "assets/icons/food.svg",
+        "assets/icons/check.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 474,
+          "w": 354,
+          "h": 110
+        }
+      ]
     },
     {
       "id": "13_change_preview",
       "name": "变更预览",
       "source": "PRD UI-11 / stitch_ui/stitch_app/13_changepreview",
       "height": 1003,
-      "path": "screens/13_change_preview.svg"
+      "path": "screens/13_change_preview.svg",
+      "layoutPath": "screens/13_change_preview.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 224,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 325,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "museum",
+          "x": 26,
+          "y": 426,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/museum.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/check.svg",
+        "assets/icons/lock.svg",
+        "assets/icons/spark.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "14_checkin",
       "name": "记录这次打卡",
       "source": "PRD UI-12 / stitch_ui/stitch_app/14_checkinedit",
       "height": 921,
-      "path": "screens/14_checkin.svg"
+      "path": "screens/14_checkin.svg",
+      "layoutPath": "screens/14_checkin.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 18,
+          "y": 502,
+          "w": 110,
+          "h": 100,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 138,
+          "y": 502,
+          "w": 110,
+          "h": 100,
+          "path": "assets/illustrations/shanghai.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/camera.svg",
+        "assets/icons/pin.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "15_footprints",
       "name": "旅行足迹",
       "source": "PRD UI-13 / stitch_ui/stitch_app/15_footprints",
       "height": 926,
-      "path": "screens/15_footprints.svg"
+      "path": "screens/15_footprints.svg",
+      "layoutPath": "screens/15_footprints.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 26,
+          "y": 555,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "panda",
+          "x": 26,
+          "y": 656,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/panda.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 757,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/pin.svg",
+        "assets/icons/camera.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 177,
+          "w": 354,
+          "h": 218
+        }
+      ]
     },
     {
       "id": "16_album",
       "name": "旅行相册",
       "source": "PRD UI-14 / stitch_ui/stitch_app/16_travelalbum",
       "height": 1046,
-      "path": "screens/16_album.svg"
+      "path": "screens/16_album.svg",
+      "layoutPath": "screens/16_album.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 504,
+          "w": 171,
+          "h": 116,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "food",
+          "x": 201,
+          "y": 504,
+          "w": 171,
+          "h": 116,
+          "path": "assets/illustrations/food.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 18,
+          "y": 657,
+          "w": 171,
+          "h": 116,
+          "path": "assets/illustrations/shanghai.svg"
+        },
+        {
+          "id": "suzhou",
+          "x": 201,
+          "y": 657,
+          "w": 171,
+          "h": 116,
+          "path": "assets/illustrations/suzhou.svg"
+        },
+        {
+          "id": "panda",
+          "x": 18,
+          "y": 810,
+          "w": 171,
+          "h": 116,
+          "path": "assets/illustrations/panda.svg"
+        },
+        {
+          "id": "train",
+          "x": 201,
+          "y": 810,
+          "w": 171,
+          "h": 116,
+          "path": "assets/illustrations/train.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/camera.svg",
+        "assets/icons/pin.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "17_profile",
       "name": "我的",
       "source": "PRD UI-17 / stitch_ui/stitch_app/17_profile",
       "height": 1189,
-      "path": "screens/17_profile.svg"
+      "path": "screens/17_profile.svg",
+      "layoutPath": "screens/17_profile.md",
+      "assets": [
+        {
+          "id": "journey",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/journey.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/share.svg",
+        "assets/icons/cloud.svg",
+        "assets/icons/wallet.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "18_share",
       "name": "共享管理",
       "source": "PRD UI-15 / stitch_ui/stitch_app/18_sharemanage",
       "height": 940,
-      "path": "screens/18_share.svg"
+      "path": "screens/18_share.svg",
+      "layoutPath": "screens/18_share.md",
+      "assets": [
+        {
+          "id": "journey",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/journey.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/share.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "19_offline",
       "name": "离线行程",
       "source": "PRD UI-18 / stitch_ui/stitch_app/19_offlinetrips / V3",
       "height": 844,
-      "path": "screens/19_offline.svg"
+      "path": "screens/19_offline.svg",
+      "layoutPath": "screens/19_offline.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/cloud.svg",
+        "assets/icons/check.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "20_maintenance",
       "name": "系统维护与额度",
       "source": "PRD UI-19 / stitch_ui/stitch_app/20_maintenance",
       "height": 898,
-      "path": "screens/20_maintenance.svg"
+      "path": "screens/20_maintenance.svg",
+      "layoutPath": "screens/20_maintenance.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/lock.svg",
+        "assets/icons/share.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "21_city_guide",
       "name": "南京 · 城市攻略",
       "source": "PRD UI-08 / UI规范9.5 / V3",
       "height": 1618,
-      "path": "screens/21_city_guide.svg"
+      "path": "screens/21_city_guide.svg",
+      "layoutPath": "screens/21_city_guide.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 280,
+          "y": 888,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "food",
+          "x": 280,
+          "y": 996,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/food.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 280,
+          "y": 1104,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "food",
+          "x": 280,
+          "y": 1212,
+          "w": 88,
+          "h": 65,
+          "path": "assets/illustrations/food.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/bed.svg",
+        "assets/icons/spark.svg",
+        "assets/icons/nav.svg",
+        "assets/icons/food.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 514,
+          "w": 354,
+          "h": 116
+        }
+      ]
     },
     {
       "id": "22_map_overview",
       "name": "路线地图",
       "source": "UI规范9.7",
       "height": 844,
-      "path": "screens/22_map_overview.svg"
+      "path": "screens/22_map_overview.svg",
+      "layoutPath": "screens/22_map_overview.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 609,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/pin.svg",
+        "assets/icons/nav.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 143,
+          "w": 354,
+          "h": 350
+        }
+      ]
     },
     {
       "id": "23_voice_capture",
       "name": "说说你的旅行想法",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/23_voice_capture.svg"
+      "path": "screens/23_voice_capture.svg",
+      "layoutPath": "screens/23_voice_capture.md",
+      "assets": [
+        {
+          "id": "plane",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/plane.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/mic.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "24_chat_history",
       "name": "历史对话",
       "source": "PRD UI-02 / FR-AI-01",
       "height": 844,
-      "path": "screens/24_chat_history.svg"
+      "path": "screens/24_chat_history.svg",
+      "layoutPath": "screens/24_chat_history.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/spark.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "25_location_picker",
       "name": "选择出发地",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/25_location_picker.svg"
+      "path": "screens/25_location_picker.svg",
+      "layoutPath": "screens/25_location_picker.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/pin.svg",
+        "assets/icons/nav.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 201,
+          "w": 354,
+          "h": 230
+        }
+      ]
     },
     {
       "id": "26_date_picker",
       "name": "旅行日期",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/26_date_picker.svg"
+      "path": "screens/26_date_picker.svg",
+      "layoutPath": "screens/26_date_picker.md",
+      "assets": [],
+      "icons": [],
+      "mapSlots": []
     },
     {
       "id": "27_preferences",
       "name": "完善旅行偏好",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/27_preferences.svg"
+      "path": "screens/27_preferences.svg",
+      "layoutPath": "screens/27_preferences.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/lock.svg",
+        "assets/icons/train.svg",
+        "assets/icons/plane.svg",
+        "assets/icons/car.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "28_planning_progress",
       "name": "正在规划旅行",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/28_planning_progress.svg"
+      "path": "screens/28_planning_progress.svg",
+      "layoutPath": "screens/28_planning_progress.md",
+      "assets": [
+        {
+          "id": "train",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/train.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/spark.svg",
+        "assets/icons/check.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "29_region_recommend",
       "name": "发现目的地",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/29_region_recommend.svg"
+      "path": "screens/29_region_recommend.svg",
+      "layoutPath": "screens/29_region_recommend.md",
+      "assets": [
+        {
+          "id": "jiangnan",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/jiangnan.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 316,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "suzhou",
+          "x": 26,
+          "y": 417,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/suzhou.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 26,
+          "y": 518,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/shanghai.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/pin.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "30_destination_compare",
       "name": "想去哪一站？",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/30_destination_compare.svg"
+      "path": "screens/30_destination_compare.svg",
+      "layoutPath": "screens/30_destination_compare.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 142,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "suzhou",
+          "x": 26,
+          "y": 243,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/suzhou.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/train.svg",
+        "assets/icons/wallet.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "31_feasibility",
       "name": "调整旅行条件",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/31_feasibility.svg"
+      "path": "screens/31_feasibility.svg",
+      "layoutPath": "screens/31_feasibility.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/spark.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "32_hotel_anchor",
       "name": "设定我的酒店",
       "source": "全链路 V3 / FR-CITY-03",
       "height": 844,
-      "path": "screens/32_hotel_anchor.svg"
+      "path": "screens/32_hotel_anchor.svg",
+      "layoutPath": "screens/32_hotel_anchor.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/bed.svg",
+        "assets/icons/lock.svg",
+        "assets/icons/pin.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 158,
+          "w": 354,
+          "h": 210
+        }
+      ]
     },
     {
       "id": "33_poi_picker",
       "name": "替换或添加景点",
       "source": "全链路 V3",
       "height": 844,
-      "path": "screens/33_poi_picker.svg"
+      "path": "screens/33_poi_picker.svg",
+      "layoutPath": "screens/33_poi_picker.md",
+      "assets": [
+        {
+          "id": "museum",
+          "x": 26,
+          "y": 342,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/museum.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 443,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "food",
+          "x": 26,
+          "y": 544,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/food.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/pin.svg",
+        "assets/icons/food.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 201,
+          "w": 354,
+          "h": 120
+        }
+      ]
     },
     {
       "id": "34_itinerary_edit",
       "name": "编辑第1天行程",
       "source": "PRD UI-08 / FR-CITY-02",
       "height": 844,
-      "path": "screens/34_itinerary_edit.svg"
+      "path": "screens/34_itinerary_edit.svg",
+      "layoutPath": "screens/34_itinerary_edit.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "35_item_actions",
       "name": "行程操作",
       "source": "PRD UI-08 / FR-CITY-02",
       "height": 844,
-      "path": "screens/35_item_actions.svg"
+      "path": "screens/35_item_actions.svg",
+      "layoutPath": "screens/35_item_actions.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/nanjing.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/lock.svg",
+        "assets/icons/spark.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "36_booking_edit",
       "name": "记录实际订单",
       "source": "全链路 V3 / FR-TRIP-03",
       "height": 844,
-      "path": "screens/36_booking_edit.svg"
+      "path": "screens/36_booking_edit.svg",
+      "layoutPath": "screens/36_booking_edit.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/train.svg",
+        "assets/icons/bed.svg",
+        "assets/icons/wallet.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "37_plan_refine",
       "name": "调整当前方案",
       "source": "全链路 V3 / AI V2",
       "height": 844,
-      "path": "screens/37_plan_refine.svg"
+      "path": "screens/37_plan_refine.svg",
+      "layoutPath": "screens/37_plan_refine.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/spark.svg",
+        "assets/icons/mic.svg",
+        "assets/icons/train.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "38_plan_b",
       "name": "雨天备选方案",
       "source": "全链路 V3 / FR-EXEC-05",
       "height": 844,
-      "path": "screens/38_plan_b.svg"
+      "path": "screens/38_plan_b.svg",
+      "layoutPath": "screens/38_plan_b.md",
+      "assets": [
+        {
+          "id": "museum",
+          "x": 26,
+          "y": 224,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/museum.svg"
+        },
+        {
+          "id": "food",
+          "x": 26,
+          "y": 325,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/food.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/spark.svg",
+        "assets/icons/food.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "39_expenses",
       "name": "旅行账本",
       "source": "全链路 V3 / FR-TRIP-03",
       "height": 844,
-      "path": "screens/39_expenses.svg"
+      "path": "screens/39_expenses.svg",
+      "layoutPath": "screens/39_expenses.md",
+      "assets": [
+        {
+          "id": "journey",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/journey.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/wallet.svg",
+        "assets/icons/train.svg",
+        "assets/icons/bed.svg",
+        "assets/icons/food.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "40_aa_settlement",
       "name": "AA 结算",
       "source": "全链路 V3",
       "height": 844,
-      "path": "screens/40_aa_settlement.svg"
+      "path": "screens/40_aa_settlement.svg",
+      "layoutPath": "screens/40_aa_settlement.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/wallet.svg",
+        "assets/icons/share.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "41_trip_recap",
       "name": "旅程回顾",
       "source": "全链路 V3",
       "height": 906,
-      "path": "screens/41_trip_recap.svg"
+      "path": "screens/41_trip_recap.svg",
+      "layoutPath": "screens/41_trip_recap.md",
+      "assets": [
+        {
+          "id": "journey",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/journey.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 570,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 26,
+          "y": 671,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/shanghai.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/camera.svg",
+        "assets/icons/wallet.svg",
+        "assets/icons/share.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "42_drive_plan",
       "name": "自驾路线",
       "source": "全链路 V3",
       "height": 917,
-      "path": "screens/42_drive_plan.svg"
+      "path": "screens/42_drive_plan.svg",
+      "layoutPath": "screens/42_drive_plan.md",
+      "assets": [
+        {
+          "id": "road",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/road.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/car.svg",
+        "assets/icons/wallet.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 308,
+          "w": 354,
+          "h": 143
+        }
+      ]
     },
     {
       "id": "43_photo_import",
       "name": "确认照片信息",
       "source": "PRD UI-14 / FR-MEMORY-02",
       "height": 844,
-      "path": "screens/43_photo_import.svg"
+      "path": "screens/43_photo_import.svg",
+      "layoutPath": "screens/43_photo_import.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 142,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "shanghai",
+          "x": 26,
+          "y": 403,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/shanghai.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/camera.svg",
+        "assets/icons/pin.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "44_empty_error",
       "name": "暂时无法完成规划",
       "source": "UI规范10 / FR-AI-03",
       "height": 844,
-      "path": "screens/44_empty_error.svg"
+      "path": "screens/44_empty_error.svg",
+      "layoutPath": "screens/44_empty_error.md",
+      "assets": [
+        {
+          "id": "plane",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/plane.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/spark.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "45_intent_summary",
       "name": "确认旅行条件",
       "source": "PRD UI-02 / FR-AI-02",
       "height": 844,
-      "path": "screens/45_intent_summary.svg"
+      "path": "screens/45_intent_summary.svg",
+      "layoutPath": "screens/45_intent_summary.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/pin.svg",
+        "assets/icons/wallet.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "46_checkin_detail",
       "name": "打卡详情",
       "source": "PRD UI-12 / FR-MEMORY-01",
       "height": 844,
-      "path": "screens/46_checkin_detail.svg"
+      "path": "screens/46_checkin_detail.svg",
+      "layoutPath": "screens/46_checkin_detail.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 316,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/camera.svg",
+        "assets/icons/pin.svg",
+        "assets/icons/lock.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "47_city_footprint",
       "name": "南京 · 城市足迹",
       "source": "PRD UI-13 / FR-MEMORY-03",
       "height": 901,
-      "path": "screens/47_city_footprint.svg"
+      "path": "screens/47_city_footprint.svg",
+      "layoutPath": "screens/47_city_footprint.md",
+      "assets": [
+        {
+          "id": "nanjing",
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 137,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 624,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        },
+        {
+          "id": "nanjing",
+          "x": 26,
+          "y": 725,
+          "w": 92,
+          "h": 75,
+          "path": "assets/illustrations/nanjing.svg"
+        }
+      ],
+      "icons": [
+        "assets/icons/pin.svg",
+        "assets/icons/camera.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 389,
+          "w": 354,
+          "h": 180
+        }
+      ]
     },
     {
       "id": "48_privacy_settings",
       "name": "隐私与数据",
       "source": "PRD UI-17 / FR-SHARE-03",
       "height": 844,
-      "path": "screens/48_privacy_settings.svg"
+      "path": "screens/48_privacy_settings.svg",
+      "layoutPath": "screens/48_privacy_settings.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/lock.svg",
+        "assets/icons/camera.svg",
+        "assets/icons/pin.svg",
+        "assets/icons/cloud.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "49_ai_import",
       "name": "导入旅行攻略",
       "source": "AI V2 / 排期消息协议",
       "height": 844,
-      "path": "screens/49_ai_import.svg"
+      "path": "screens/49_ai_import.svg",
+      "layoutPath": "screens/49_ai_import.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/spark.svg",
+        "assets/icons/pin.svg"
+      ],
+      "mapSlots": []
     },
     {
       "id": "50_navigation",
       "name": "前往下一站",
       "source": "PRD UI-10 / FR-EXEC-03",
       "height": 844,
-      "path": "screens/50_navigation.svg"
+      "path": "screens/50_navigation.svg",
+      "layoutPath": "screens/50_navigation.md",
+      "assets": [],
+      "icons": [
+        "assets/icons/nav.svg",
+        "assets/icons/car.svg",
+        "assets/icons/pin.svg"
+      ],
+      "mapSlots": [
+        {
+          "x": 18,
+          "y": 100,
+          "w": 354,
+          "h": 320
+        }
+      ]
     }
-  ]
+  ],
+  "layoutSpecificationVersion": "2.1",
+  "layoutGuide": "LAYOUT_GUIDE.md",
+  "layoutDescriptionCount": 50,
+  "assetsManifest": "assets/manifest.json",
+  "uiStandard": "UI_STANDARD.md",
+  "designTokens": "DESIGN_TOKENS.json",
+  "artwork": "12 original independent vector illustrations; 16 independent icons"
 }

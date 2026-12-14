@@ -1,0 +1,268 @@
+{
+  "version": "2.1",
+  "license": "Repository-original design assets; not actual destination photography",
+  "illustrations": [
+    {
+      "id": "jiangnan",
+      "name": "江南水巷",
+      "path": "illustrations/jiangnan.svg",
+      "usage": "江南主题头图、古城与水乡兜底",
+      "screens": [
+        "01_login",
+        "02_home",
+        "04_all_plans",
+        "06_route_detail",
+        "07_trips",
+        "08_trip_overview",
+        "09_destination_explore",
+        "15_footprints",
+        "16_album",
+        "29_region_recommend"
+      ]
+    },
+    {
+      "id": "nanjing",
+      "name": "金陵古城",
+      "path": "illustrations/nanjing.svg",
+      "usage": "南京、古都、历史景点",
+      "screens": [
+        "06_route_detail",
+        "08_trip_overview",
+        "09_destination_explore",
+        "12_travel_mode",
+        "13_change_preview",
+        "14_checkin",
+        "15_footprints",
+        "21_city_guide",
+        "22_map_overview",
+        "29_region_recommend",
+        "30_destination_compare",
+        "33_poi_picker",
+        "35_item_actions",
+        "41_trip_recap",
+        "43_photo_import",
+        "46_checkin_detail",
+        "47_city_footprint"
+      ]
+    },
+    {
+      "id": "suzhou",
+      "name": "苏州园林",
+      "path": "illustrations/suzhou.svg",
+      "usage": "苏州园林、江南园林",
+      "screens": [
+        "06_route_detail",
+        "08_trip_overview",
+        "09_destination_explore",
+        "10_transport_stay",
+        "16_album",
+        "29_region_recommend",
+        "30_destination_compare"
+      ]
+    },
+    {
+      "id": "shanghai",
+      "name": "上海天际线",
+      "path": "illustrations/shanghai.svg",
+      "usage": "上海、都市主题",
+      "screens": [
+        "06_route_detail",
+        "07_trips",
+        "08_trip_overview",
+        "09_destination_explore",
+        "14_checkin",
+        "16_album",
+        "29_region_recommend",
+        "41_trip_recap",
+        "43_photo_import"
+      ]
+    },
+    {
+      "id": "train",
+      "name": "高铁漫游",
+      "path": "illustrations/train.svg",
+      "usage": "高铁方案票券、行前清单、规划进度",
+      "screens": [
+        "03_ai_chat",
+        "04_all_plans",
+        "11_checklist",
+        "16_album",
+        "28_planning_progress"
+      ]
+    },
+    {
+      "id": "plane",
+      "name": "云端飞行",
+      "path": "illustrations/plane.svg",
+      "usage": "飞机方案票券、语音、异常",
+      "screens": [
+        "04_all_plans",
+        "23_voice_capture",
+        "44_empty_error"
+      ]
+    },
+    {
+      "id": "panda",
+      "name": "竹林熊猫",
+      "path": "illustrations/panda.svg",
+      "usage": "成都、自然与亲子旅行",
+      "screens": [
+        "07_trips",
+        "15_footprints",
+        "16_album"
+      ]
+    },
+    {
+      "id": "food",
+      "name": "旅行美食",
+      "path": "illustrations/food.svg",
+      "usage": "餐饮时间轴、室内美食备选",
+      "screens": [
+        "12_travel_mode",
+        "16_album",
+        "21_city_guide",
+        "33_poi_picker",
+        "38_plan_b"
+      ]
+    },
+    {
+      "id": "hotel",
+      "name": "旅途小住",
+      "path": "illustrations/hotel.svg",
+      "usage": "住宿片区与酒店候选",
+      "screens": [
+        "10_transport_stay"
+      ]
+    },
+    {
+      "id": "journey",
+      "name": "一起出发",
+      "path": "illustrations/journey.svg",
+      "usage": "共享、旅行身份、账本与旅行纪念",
+      "screens": [
+        "17_profile",
+        "18_share",
+        "39_expenses",
+        "41_trip_recap"
+      ]
+    },
+    {
+      "id": "road",
+      "name": "沿途自驾",
+      "path": "illustrations/road.svg",
+      "usage": "自驾路线头图",
+      "screens": [
+        "42_drive_plan"
+      ]
+    },
+    {
+      "id": "museum",
+      "name": "人文博物馆",
+      "path": "illustrations/museum.svg",
+      "usage": "博物馆、室内景点",
+      "screens": [
+        "13_change_preview",
+        "33_poi_picker",
+        "38_plan_b"
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "id": "train",
+      "name": "高铁",
+      "path": "icons/train.svg",
+      "color": "#2865DA"
+    },
+    {
+      "id": "plane",
+      "name": "飞机",
+      "path": "icons/plane.svg",
+      "color": "#2865DA"
+    },
+    {
+      "id": "bed",
+      "name": "住宿",
+      "path": "icons/bed.svg",
+      "color": "#7251C2"
+    },
+    {
+      "id": "food",
+      "name": "餐饮",
+      "path": "icons/food.svg",
+      "color": "#B9512A"
+    },
+    {
+      "id": "pin",
+      "name": "地点",
+      "path": "icons/pin.svg",
+      "color": "#087D68"
+    },
+    {
+      "id": "camera",
+      "name": "拍照",
+      "path": "icons/camera.svg",
+      "color": "#087D68"
+    },
+    {
+      "id": "wallet",
+      "name": "账本",
+      "path": "icons/wallet.svg",
+      "color": "#087D68"
+    },
+    {
+      "id": "list",
+      "name": "清单",
+      "path": "icons/list.svg",
+      "color": "#2865DA"
+    },
+    {
+      "id": "share",
+      "name": "同行",
+      "path": "icons/share.svg",
+      "color": "#7251C2"
+    },
+    {
+      "id": "spark",
+      "name": "AI",
+      "path": "icons/spark.svg",
+      "color": "#7251C2"
+    },
+    {
+      "id": "mic",
+      "name": "语音",
+      "path": "icons/mic.svg",
+      "color": "#7251C2"
+    },
+    {
+      "id": "nav",
+      "name": "导航",
+      "path": "icons/nav.svg",
+      "color": "#2865DA"
+    },
+    {
+      "id": "car",
+      "name": "自驾",
+      "path": "icons/car.svg",
+      "color": "#2865DA"
+    },
+    {
+      "id": "cloud",
+      "name": "离线",
+      "path": "icons/cloud.svg",
+      "color": "#087D68"
+    },
+    {
+      "id": "lock",
+      "name": "锁定",
+      "path": "icons/lock.svg",
+      "color": "#64758B"
+    },
+    {
+      "id": "check",
+      "name": "完成",
+      "path": "icons/check.svg",
+      "color": "#087D68"
+    }
+  ]
+}

@@ -26,3 +26,8 @@
 ## 4. Current UI Design Standard (Mandatory)
 - Follow [UI Design & Development V2.0](docs/旅行App_UI规范文档_V2.0.md) and [Design Tokens V2.0](docs/旅行App_DesignTokens_V2.0.json) for all new and refactored UI. V1.0 is archived and must not be used as the current standard.
 - Reuse DesignSystem components; do not hardcode repeated visual tokens or use full-screen SVG/PNG as runtime UI. Design draft data are illustrative; preserve AGENTS.md data and copy rules.
+
+## 5. Unified UI Design Handoff & Layout Fidelity (Mandatory)
+- Start all UI work from [the unified design pack](stitch_ui/qinglv-light-roaming-v2/README.md): read UI_STANDARD.md, DESIGN_TOKENS.json, LAYOUT_GUIDE.md, then the matching screen SVG and same-name Markdown. Use exact referenced illustration/icon files in assets/.
+- Preserve section order and required visual structures: curved CityRouteFlow, linked timelines, map slots, illustration placement, voice glow, fixed action bars. Do not silently reduce them to generic cards, text, or icons. Use native responsive UI and real business data. For missing data/assets, use documented equivalent fallback and explicitly record deviation.
+- For every UI PR, list screen ID, layout specification, mandatory elements verified, asset paths, screenshots at 360/390/430 and any unfinished items. Never label incomplete implementation as complete.

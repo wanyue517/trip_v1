@@ -1,66 +1,86 @@
-# 轻旅 · 轻盈漫游 V2
+# 轻旅 · 轻盈漫游 V2.1｜统一开发设计包
 
-本目录为独立的移动端视觉设计稿，不替换原 stitch_app 或 iOS 实现。基准提交：8ce34270e66e4fd1ce78aac2e2835a0bce5b3484。阅读来源：docs 下 6 份文档与 stitch_app 01–20 功能文本；00 为组合交互原型，不另当独立页面。未复用其旧布局。将 PRD、UI 规范及 V2/V3 扩展场景合并为 50 张独立 SVG。所有页面单列为主；相册使用手机双列图片流。长图完整展示可滚动内容，底部操作在实现时适配安全区。示意地图、插画与数据均为设计资产，非地理、价格、天气或营业时间事实。SVG 是程序绘制可编辑稿，不是图像生成的摄影级 PNG；系统字体依赖查看环境。未执行设备交互、可访问性或浏览器视觉验证。
+**开发 AI 只需从本目录开始。** 当前 50 张独立移动端设计图已嵌入独立新版插画，并补齐曲线旅程图和每页布局描述。原有页面功能、图层位置、画布宽度及视觉语言保留；新版素材更柔和细致。设计稿非实际功能验收，不代表所有功能已实现。
 
-## 设计基线
-- 主色 #2865DA；辅助薄荷 #087D68、暖橙 #B9512A、AI 紫 #7251C2。白与暖白基础；主题色仅表达业务含义。
-- 页面宽390逻辑像素，正文15–16，主要标题20–26，间距12–18，触控目标实现时至少44×44；普通图标用线性路径，旅行插画使用原创矢量风景。
-- AI 输入与语音可保留光晕；路线卡突出完整城市顺序与价格，地图、预算需明确示意及核实状态；浏览与编辑分离；所有涉及重规划的改动均先预览。
-- V2/V3 扩展项仅为设计提案，不代表已经实现。每页为一张独立 SVG，不拼接设备海报。页面中的示例操作不可点击。
+## 阅读顺序
+
+1. [UI_STANDARD.md](UI_STANDARD.md) — 统一视觉和交互规范（主 docs 规范的镜像，根 docs 为长期版本源）。
+2. [DESIGN_TOKENS.json](DESIGN_TOKENS.json) — 机器可读尺寸、色彩、字体等。
+3. [LAYOUT_GUIDE.md](LAYOUT_GUIDE.md) — 50 页索引、不可删减结构、曲线路线、地图及时间轴要求。
+4. `screens/Sxx对应文件.svg` + 同名 `.md` — 每页实际布局与精确素材路径。
+5. [assets/README.md](assets/README.md) — 12 个旅行插画、16 个功能图标；独立文件可直接使用。
+6. [preview.html](preview.html) — 单页切换、素材浏览和布局说明入口；[manifest.json](manifest.json) — 机器可读资源映射。
+
+[下载整包](qinglv-light-roaming-v2.zip)（ZIP 不包含自身）。[Figma 草稿](https://www.figma.com/design/mYpDSH3kITAEsfmpNTBVNF) 仅是之前已转换的部分页面，未同步本次资产更新；本目录是本轮交付依据。
+
+## 目录
+
+```
+UI_STANDARD.md
+DESIGN_TOKENS.json
+LAYOUT_GUIDE.md
+screens/        # 50 SVG + 50 同名 MD
+assets/         # illustrations、icons、README、manifest
+manifest.json
+preview.html
+qinglv-light-roaming-v2.zip
+```
 
 ## 页面索引
-| 文件 | 页面 | 来源 | 画布 | 设计图 |
-|---|---|---|---|---|
-| 01_login | 轻旅 | stitch_ui/stitch_app/01_login | 390×844 | [SVG](screens/01_login.svg) |
-| 02_home | 早安，林夏 | PRD UI-01 / stitch_ui/stitch_app/02_home / AI V2 | 390×936 | [SVG](screens/02_home.svg) |
-| 03_ai_chat | 轻旅 AI 规划 | PRD UI-02 / stitch_ui/stitch_app/03_aichat_ai | 390×844 | [SVG](screens/03_ai_chat.svg) |
-| 04_all_plans | 全部规划 | PRD UI-03 / stitch_ui/stitch_app/04_allplans | 390×1117 | [SVG](screens/04_all_plans.svg) |
-| 05_compare | 方案比较 | PRD UI-04 / stitch_ui/stitch_app/05_plancompare | 390×882 | [SVG](screens/05_compare.svg) |
-| 06_route_detail | 路线详情 | PRD UI-05 / stitch_ui/stitch_app/06_routedetail | 390×1362 | [SVG](screens/06_route_detail.svg) |
-| 07_trips | 我的行程 | PRD UI-06 / stitch_ui/stitch_app/07_trips | 390×844 | [SVG](screens/07_trips.svg) |
-| 08_trip_overview | 行程总览 | PRD UI-07 / stitch_ui/stitch_app/08_tripdetail | 390×1312 | [SVG](screens/08_trip_overview.svg) |
-| 09_destination_explore | 目的地探索 | stitch_ui/stitch_app/09_destinationexplore | 390×923 | [SVG](screens/09_destination_explore.svg) |
-| 10_transport_stay | 交通与住宿 | PRD UI-09 / stitch_ui/stitch_app/10_transportstay / V3 | 390×948 | [SVG](screens/10_transport_stay.svg) |
-| 11_checklist | 行前清单 | PRD UI-16 / stitch_ui/stitch_app/11_packingchecklist | 390×946 | [SVG](screens/11_checklist.svg) |
-| 12_travel_mode | 今日行程 | PRD UI-10 / stitch_ui/stitch_app/12_travelmode / V3 | 390×1211 | [SVG](screens/12_travel_mode.svg) |
-| 13_change_preview | 变更预览 | PRD UI-11 / stitch_ui/stitch_app/13_changepreview | 390×1003 | [SVG](screens/13_change_preview.svg) |
-| 14_checkin | 记录这次打卡 | PRD UI-12 / stitch_ui/stitch_app/14_checkinedit | 390×921 | [SVG](screens/14_checkin.svg) |
-| 15_footprints | 旅行足迹 | PRD UI-13 / stitch_ui/stitch_app/15_footprints | 390×926 | [SVG](screens/15_footprints.svg) |
-| 16_album | 旅行相册 | PRD UI-14 / stitch_ui/stitch_app/16_travelalbum | 390×1046 | [SVG](screens/16_album.svg) |
-| 17_profile | 我的 | PRD UI-17 / stitch_ui/stitch_app/17_profile | 390×1189 | [SVG](screens/17_profile.svg) |
-| 18_share | 共享管理 | PRD UI-15 / stitch_ui/stitch_app/18_sharemanage | 390×940 | [SVG](screens/18_share.svg) |
-| 19_offline | 离线行程 | PRD UI-18 / stitch_ui/stitch_app/19_offlinetrips / V3 | 390×844 | [SVG](screens/19_offline.svg) |
-| 20_maintenance | 系统维护与额度 | PRD UI-19 / stitch_ui/stitch_app/20_maintenance | 390×898 | [SVG](screens/20_maintenance.svg) |
-| 21_city_guide | 南京 · 城市攻略 | PRD UI-08 / UI规范9.5 / V3 | 390×1618 | [SVG](screens/21_city_guide.svg) |
-| 22_map_overview | 路线地图 | UI规范9.7 | 390×844 | [SVG](screens/22_map_overview.svg) |
-| 23_voice_capture | 说说你的旅行想法 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/23_voice_capture.svg) |
-| 24_chat_history | 历史对话 | PRD UI-02 / FR-AI-01 | 390×844 | [SVG](screens/24_chat_history.svg) |
-| 25_location_picker | 选择出发地 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/25_location_picker.svg) |
-| 26_date_picker | 旅行日期 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/26_date_picker.svg) |
-| 27_preferences | 完善旅行偏好 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/27_preferences.svg) |
-| 28_planning_progress | 正在规划旅行 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/28_planning_progress.svg) |
-| 29_region_recommend | 发现目的地 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/29_region_recommend.svg) |
-| 30_destination_compare | 想去哪一站？ | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/30_destination_compare.svg) |
-| 31_feasibility | 调整旅行条件 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/31_feasibility.svg) |
-| 32_hotel_anchor | 设定我的酒店 | 全链路 V3 / FR-CITY-03 | 390×844 | [SVG](screens/32_hotel_anchor.svg) |
-| 33_poi_picker | 替换或添加景点 | 全链路 V3 | 390×844 | [SVG](screens/33_poi_picker.svg) |
-| 34_itinerary_edit | 编辑第1天行程 | PRD UI-08 / FR-CITY-02 | 390×844 | [SVG](screens/34_itinerary_edit.svg) |
-| 35_item_actions | 行程操作 | PRD UI-08 / FR-CITY-02 | 390×844 | [SVG](screens/35_item_actions.svg) |
-| 36_booking_edit | 记录实际订单 | 全链路 V3 / FR-TRIP-03 | 390×844 | [SVG](screens/36_booking_edit.svg) |
-| 37_plan_refine | 调整当前方案 | 全链路 V3 / AI V2 | 390×844 | [SVG](screens/37_plan_refine.svg) |
-| 38_plan_b | 雨天备选方案 | 全链路 V3 / FR-EXEC-05 | 390×844 | [SVG](screens/38_plan_b.svg) |
-| 39_expenses | 旅行账本 | 全链路 V3 / FR-TRIP-03 | 390×844 | [SVG](screens/39_expenses.svg) |
-| 40_aa_settlement | AA 结算 | 全链路 V3 | 390×844 | [SVG](screens/40_aa_settlement.svg) |
-| 41_trip_recap | 旅程回顾 | 全链路 V3 | 390×906 | [SVG](screens/41_trip_recap.svg) |
-| 42_drive_plan | 自驾路线 | 全链路 V3 | 390×917 | [SVG](screens/42_drive_plan.svg) |
-| 43_photo_import | 确认照片信息 | PRD UI-14 / FR-MEMORY-02 | 390×844 | [SVG](screens/43_photo_import.svg) |
-| 44_empty_error | 暂时无法完成规划 | UI规范10 / FR-AI-03 | 390×844 | [SVG](screens/44_empty_error.svg) |
-| 45_intent_summary | 确认旅行条件 | PRD UI-02 / FR-AI-02 | 390×844 | [SVG](screens/45_intent_summary.svg) |
-| 46_checkin_detail | 打卡详情 | PRD UI-12 / FR-MEMORY-01 | 390×844 | [SVG](screens/46_checkin_detail.svg) |
-| 47_city_footprint | 南京 · 城市足迹 | PRD UI-13 / FR-MEMORY-03 | 390×901 | [SVG](screens/47_city_footprint.svg) |
-| 48_privacy_settings | 隐私与数据 | PRD UI-17 / FR-SHARE-03 | 390×844 | [SVG](screens/48_privacy_settings.svg) |
-| 49_ai_import | 导入旅行攻略 | AI V2 / 排期消息协议 | 390×844 | [SVG](screens/49_ai_import.svg) |
-| 50_navigation | 前往下一站 | PRD UI-10 / FR-EXEC-03 | 390×844 | [SVG](screens/50_navigation.svg) |
 
-## 使用
-打开 preview.html 可按页查看 SVG，或解压 qinglv-light-roaming-v2.zip。源文件可导入支持 SVG 的矢量编辑器。原文档中的角色、数据安全、锁定预订、离线许可边界继续生效。
+| 编号 | 页面 | 设计图 | 布局与素材说明 | 插画槽 | 地图槽 |
+|---|---|---|---|---:|---:|
+| S01 | 登录 | [设计图](screens/01_login.svg) | [布局和素材](screens/01_login.md) | 1 | 0 |
+| S02 | 首页 | [设计图](screens/02_home.svg) | [布局和素材](screens/02_home.md) | 1 | 0 |
+| S03 | AI 会话 | [设计图](screens/03_ai_chat.svg) | [布局和素材](screens/03_ai_chat.md) | 1 | 0 |
+| S04 | 全部规划 | [设计图](screens/04_all_plans.svg) | [布局和素材](screens/04_all_plans.md) | 3 | 1 |
+| S05 | 方案比较 | [设计图](screens/05_compare.svg) | [布局和素材](screens/05_compare.md) | 0 | 0 |
+| S06 | 路线详情 | [设计图](screens/06_route_detail.svg) | [布局和素材](screens/06_route_detail.md) | 4 | 1 |
+| S07 | 我的行程 | [设计图](screens/07_trips.svg) | [布局和素材](screens/07_trips.md) | 3 | 0 |
+| S08 | 行程总览 | [设计图](screens/08_trip_overview.svg) | [布局和素材](screens/08_trip_overview.md) | 4 | 1 |
+| S09 | 目的地探索 | [设计图](screens/09_destination_explore.svg) | [布局和素材](screens/09_destination_explore.md) | 4 | 0 |
+| S10 | 交通住宿 | [设计图](screens/10_transport_stay.svg) | [布局和素材](screens/10_transport_stay.md) | 2 | 0 |
+| S11 | 行前清单 | [设计图](screens/11_checklist.svg) | [布局和素材](screens/11_checklist.md) | 1 | 0 |
+| S12 | 旅行模式 | [设计图](screens/12_travel_mode.svg) | [布局和素材](screens/12_travel_mode.md) | 4 | 1 |
+| S13 | 变更预览 | [设计图](screens/13_change_preview.svg) | [布局和素材](screens/13_change_preview.md) | 3 | 0 |
+| S14 | 打卡编辑 | [设计图](screens/14_checkin.svg) | [布局和素材](screens/14_checkin.md) | 3 | 0 |
+| S15 | 足迹地图 | [设计图](screens/15_footprints.svg) | [布局和素材](screens/15_footprints.md) | 3 | 1 |
+| S16 | 旅行相册 | [设计图](screens/16_album.svg) | [布局和素材](screens/16_album.md) | 7 | 0 |
+| S17 | 我的 | [设计图](screens/17_profile.svg) | [布局和素材](screens/17_profile.md) | 1 | 0 |
+| S18 | 共享管理 | [设计图](screens/18_share.svg) | [布局和素材](screens/18_share.md) | 1 | 0 |
+| S19 | 离线行程 | [设计图](screens/19_offline.svg) | [布局和素材](screens/19_offline.md) | 0 | 0 |
+| S20 | 维护额度 | [设计图](screens/20_maintenance.svg) | [布局和素材](screens/20_maintenance.md) | 0 | 0 |
+| S21 | 城市攻略 | [设计图](screens/21_city_guide.svg) | [布局和素材](screens/21_city_guide.md) | 5 | 1 |
+| S22 | 路线地图 | [设计图](screens/22_map_overview.svg) | [布局和素材](screens/22_map_overview.md) | 1 | 1 |
+| S23 | 语音采集 | [设计图](screens/23_voice_capture.svg) | [布局和素材](screens/23_voice_capture.md) | 1 | 0 |
+| S24 | 历史对话 | [设计图](screens/24_chat_history.svg) | [布局和素材](screens/24_chat_history.md) | 0 | 0 |
+| S25 | 地点选择 | [设计图](screens/25_location_picker.svg) | [布局和素材](screens/25_location_picker.md) | 0 | 1 |
+| S26 | 日期选择 | [设计图](screens/26_date_picker.svg) | [布局和素材](screens/26_date_picker.md) | 0 | 0 |
+| S27 | 偏好选择 | [设计图](screens/27_preferences.svg) | [布局和素材](screens/27_preferences.md) | 0 | 0 |
+| S28 | 规划进度 | [设计图](screens/28_planning_progress.svg) | [布局和素材](screens/28_planning_progress.md) | 1 | 0 |
+| S29 | 区域推荐 | [设计图](screens/29_region_recommend.svg) | [布局和素材](screens/29_region_recommend.md) | 4 | 0 |
+| S30 | 目的地对比 | [设计图](screens/30_destination_compare.svg) | [布局和素材](screens/30_destination_compare.md) | 2 | 0 |
+| S31 | 可行性调整 | [设计图](screens/31_feasibility.svg) | [布局和素材](screens/31_feasibility.md) | 0 | 0 |
+| S32 | 酒店锚点 | [设计图](screens/32_hotel_anchor.svg) | [布局和素材](screens/32_hotel_anchor.md) | 0 | 1 |
+| S33 | POI 选择 | [设计图](screens/33_poi_picker.svg) | [布局和素材](screens/33_poi_picker.md) | 3 | 1 |
+| S34 | 日程编辑 | [设计图](screens/34_itinerary_edit.svg) | [布局和素材](screens/34_itinerary_edit.md) | 0 | 0 |
+| S35 | 行程操作 | [设计图](screens/35_item_actions.svg) | [布局和素材](screens/35_item_actions.md) | 1 | 0 |
+| S36 | 订单录入 | [设计图](screens/36_booking_edit.svg) | [布局和素材](screens/36_booking_edit.md) | 0 | 0 |
+| S37 | 方案微调 | [设计图](screens/37_plan_refine.svg) | [布局和素材](screens/37_plan_refine.md) | 0 | 0 |
+| S38 | 雨天备选 | [设计图](screens/38_plan_b.svg) | [布局和素材](screens/38_plan_b.md) | 2 | 0 |
+| S39 | 旅行账本 | [设计图](screens/39_expenses.svg) | [布局和素材](screens/39_expenses.md) | 1 | 0 |
+| S40 | AA 结算 | [设计图](screens/40_aa_settlement.svg) | [布局和素材](screens/40_aa_settlement.md) | 0 | 0 |
+| S41 | 旅程回顾 | [设计图](screens/41_trip_recap.svg) | [布局和素材](screens/41_trip_recap.md) | 3 | 0 |
+| S42 | 自驾路线 | [设计图](screens/42_drive_plan.svg) | [布局和素材](screens/42_drive_plan.md) | 1 | 1 |
+| S43 | 照片补录 | [设计图](screens/43_photo_import.svg) | [布局和素材](screens/43_photo_import.md) | 2 | 0 |
+| S44 | 规划异常 | [设计图](screens/44_empty_error.svg) | [布局和素材](screens/44_empty_error.md) | 1 | 0 |
+| S45 | 意图确认 | [设计图](screens/45_intent_summary.svg) | [布局和素材](screens/45_intent_summary.md) | 0 | 0 |
+| S46 | 打卡详情 | [设计图](screens/46_checkin_detail.svg) | [布局和素材](screens/46_checkin_detail.md) | 2 | 0 |
+| S47 | 城市足迹 | [设计图](screens/47_city_footprint.svg) | [布局和素材](screens/47_city_footprint.md) | 3 | 1 |
+| S48 | 隐私数据 | [设计图](screens/48_privacy_settings.svg) | [布局和素材](screens/48_privacy_settings.md) | 0 | 0 |
+| S49 | 攻略导入 | [设计图](screens/49_ai_import.svg) | [布局和素材](screens/49_ai_import.md) | 0 | 0 |
+| S50 | 下一站导航 | [设计图](screens/50_navigation.svg) | [布局和素材](screens/50_navigation.md) | 0 | 1 |
+
+## 交付边界
+
+插画是自制矢量，不是实拍或地图；示意数据不直接上线。SVG 已按源图坐标重建图层、更新曲线，但未逐屏进行实际设备/浏览器视觉验收；Figma 原生组件化未完成。本提交不改变 SwiftUI 业务代码。当前版本号为设计包 V2.1，基础视觉 Token 仍 V2.0。
