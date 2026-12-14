@@ -20,8 +20,44 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer 2>/dev/null || true
           xcodebuild -version
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen and librsvg
+        run: brew install xcodegen librsvg
+
+      - name: Rasterize V2.1 SVG Assets to @3x PNG for actool compatibility
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, glob
+
+          root = "apps/ios/Resources/Assets.xcassets"
+          for imageset in sorted(glob.glob(os.path.join(root, "*.imageset"))):
+              svgs = glob.glob(os.path.join(imageset, "*.svg"))
+              if not svgs:
+                  continue
+              svg_path = svgs[0]
+              base = os.path.splitext(os.path.basename(svg_path))[0]
+              is_icon = os.path.basename(imageset).startswith("ic_")
+              png_name = f"{base}@3x.png"
+              png_path = os.path.join(imageset, png_name)
+              cmd = ["rsvg-convert", "-o", png_path]
+              if is_icon:
+                  cmd += ["-w", "96", "-h", "96", svg_path]
+              else:
+                  cmd += ["-w", "960", "-h", "450", svg_path]
+              subprocess.run(cmd, check=True)
+              os.remove(svg_path)
+
+              contents = {
+                  "images": [
+                      {"filename": png_name, "idiom": "universal", "scale": "3x"}
+                  ],
+                  "info": {"author": "xcode", "version": 1},
+              }
+              if is_icon:
+                  contents["properties"] = {"template-rendering-intent": "template"}
+              with open(os.path.join(imageset, "Contents.json"), "w", encoding="utf-8") as f:
+                  json.dump(contents, f, indent=2)
+          print("Rasterized all V2.1 SVG imagesets to @3x PNG cleanly.")
+          PY
 
       - name: Generate TripApp.xcodeproj
         working-directory: apps/ios
