@@ -42,7 +42,7 @@ public struct ProfileView: View {
             .padding(AppSpacing.pageMargin)
             .padding(.bottom, 108)
         }
-        .background(AppColor.bgPage)
+        .background(AppAmbientBackground())
         .refreshable {
             await appState.refreshTrips()
             await appState.refreshFootprints()

@@ -39,12 +39,7 @@ public struct AIChatView: View {
             headerBar
 
             ZStack(alignment: .bottom) {
-                ZStack(alignment: .top) {
-                    AppColor.bgPage
-                    AppColor.aiHeroBackground
-                        .frame(height: 260)
-                        .opacity(0.75)
-                }
+                AppAmbientBackground()
 
                 ScrollViewReader { proxy in
                     ScrollView(showsIndicators: false) {

@@ -36,21 +36,7 @@ public struct HomeView: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            // V2.0 airy pastel AI atmospheric canvas fading cleanly into #FAFBF9
-            ZStack(alignment: .top) {
-                AppColor.bgPage.ignoresSafeArea()
-                VStack(spacing: 0) {
-                    AppColor.aiHeroBackground
-                        .frame(height: 360)
-                    LinearGradient(
-                        colors: [Color(hex: 0xE1F8EF).opacity(0.35), AppColor.bgPage],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 80)
-                }
-                .ignoresSafeArea(edges: .top)
-            }
+            AppAmbientBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {

@@ -22,10 +22,7 @@ public struct AuthView: View {
 
     public var body: some View {
         ZStack(alignment: .top) {
-            AppColor.bgPage.ignoresSafeArea()
-            AppColor.aiHeroBackground
-                .frame(height: 320)
-                .ignoresSafeArea(edges: .top)
+            AppAmbientBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {

@@ -58,7 +58,7 @@ public struct CityGuideView: View {
             .padding(AppSpacing.pageMargin)
             .padding(.bottom, 60)
         }
-        .background(AppColor.bgPage)
+        .background(AppAmbientBackground())
         .navigationTitle("\(viewModel.stop.displayName) · 城市攻略")
         .navigationBarTitleDisplayMode(.inline)
         .task {

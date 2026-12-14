@@ -10,29 +10,31 @@ public struct FootprintsView: View {
     public init() {}
 
     public var body: some View {
-        VStack(spacing: 0) {
-            // V2.1 S15 Crisp Header
-            HStack(alignment: .firstTextBaseline) {
-                Text("足迹地图")
-                    .font(.system(size: 25, weight: .bold))
-                    .foregroundStyle(AppColor.textPrimary)
-                Spacer()
-                Button {
-                    Task { await loadFootprints() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AppColor.primary)
-                        .frame(width: 40, height: 40)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, AppSpacing.pageMargin)
-            .padding(.top, 10)
-            .padding(.bottom, 10)
-            .background(Color(hex: 0xF4F9FC))
+        ZStack {
+            AppAmbientBackground()
 
-            ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                // V2.1 S15 Crisp Header
+                HStack(alignment: .firstTextBaseline) {
+                    Text("足迹地图")
+                        .font(.system(size: 25, weight: .bold))
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    Button {
+                        Task { await loadFootprints() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(AppColor.primary)
+                            .frame(width: 40, height: 40)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, AppSpacing.pageMargin)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+
+                ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
                     // 1. V2.1 Map / Album / Timeline Mode Switcher
                     FlowLayout(spacing: 8) {
@@ -64,12 +66,11 @@ public struct FootprintsView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 100)
             }
-            .background(AppColor.bgPage)
             .refreshable {
                 await loadFootprints()
             }
+            }
         }
-        .background(AppColor.bgPage)
         .task {
             await loadFootprints()
         }

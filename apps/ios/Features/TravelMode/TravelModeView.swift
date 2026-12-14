@@ -78,7 +78,7 @@ public struct TravelModeView: View {
             .padding(AppSpacing.pageMargin)
             .padding(.bottom, 60)
         }
-        .background(AppColor.bgPage)
+        .background(AppAmbientBackground())
         .navigationTitle("旅行执行模式")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

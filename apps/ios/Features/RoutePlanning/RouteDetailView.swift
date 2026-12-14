@@ -60,7 +60,7 @@ public struct RouteDetailView: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            AppColor.bgPage.ignoresSafeArea()
+            AppAmbientBackground()
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: AppSpacing.lg) {
