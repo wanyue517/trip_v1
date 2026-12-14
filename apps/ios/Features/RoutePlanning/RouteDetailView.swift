@@ -89,51 +89,94 @@ public struct RouteDetailView: View {
         }
     }
 
-    // MARK: - Header
+    // MARK: - V2.1 S06 TripHero Header (137pt Banner -> Title -> 3-Metrics)
     private var summaryHeaderCard: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                FlowLayout(spacing: 8, lineSpacing: 6) {
-                    TripThemeBanner(
-                        themeName: plan.payload.themeName,
-                        illustrationUrl: plan.payload.themeIllustrationUrl,
-                        colorHex: plan.payload.themeColorHex
-                    )
-                    RouteTopologyBadge(topology: plan.payload.routeTopology, label: plan.payload.topologyLabel)
-                    AppTag(plan.payload.strategyLabel, tone: plan.strategy == "EN_ROUTE_DEPTH" ? .secondary : .primary)
-                    AppTag(plan.payload.verificationLabel, tone: .success)
-                }
+        let heroScene = TravelIllustrationScene.resolve(
+            themeName: plan.payload.themeName,
+            routeSummary: plan.payload.routeSummary,
+            primaryMode: plan.payload.legs.first?.mode
+        )
+        return VStack(alignment: .leading, spacing: 14) {
+            ZStack(alignment: .topLeading) {
+                TravelIllustrationView(
+                    scene: heroScene,
+                    remoteURL: plan.payload.themeIllustrationUrl.flatMap { URL(string: $0) }
+                )
+                .frame(height: 137)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
 
-                // Visual transport chain
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                            if idx > 0 {
-                                let prev = plan.payload.nodes[idx - 1]
-                                let mode = plan.payload.legs.first(where: { $0.fromKey == prev.key && $0.toKey == node.key })?.mode ?? "RAIL"
-                                TransportConnectorArrow(mode: mode)
-                            }
-                            Text(node.name)
-                                .font(AppFont.titleLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                        }
+                FlowLayout(spacing: 6, lineSpacing: 6) {
+                    if let theme = plan.payload.themeName, !theme.isEmpty {
+                        Text(theme)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Color.fromHexString(plan.payload.themeColorHex) ?? AppColor.primary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.white.opacity(0.95))
+                            .clipShape(Capsule())
+                    }
+                    if let topo = plan.payload.routeTopology {
+                        RouteTopologyBadge(topology: topo, label: plan.payload.topologyLabel)
                     }
                 }
+                .padding(10)
+            }
 
-                Text(plan.payload.reasonSummary)
-                    .font(AppFont.bodySm)
-                    .foregroundStyle(AppColor.textSecondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(plan.payload.routeSummary)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(AppColor.textPrimary)
 
-                HStack(spacing: 16) {
-                    Label("\(plan.payload.totalDays)天\(plan.payload.totalNights)晚", systemImage: "calendar")
-                    Label("在途约 \(max(1, plan.payload.totalTravelMinutes / 60))h", systemImage: "clock")
-                    Label("¥\(Int(plan.payload.budget.totalMin))–\(Int(plan.payload.budget.totalMax))", systemImage: "yensign.circle")
+                if !plan.payload.reasonSummary.isEmpty {
+                    Text(plan.payload.reasonSummary)
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(AppColor.textSecondary)
                 }
-                .font(AppFont.labelMd)
-                .foregroundStyle(AppColor.textPrimary)
-                .padding(.top, 4)
+
+                // 3-metric white bordered strip (S06 spec)
+                HStack(spacing: 0) {
+                    metricCell(value: "\(plan.payload.totalDays)天\(plan.payload.totalNights)晚", label: "行程天数")
+                    Divider().frame(height: 32)
+                    metricCell(value: "约\(max(1, plan.payload.totalTravelMinutes / 60))h", label: "城际在途")
+                    Divider().frame(height: 32)
+                    metricCell(value: "¥\(Int(plan.payload.budget.totalMin))起", label: "参考预算", highlight: true)
+                }
+                .frame(height: 62)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(AppColor.borderSubtle, lineWidth: 1)
+                )
+
+                CurvedCityRouteFlow(planNodes: plan.payload.nodes)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 8)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(AppColor.borderSubtle, lineWidth: 1)
+                    )
             }
         }
+    }
+
+    private func metricCell(value: String, label: String, highlight: Bool = false) -> some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.system(size: 16, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(highlight ? AppColor.sunlightOrange : AppColor.textPrimary)
+                .lineLimit(1)
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppColor.textSecondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Map with Per-Leg Transport Mode Styles & Midpoint Icons
@@ -203,33 +246,53 @@ public struct RouteDetailView: View {
                 .foregroundStyle(AppColor.textPrimary)
 
             ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                AppCard(padding: 14) {
+                AppCard(padding: 12) {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("\(idx + 1). \(node.name)")
-                                .font(AppFont.titleLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                            if node.role == "ORIGIN" {
-                                AppTag("出发地", tone: .neutral)
-                            } else if node.role == "RETURN" {
-                                AppTag("返程", tone: .neutral)
-                            } else if node.source == "ai_recommended" {
-                                AppTag("顺路推荐", tone: .lavender)
-                            } else {
-                                AppTag("必去", tone: .primary)
+                        // V2.1 S06 Left-Illustration (92×75) + Right-Text City Row
+                        HStack(alignment: .top, spacing: 12) {
+                            if node.role == "VISIT" {
+                                TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(node.name))
+                                    .frame(width: 92, height: 75)
+                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                             }
-                            Spacer()
-                            if node.stayNights > 0 {
-                                Text("住 \(node.stayNights) 晚")
-                                    .font(AppFont.labelMd)
-                                    .foregroundStyle(AppColor.primary)
-                            }
-                        }
 
-                        if let reason = node.recommendationReason {
-                            Text(reason)
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(AppColor.secondary)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .center, spacing: 6) {
+                                    Text("\(idx + 1). \(node.name)")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(AppColor.textPrimary)
+                                        .lineLimit(1)
+                                    if node.role == "ORIGIN" {
+                                        AppTag("出发地", tone: .neutral)
+                                    } else if node.role == "RETURN" {
+                                        AppTag("返程", tone: .neutral)
+                                    } else if node.source == "ai_recommended" {
+                                        AppTag("顺路推荐", tone: .lavender)
+                                    } else {
+                                        AppTag("必去", tone: .primary)
+                                    }
+                                    Spacer(minLength: 4)
+                                    if node.stayNights > 0 {
+                                        Text("住\(node.stayNights)晚")
+                                            .font(AppFont.labelMd)
+                                            .foregroundStyle(AppColor.primary)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                    }
+                                }
+
+                                if let reason = node.recommendationReason {
+                                    Text(reason)
+                                        .font(AppFont.bodySm)
+                                        .foregroundStyle(AppColor.secondary)
+                                        .lineLimit(2)
+                                } else if node.role == "VISIT", let highlights = node.highlights, !highlights.isEmpty {
+                                    Text(highlights.prefix(3).joined(separator: " · "))
+                                        .font(AppFont.bodySm)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .lineLimit(2)
+                                }
+                            }
                         }
 
                         if node.role == "VISIT" {
@@ -303,18 +366,7 @@ public struct RouteDetailView: View {
     }
 
     private func landmarkPlaceholder(category: String) -> some View {
-        LinearGradient(
-            colors: category == "FOOD"
-                ? [AppColor.sunlightOrange.opacity(0.75), AppColor.warning.opacity(0.6)]
-                : [AppColor.primary.opacity(0.75), AppColor.mintTeal.opacity(0.7)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(
-            Image(systemName: category == "FOOD" ? "fork.knife" : "building.columns.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(.white.opacity(0.85))
-        )
+        TravelIllustrationView(scene: category == "FOOD" ? .food : .museum)
     }
 
     // MARK: - Task-Oriented Intercity Transport Legs

@@ -121,12 +121,8 @@ public struct PlanCandidateCardView: View {
                 .padding(8)
             }
 
-            // 2. V2.0 Color-Coded City Route Track
-            if plan.payload.nodes.count <= 4 {
-                horizontalNodeTrack
-            } else {
-                wrappedRouteChain
-            }
+            // 2. V2.1 Mandatory Curved CityRouteFlow (cubic Bezier alternating +-10 curve)
+            CurvedCityRouteFlow(planNodes: plan.payload.nodes)
 
             // 3. Topology + Duration + Concise Tags (FlowLayout: zero overflow)
             FlowLayout(spacing: 6, lineSpacing: 6) {
@@ -217,74 +213,5 @@ public struct PlanCandidateCardView: View {
             RoundedRectangle(cornerRadius: 17, style: .continuous)
                 .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
-    }
-
-    private var horizontalNodeTrack: some View {
-        ZStack {
-            // Dashed connector track behind dots
-            HStack {
-                Color.clear.frame(width: 24)
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(height: 2)
-                    .overlay(
-                        LineShape()
-                            .stroke(Color(hex: 0x9CBDE8), style: StrokeStyle(lineWidth: 1.8, dash: [5, 4]))
-                    )
-                Color.clear.frame(width: 24)
-            }
-            .padding(.top, 2)
-
-            HStack(alignment: .center, spacing: 4) {
-                ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                    VStack(spacing: 5) {
-                        Text(node.name)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(AppColor.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-
-                        Circle()
-                            .fill(dotColor(for: idx, role: node.role))
-                            .frame(width: 11, height: 11)
-                            .overlay(Circle().stroke(.white, lineWidth: 2))
-
-                        Text(node.role == "ORIGIN" ? "出发" : (node.role == "RETURN" ? "返程" : (node.stayNights > 0 ? "\(node.stayNights)晚" : "途经")))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(AppColor.textSecondary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var wrappedRouteChain: some View {
-        FlowLayout(spacing: 6, lineSpacing: 6) {
-            ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                if idx > 0 {
-                    let prev = plan.payload.nodes[idx - 1]
-                    let mode = legMode(between: prev.key, and: node.key, fallbackIndex: idx - 1)
-                    TransportConnectorArrow(mode: mode)
-                }
-                let suffix = node.stayNights > 0 ? " \(node.stayNights)晚" : ""
-                Text("\(node.name)\(suffix)")
-                    .font(.system(size: 14, weight: .bold))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(node.source == "ai_recommended" ? AppColor.secondary : AppColor.textPrimary)
-            }
-        }
-    }
-}
-
-private struct LineShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: rect.midY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        return p
     }
 }

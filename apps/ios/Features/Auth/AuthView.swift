@@ -21,15 +21,61 @@ public struct AuthView: View {
     public init() {}
 
     public var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             AppColor.bgPage.ignoresSafeArea()
+            AppColor.aiHeroBackground
+                .frame(height: 320)
+                .ignoresSafeArea(edges: .top)
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 28) {
-                    brandHeader
-                        .padding(.top, 44)
+                VStack(alignment: .leading, spacing: 20) {
+                    // 1. V2.1 Brand Top Bar (5-tap secret trigger preserved)
+                    HStack(alignment: .center) {
+                        HStack(spacing: 8) {
+                            AppVectorIcon(.spark, size: 20)
+                                .foregroundStyle(AppColor.primary)
+                            Text("轻旅")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(AppColor.textPrimary)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { handleSecretTap() }
 
-                    formCard
+                        Spacer()
+                    }
+                    .padding(.top, 12)
+
+                    // 2. V2.1 Mandatory Full-Bleed Jiangnan Hero Banner (354×137) + Invite Pill
+                    ZStack(alignment: .topLeading) {
+                        TravelIllustrationView(scene: .jiangnan)
+                            .frame(height: 140)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+
+                        Text(isRegisterMode ? "邀请码激活" : "轻盈漫游")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(AppColor.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5)
+                            .background(Color.white.opacity(0.95))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .padding(12)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { handleSecretTap() }
+
+                    // 3. V2.1 Mandatory Below-Banner Editorial Travel Headline
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(isRegisterMode ? "激活你的轻旅账号" : "出发，去见更大的世界")
+                            .font(.system(size: 26, weight: .bold))
+                            .foregroundStyle(AppColor.textPrimary)
+                            .contentShape(Rectangle())
+                            .onTapGesture { handleSecretTap() }
+                    }
+
+                    // 4. V2.1 Clean Auth Mode Tabs + 52pt White Inputs
+                    formSection
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
                 .padding(.bottom, 40)
@@ -41,127 +87,134 @@ public struct AuthView: View {
         }
     }
 
-    private var brandHeader: some View {
-        ZStack {
-            FlightArcDecoration(tint: AppColor.primary)
-                .frame(height: 110)
-
-            VStack(spacing: 12) {
-                Image(systemName: "airplane.departure")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 68, height: 68)
-                    .background(AppColor.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .shadow(color: AppColor.primary.opacity(0.22), radius: 12, x: 0, y: 6)
-                    .contentShape(Rectangle())
-                    .onTapGesture { handleSecretTap() }
-
-                Text("轻旅 AI")
-                    .font(AppFont.headlineLg)
-                    .foregroundStyle(AppColor.textPrimary)
-                    .contentShape(Rectangle())
-                    .onTapGesture { handleSecretTap() }
-            }
-        }
-    }
-
-    private var formCard: some View {
-        AppCard(padding: 20, cornerRadius: AppRadius.xl, style: .elevated) {
-            VStack(alignment: .leading, spacing: 16) {
-                Picker("认证模式", selection: $isRegisterMode) {
-                    Text("账号登录").tag(false)
-                    Text("邀请码注册").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: isRegisterMode) { _, _ in
+    private var formSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Custom pill switcher (44pt touch target, zero overflow)
+            HStack(spacing: 8) {
+                authTabPill(title: "账号登录", selected: !isRegisterMode) {
+                    isRegisterMode = false
                     errorMessage = nil
                 }
+                authTabPill(title: "邀请码激活", selected: isRegisterMode) {
+                    isRegisterMode = true
+                    errorMessage = nil
+                }
+            }
 
-                VStack(spacing: 12) {
-                    inputRow(icon: "person", placeholder: "请输入用户名") {
-                        TextField("请输入用户名", text: $username)
-                            .textInputAutocapitalization(.never)
+            VStack(spacing: 12) {
+                inputRow(icon: "person", useLockVector: false) {
+                    TextField("请输入用户名", text: $username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+
+                inputRow(icon: "lock", useLockVector: true) {
+                    HStack {
+                        if showPassword {
+                            TextField("请输入密码", text: $password)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        } else {
+                            SecureField("请输入密码", text: $password)
+                        }
+                        Button {
+                            showPassword.toggle()
+                        } label: {
+                            Image(systemName: showPassword ? "eye.slash" : "eye")
+                                .foregroundStyle(AppColor.textSecondary)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                if isRegisterMode {
+                    inputRow(icon: "lock", useLockVector: true) {
+                        SecureField("请再次输入密码", text: $confirmPassword)
+                    }
+
+                    inputRow(icon: "face.smiling", useLockVector: false) {
+                        TextField("昵称（选填）", text: $displayName)
+                    }
+
+                    inputRow(icon: "ticket", useLockVector: false) {
+                        TextField("请输入邀请码", text: $inviteCode)
+                            .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                     }
-
-                    inputRow(icon: "lock", placeholder: "请输入密码") {
-                        HStack {
-                            if showPassword {
-                                TextField("请输入密码", text: $password)
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                            } else {
-                                SecureField("请输入密码", text: $password)
-                            }
-                            Button {
-                                showPassword.toggle()
-                            } label: {
-                                Image(systemName: showPassword ? "eye.slash" : "eye")
-                                    .foregroundStyle(AppColor.textTertiary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    if isRegisterMode {
-                        inputRow(icon: "lock.rotation", placeholder: "请再次输入密码") {
-                            SecureField("请再次输入密码", text: $confirmPassword)
-                        }
-
-                        inputRow(icon: "face.smiling", placeholder: "昵称（选填）") {
-                            TextField("昵称（选填）", text: $displayName)
-                        }
-
-                        inputRow(icon: "ticket", placeholder: "请输入邀请码") {
-                            TextField("请输入邀请码", text: $inviteCode)
-                                .textInputAutocapitalization(.characters)
-                                .autocorrectionDisabled()
-                        }
-                    }
                 }
-
-                if let errorMessage {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .foregroundStyle(AppColor.error)
-                        Text(errorMessage)
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.error)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppColor.errorContainer)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
-                }
-
-                AppButton(
-                    isRegisterMode ? "注册并进入" : "登录",
-                    variant: .primary,
-                    fullWidth: true,
-                    isLoading: isSubmitting
-                ) {
-                    Task { await submitAuth() }
-                }
-                .padding(.top, 4)
             }
+
+            if let errorMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(AppColor.error)
+                    Text(errorMessage)
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(AppColor.error)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppColor.errorContainer)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+            }
+
+            AppButton(
+                isRegisterMode ? "激活并进入轻旅" : "登录进入轻旅",
+                variant: .primary,
+                fullWidth: true,
+                isLoading: isSubmitting
+            ) {
+                Task { await submitAuth() }
+            }
+            .padding(.top, 6)
         }
     }
 
-    private func inputRow<Content: View>(icon: String, placeholder: String, @ViewBuilder field: () -> Content) -> some View {
+    private func authTabPill(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(selected ? .white : AppColor.textSecondary)
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .background(selected ? AppColor.primary : Color.white)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(selected ? Color.clear : AppColor.borderSubtle, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func inputRow<Content: View>(icon: String, useLockVector: Bool, @ViewBuilder field: () -> Content) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 15))
-                .foregroundStyle(AppColor.textTertiary)
-                .frame(width: 20)
+            if useLockVector {
+                AppVectorIcon(.lock, size: 18)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .frame(width: 22)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(AppColor.textSecondary)
+                    .frame(width: 22)
+            }
             field()
-                .font(AppFont.bodyMd)
+                .font(.system(size: 16))
                 .foregroundStyle(AppColor.textPrimary)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 48)
-        .background(AppColor.bgSoft)
+        .padding(.horizontal, 16)
+        .frame(height: 52)
+        .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
+        )
+        .shadow(color: AppColor.textPrimary.opacity(0.05), radius: 8, x: 0, y: 2)
     }
 
     private func handleSecretTap() {

@@ -25,6 +25,7 @@ targets:
       - path: Core
       - path: Domain
       - path: Features
+      - path: Resources/Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.qinglv.tripapp

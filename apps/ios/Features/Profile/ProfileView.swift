@@ -69,39 +69,51 @@ public struct ProfileView: View {
     }
 
     private var userHeaderCard: some View {
-        AppCard(padding: 18, style: .elevated) {
-            ZStack(alignment: .topTrailing) {
-                FlightArcDecoration(tint: AppColor.primary)
-                    .frame(width: 170, height: 64)
-                    .offset(x: 10, y: -10)
+        VStack(alignment: .leading, spacing: 12) {
+            // V2.1 S17 Mandatory Travel Identity Hero Banner (illus_journey, 354×137)
+            ZStack(alignment: .bottomLeading) {
+                TravelIllustrationView(scene: .journey)
+                    .frame(height: 137)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
 
-                HStack(spacing: 14) {
+                LinearGradient(
+                    colors: [.clear, AppColor.textPrimary.opacity(0.50)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 70)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+
+                HStack(spacing: 12) {
                     Circle()
-                        .fill(AppColor.primary)
-                        .frame(width: 56, height: 56)
+                        .fill(Color.white)
+                        .frame(width: 46, height: 46)
                         .overlay(
                             Text(String((appState.currentUser.displayName.isEmpty ? "旅" : appState.currentUser.displayName).prefix(1)))
-                                .font(AppFont.headlineMd)
-                                .foregroundStyle(.white)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(AppColor.primary)
                         )
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(appState.currentUser.displayName.isEmpty ? appState.currentUser.username : appState.currentUser.displayName)
-                            .font(AppFont.headlineMd)
-                            .foregroundStyle(AppColor.textPrimary)
-                        HStack(spacing: 8) {
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                        HStack(spacing: 6) {
                             if !appState.currentUser.username.isEmpty {
                                 Text("@\(appState.currentUser.username)")
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.9))
                             }
                             if !appState.currentCity.isEmpty {
-                                AppTag(appState.currentCity, icon: "location.fill", tone: .primary)
+                                Text("· \(appState.currentCity)")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.9))
                             }
                         }
                     }
                     Spacer()
                 }
+                .padding(14)
             }
         }
     }
@@ -157,10 +169,10 @@ public struct ProfileView: View {
                     .foregroundStyle(AppColor.primary)
                 }
 
-                HStack(spacing: 8) {
-                    AppTag(transportLabel(prefs.transportPref), icon: "tram.fill", tone: .neutral)
-                    AppTag(paceLabel(prefs.pacePref), icon: "figure.walk", tone: .neutral)
-                    AppTag(budgetLabel(prefs.budgetPref), icon: "yensign.circle", tone: .neutral)
+                FlowLayout(spacing: 8) {
+                    AppTag(transportLabel(prefs.transportPref), icon: "tram.fill", tone: .primary)
+                    AppTag(paceLabel(prefs.pacePref), icon: "figure.walk", tone: .secondary)
+                    AppTag(budgetLabel(prefs.budgetPref), icon: "yensign.circle", tone: .warning)
                 }
             }
         }

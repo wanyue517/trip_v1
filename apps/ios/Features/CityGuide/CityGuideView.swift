@@ -149,21 +149,45 @@ public struct CityGuideView: View {
     }
 
     private var headerCard: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(viewModel.stop.displayName)
-                            .font(AppFont.headlineMd)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Text("停留 \(max(1, viewModel.stop.stayNights)) 天")
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.textSecondary)
-                    }
-                    Spacer()
-                    AppTag(viewModel.stop.province ?? "目的地", tone: .primary)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            // V2.1 S21 Mandatory City Hero Banner (137pt) + Day/Province Badge
+            ZStack(alignment: .topLeading) {
+                TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(viewModel.stop.displayName))
+                    .frame(height: 137)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
 
+                VStack {
+                    Spacer()
+                    LinearGradient(
+                        colors: [.clear, AppColor.textPrimary.opacity(0.55)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 70)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+
+                Text("停留 \(max(1, viewModel.stop.stayNights)) 天")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppColor.primary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.white.opacity(0.95))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(12)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Spacer()
+                    Text(viewModel.stop.displayName)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .padding(14)
+            }
+
+            AppCard(padding: 14) {
                 FlowLayout(spacing: 8) {
                     ForEach([("RELAXED", "轻松"), ("MODERATE", "适中"), ("INTENSIVE", "充实")], id: \.0) { code, label in
                         Button {
@@ -315,113 +339,61 @@ public struct CityGuideView: View {
     }
 
     private func planItemCard(item: PlanItem, isFirst: Bool, isLast: Bool) -> some View {
-        AppCard(padding: 14) {
+        let thumbScene = TravelIllustrationScene.resolveForPlanItem(
+            type: item.type,
+            title: item.title,
+            cityName: viewModel.stop.displayName
+        )
+        return AppCard(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .center, spacing: 6) {
                     Text(item.startsAt ?? "待定")
                         .font(AppFont.monoMd)
                         .foregroundStyle(AppColor.primary)
                     AppTag(typeLabel(item.type), tone: typeTone(item.type))
-                    if item.optionalItem {
-                        AppTag("可选", tone: .lavender)
-                    }
                     if item.locked {
                         AppTag("已锁定", icon: "lock.fill", tone: .warning)
                     }
                     Spacer()
-                    Text("\(item.durationMin) 分钟")
+                    Text("\(item.durationMin)分钟")
                         .font(AppFont.labelSm)
                         .foregroundStyle(AppColor.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
-                Text("\(item.seq). \(item.title)")
-                    .font(AppFont.titleLg)
-                    .foregroundStyle(AppColor.textPrimary)
+                // V2.1 S21: Left info + Right 88×65 thumbnail for SPOT/FOOD (nil for HOTEL/TRANSPORT)
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(item.seq). \(item.title)")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(AppColor.textPrimary)
 
-                if let notes = item.notes, !notes.isEmpty {
-                    Text(notes)
-                        .font(AppFont.bodySm)
-                        .foregroundStyle(AppColor.textSecondary)
-                }
-
-                if let status = item.openHoursStatus, !status.isEmpty {
-                    Text("\(item.ticketInfo ?? "") · \(status)")
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(AppColor.textTertiary)
-                }
-
-                Divider()
-
-                HStack(spacing: 12) {
-                    Button {
-                        Task { await viewModel.toggleLock(itemId: item.itemId, appState: appState) }
-                    } label: {
-                        Label(item.locked ? "解锁" : "锁定", systemImage: item.locked ? "lock.open" : "lock")
-                            .font(AppFont.labelSm)
-                            .foregroundStyle(item.locked ? AppColor.warning : AppColor.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await viewModel.moveItem(itemId: item.itemId, direction: -1, appState: appState) }
-                    } label: {
-                        Image(systemName: "arrow.up.circle")
-                            .foregroundStyle(isFirst || item.locked ? AppColor.textTertiary.opacity(0.4) : AppColor.textSecondary)
-                    }
-                    .disabled(isFirst || item.locked)
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await viewModel.moveItem(itemId: item.itemId, direction: 1, appState: appState) }
-                    } label: {
-                        Image(systemName: "arrow.down.circle")
-                            .foregroundStyle(isLast || item.locked ? AppColor.textTertiary.opacity(0.4) : AppColor.textSecondary)
-                    }
-                    .disabled(isLast || item.locked)
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await viewModel.deleteItem(itemId: item.itemId, appState: appState) }
-                    } label: {
-                        Image(systemName: "trash")
-                            .foregroundStyle(item.locked ? AppColor.textTertiary.opacity(0.4) : AppColor.error)
-                    }
-                    .disabled(item.locked)
-                    .buttonStyle(.plain)
-
-                    if item.type != "HOTEL" {
-                        Button {
-                            swapTargetItem = item
-                        } label: {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: 13))
-                                .foregroundStyle(AppColor.primary)
+                        if let notes = item.notes, !notes.isEmpty {
+                            Text(notes)
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(AppColor.textSecondary)
+                                .lineLimit(2)
                         }
-                        .buttonStyle(.plain)
 
-                        if let days = viewModel.guide?.days, viewModel.selectedDayIndex < days.count - 1 {
-                            Button {
-                                Task { await viewModel.postponeItem(itemId: item.itemId, appState: appState) }
-                            } label: {
-                                Image(systemName: "arrow.right.to.line")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(AppColor.secondary)
-                            }
-                            .buttonStyle(.plain)
+                        if let status = item.openHoursStatus, !status.isEmpty {
+                            Text("\(item.ticketInfo ?? "") · \(status)")
+                                .font(AppFont.labelSm)
+                                .foregroundStyle(AppColor.textTertiary)
+                                .lineLimit(1)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button {
-                        feedbackItem = item
-                    } label: {
-                        Image(systemName: "flag")
-                            .font(.system(size: 13))
-                            .foregroundStyle(AppColor.textTertiary)
+                    if let thumbScene {
+                        TravelIllustrationView(scene: thumbScene)
+                            .frame(width: 88, height: 65)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                }
 
-                    Spacer()
-
+                // V2.1 S21: Browse mode shows ONLY 导航 + 更多 (editing separated into Menu)
+                HStack(spacing: 10) {
                     if let lat = item.latitude, let lon = item.longitude {
                         NavigationLink {
                             InAppNavigationView(
@@ -436,11 +408,71 @@ public struct CityGuideView: View {
                                 .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(AppColor.primary)
                                 .padding(.horizontal, 12)
-                                .frame(height: 30)
+                                .frame(height: 32)
                                 .background(AppColor.primaryContainer)
                                 .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    Spacer()
+
+                    Menu {
+                        Button {
+                            Task { await viewModel.toggleLock(itemId: item.itemId, appState: appState) }
+                        } label: {
+                            Label(item.locked ? "解锁" : "锁定", systemImage: item.locked ? "lock.open" : "lock")
+                        }
+                        if item.type != "HOTEL" {
+                            Button {
+                                swapTargetItem = item
+                            } label: {
+                                Label("替换地点 / 雨天备选", systemImage: "arrow.triangle.2.circlepath")
+                            }
+                            if let days = viewModel.guide?.days, viewModel.selectedDayIndex < days.count - 1 {
+                                Button {
+                                    Task { await viewModel.postponeItem(itemId: item.itemId, appState: appState) }
+                                } label: {
+                                    Label("顺延到明天", systemImage: "arrow.right.to.line")
+                                }
+                            }
+                        }
+                        if !isFirst && !item.locked {
+                            Button {
+                                Task { await viewModel.moveItem(itemId: item.itemId, direction: -1, appState: appState) }
+                            } label: {
+                                Label("上移一项", systemImage: "arrow.up")
+                            }
+                        }
+                        if !isLast && !item.locked {
+                            Button {
+                                Task { await viewModel.moveItem(itemId: item.itemId, direction: 1, appState: appState) }
+                            } label: {
+                                Label("下移一项", systemImage: "arrow.down")
+                            }
+                        }
+                        Button {
+                            feedbackItem = item
+                        } label: {
+                            Label("信息纠错", systemImage: "flag")
+                        }
+                        if !item.locked {
+                            Button(role: .destructive) {
+                                Task { await viewModel.deleteItem(itemId: item.itemId, appState: appState) }
+                            } label: {
+                                Label("移除行程项", systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        Label("更多", systemImage: "ellipsis")
+                            .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(AppColor.bgSoft)
+                            .clipShape(Capsule())
                     }
                 }
             }
