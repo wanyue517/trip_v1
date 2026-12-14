@@ -363,9 +363,34 @@ public struct AIChatView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         } else {
+            let isLatestAssistant = vm.messages.last?.id == msg.id
+            let hasErrorBlock = msg.blocks.contains { block in
+                if case .errorStatus = block.content { return true }
+                return false
+            }
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(msg.blocks) { block in
                     renderBlock(block)
+                }
+
+                if isLatestAssistant && !hasErrorBlock && vm.canRetryLastTurn {
+                    Button {
+                        Task { await vm.retryLastTurn() }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("重新生成")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(inkMuted)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Color.white)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -478,7 +503,9 @@ public struct AIChatView: View {
             RouteChoiceCardView(region: region, days: days, combos: combos) { combo in
                 let payload: [String: Any] = [
                     "field": "mustVisit",
-                    "values": combo.cities
+                    "values": combo.cities,
+                    "days": combo.days,
+                    "replace": true
                 ]
                 Task {
                     await vm.submitWidgetResponse(
@@ -490,6 +517,11 @@ public struct AIChatView: View {
 
         case .followupSuggestions(let suggestions):
             followupSuggestionsView(suggestions)
+
+        case .errorStatus(let icon, let title, let subtitle, let canRetry):
+            AiErrorStatusCard(icon: icon, title: title, subtitle: subtitle, canRetry: canRetry) {
+                Task { await vm.retryLastTurn() }
+            }
         }
     }
 

@@ -260,10 +260,11 @@ public struct RouteChoiceCardView: View {
 
             VStack(spacing: 10) {
                 ForEach(Array(combos.enumerated()), id: \.element.id) { idx, combo in
-                    let isSelected = (confirmedId ?? selectedId) == combo.id
+                    let isSelected = selectedId == combo.id
                     Button {
-                        guard confirmedId == nil else { return }
-                        selectedId = combo.id
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            selectedId = combo.id
+                        }
                     } label: {
                         HStack(spacing: 12) {
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -316,18 +317,22 @@ public struct RouteChoiceCardView: View {
                 }
             }
 
-            if let confirmedId, let chosen = combos.first(where: { $0.id == confirmedId }) {
-                Label("已选定：\(chosen.cities.joined(separator: " → "))", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(brandDark)
+            let chosen = combos.first(where: { $0.id == selectedId }) ?? combos.first
+            if let confirmedId, confirmedId == selectedId, let active = combos.first(where: { $0.id == confirmedId }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(brandDark)
+                    Text("已选定：\(active.cities.joined(separator: " → "))")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(brandDark)
+                }
             } else {
-                let chosen = combos.first(where: { $0.id == selectedId }) ?? combos.first
                 Button {
                     guard let chosen else { return }
                     confirmedId = chosen.id
                     onConfirmCombo(chosen)
                 } label: {
-                    Text("就选这条路线")
+                    Text(confirmedId == nil ? "就选这条路线" : "切换并规划此路线")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -340,6 +345,76 @@ public struct RouteChoiceCardView: View {
             }
         }
         .padding(16)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - 5. Friendly Error & Retry Card (`22-network-error.png`)
+public struct AiErrorStatusCard: View {
+    public let icon: String
+    public let title: String
+    public let subtitle: String
+    public let canRetry: Bool
+    public let onRetry: () -> Void
+
+    private let brandDark = Color(hex: 0x21796C)
+    private let inkPrimary = Color(hex: 0x192D35)
+    private let inkMuted = Color(hex: 0x63786F)
+
+    public init(icon: String, title: String, subtitle: String, canRetry: Bool, onRetry: @escaping () -> Void) {
+        self.icon = icon
+        self.title = title
+        self.subtitle = subtitle
+        self.canRetry = canRetry
+        self.onRetry = onRetry
+    }
+
+    public var body: some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(Color(hex: 0xEDF3EF))
+                    .frame(width: 56, height: 56)
+                Image(systemName: icon)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(brandDark)
+            }
+            .padding(.top, 4)
+
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(inkPrimary)
+                    .multilineTextAlignment(.center)
+
+                Text(subtitle)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(inkMuted)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+            }
+
+            if canRetry {
+                Button(action: onRetry) {
+                    Text("重新生成")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(brandDark)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(

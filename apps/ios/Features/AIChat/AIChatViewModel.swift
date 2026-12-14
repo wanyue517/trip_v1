@@ -15,6 +15,9 @@ public final class AIChatViewModel {
     public var historyConversations: [ConversationItem] = []
     public var isLoadingHistory: Bool = false
 
+    private var lastTurnRequest: (text: String?, widgetResponse: [String: Any]?, displayText: String)?
+    public var canRetryLastTurn: Bool { lastTurnRequest != nil && !isSending }
+
     // Local intent state for seamless offline demo mode
     private var localIntent = TravelIntent(
         origin: nil,
@@ -82,6 +85,20 @@ public final class AIChatViewModel {
     public func submitWidgetResponse(_ payload: [String: Any], displayText: String) async {
         guard !isSending else { return }
         await processTurn(text: nil, widgetResponse: payload, displayText: displayText)
+    }
+
+    public func retryLastTurn() async {
+        guard !isSending, let last = lastTurnRequest else { return }
+        // Remove trailing assistant messages from the previous attempt so retry replaces cleanly
+        while let tail = messages.last, tail.role == "ASSISTANT" {
+            messages.removeLast()
+        }
+        await processTurn(
+            text: last.text,
+            widgetResponse: last.widgetResponse,
+            displayText: last.displayText,
+            appendUserBubble: false
+        )
     }
 
     public func loadHistoryList() async {
@@ -231,15 +248,23 @@ public final class AIChatViewModel {
         }
     }
 
-    private func processTurn(text: String?, widgetResponse: [String: Any]?, displayText: String) async {
+    private func processTurn(
+        text: String?,
+        widgetResponse: [String: Any]?,
+        displayText: String,
+        appendUserBubble: Bool = true
+    ) async {
+        lastTurnRequest = (text: text, widgetResponse: widgetResponse, displayText: displayText)
         isSending = true
         defer { isSending = false }
 
-        messages.append(AgentMessageItem(
-            role: "USER",
-            content: displayText,
-            blocks: [AgentBlockItem(blockType: "TEXT", content: .text(displayText))]
-        ))
+        if appendUserBubble {
+            messages.append(AgentMessageItem(
+                role: "USER",
+                content: displayText,
+                blocks: [AgentBlockItem(blockType: "TEXT", content: .text(displayText))]
+            ))
+        }
 
         if !appState.useOfflineDemoMode {
             do {
@@ -269,17 +294,59 @@ public final class AIChatViewModel {
                     return
                 }
             } catch {
-                let errText = "请求后端（\(appState.serverBaseURL)）失败：\(error.localizedDescription)。请检查网络或在「我的」确认服务状态。"
+                let mappedErr = classifyError(error)
                 messages.append(AgentMessageItem(
                     role: "ASSISTANT",
-                    content: errText,
-                    blocks: [AgentBlockItem(blockType: "TEXT", content: .text(errText))]
+                    content: mappedErr.title,
+                    blocks: [
+                        AgentBlockItem(
+                            blockType: "ERROR_STATUS",
+                            content: .errorStatus(
+                                icon: mappedErr.icon,
+                                title: mappedErr.title,
+                                subtitle: mappedErr.subtitle,
+                                canRetry: mappedErr.canRetry
+                            )
+                        )
+                    ]
                 ))
                 return
             }
         }
 
         await runOfflineDemoTurn(text: text, widgetResponse: widgetResponse)
+    }
+
+    private func classifyError(_ error: Error) -> (icon: String, title: String, subtitle: String, canRetry: Bool) {
+        if let urlErr = error as? URLError {
+            switch urlErr.code {
+            case .timedOut:
+                return ("clock.arrow.circlepath", "AI 繁忙，请稍后再试", "刚才的旅行条件已保留，点击下方按钮即可重试。", true)
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+                return ("wifi.slash", "暂时连接不上轻旅", "旅行条件已保留。检查网络后，可以从这里重试。", true)
+            case .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+                return ("icloud.slash", "规划服务暂时不可用", "旅行条件已保留，请稍后再试。", true)
+            case .cancelled:
+                return ("stop.circle", "已取消本次生成", "旅行条件已保留，随时可以重新生成。", true)
+            default:
+                return ("wifi.exclamationmark", "网络开小差了", "旅行条件已保留，点击重试再试一次。", true)
+            }
+        }
+        let nsErr = error as NSError
+        if nsErr.code == 401 || nsErr.code == 40101 {
+            return ("person.crop.circle.badge.exclamationmark", "登录状态已失效", "请重新登录后继续为你规划行程。", false)
+        }
+        if nsErr.code == 429 {
+            return ("hourglass", "AI 当前咨询人数较多", "稍等片刻再试，刚才的条件已保留。", true)
+        }
+        if nsErr.code >= 500 && nsErr.code < 600 {
+            return ("exclamationmark.triangle", "AI 服务开小差了", "旅行条件已保留，请稍后重试。", true)
+        }
+        let lower = error.localizedDescription.lowercased()
+        if lower.contains("timed out") || lower.contains("timeout") || lower.contains("超时") {
+            return ("clock.arrow.circlepath", "AI 繁忙，请稍后再试", "刚才的旅行条件已保留，点击下方按钮即可重试。", true)
+        }
+        return ("exclamationmark.triangle", "AI 回复遇到一点小状况", "刚才的旅行条件已保留，点击重试再试一次。", true)
     }
 
     private func pollRemoteJob(jobId: String) async {
@@ -291,11 +358,20 @@ public final class AIChatViewModel {
             guard let job = try? await appState.apiClient.getJob(jobId: jobId) else { continue }
             if job.state == "FAILED" {
                 removeProgressBlocks(forJobId: jobId)
-                let msg = "本次路线规划未成功，请调整条件后重试。"
                 messages.append(AgentMessageItem(
                     role: "ASSISTANT",
-                    content: msg,
-                    blocks: [AgentBlockItem(blockType: "TEXT", content: .text(msg))]
+                    content: "这次没能生成合适方案",
+                    blocks: [
+                        AgentBlockItem(
+                            blockType: "ERROR_STATUS",
+                            content: .errorStatus(
+                                icon: "exclamationmark.triangle",
+                                title: "这次没能生成合适方案",
+                                subtitle: "旅行条件已保留，可以点击重试或调整城市天数。",
+                                canRetry: true
+                            )
+                        )
+                    ]
                 ))
                 return
             }
@@ -321,21 +397,39 @@ public final class AIChatViewModel {
                         ]
                     ))
                 } catch {
-                    let errMsg = "方案加载失败，请重试。"
                     messages.append(AgentMessageItem(
                         role: "ASSISTANT",
-                        content: errMsg,
-                        blocks: [AgentBlockItem(blockType: "TEXT", content: .text(errMsg))]
+                        content: "方案加载遇到了一点问题",
+                        blocks: [
+                            AgentBlockItem(
+                                blockType: "ERROR_STATUS",
+                                content: .errorStatus(
+                                    icon: "wifi.exclamationmark",
+                                    title: "方案加载遇到了一点问题",
+                                    subtitle: "旅行条件已保留，点击下方按钮即可重新加载。",
+                                    canRetry: true
+                                )
+                            )
+                        ]
                     ))
                 }
                 return
             }
         }
-        let timeoutMsg = "规划耗时较长，请重试或精简条件。"
         messages.append(AgentMessageItem(
             role: "ASSISTANT",
-            content: timeoutMsg,
-            blocks: [AgentBlockItem(blockType: "TEXT", content: .text(timeoutMsg))]
+            content: "AI 繁忙，请稍后再试",
+            blocks: [
+                AgentBlockItem(
+                    blockType: "ERROR_STATUS",
+                    content: .errorStatus(
+                        icon: "clock.arrow.circlepath",
+                        title: "AI 繁忙，请稍后再试",
+                        subtitle: "本次规划耗时较长，条件已保留，点击下方按钮重试。",
+                        canRetry: true
+                    )
+                )
+            ]
         ))
     }
 

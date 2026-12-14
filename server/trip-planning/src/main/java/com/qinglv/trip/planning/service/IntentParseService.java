@@ -197,7 +197,8 @@ public class IntentParseService {
             intent.setOrigin(resolved.map(PlaceCandidate::getName).orElse(cityName));
             intent.setOriginCode(resolved.map(PlaceCandidate::getCityCode).orElse(null));
         } else if ("mustVisit".equals(field) && resp.get("values") instanceof List<?> values) {
-            Set<String> merged = new LinkedHashSet<>(intent.getMustVisit());
+            boolean replace = Boolean.TRUE.equals(resp.get("replace"));
+            Set<String> merged = replace ? new LinkedHashSet<>() : new LinkedHashSet<>(intent.getMustVisit());
             for (Object v : values) {
                 if (v != null && !String.valueOf(v).isBlank()) {
                     String name = String.valueOf(v).trim();
@@ -205,6 +206,15 @@ public class IntentParseService {
                 }
             }
             intent.setMustVisit(new ArrayList<>(merged));
+            if (intent.getDays() == null && resp.get("days") != null) {
+                try {
+                    int d = Integer.parseInt(String.valueOf(resp.get("days")));
+                    if (d > 0) {
+                        intent.setDays(d);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
         } else if ("dateRange".equals(field)) {
             if (resp.get("startDate") != null && !String.valueOf(resp.get("startDate")).isBlank()) {
                 intent.setStartDate(String.valueOf(resp.get("startDate")).trim());

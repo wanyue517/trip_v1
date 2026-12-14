@@ -169,6 +169,7 @@ public enum AgentBlockContent: Equatable {
     case planningProgress(jobId: String, stage: String, message: String, stages: [PlanningStageItem])
     case planCandidateList(jobId: String, summary: String, plans: [PlanCandidate])
     case followupSuggestions([FollowupSuggestion])
+    case errorStatus(icon: String, title: String, subtitle: String, canRetry: Bool)
 
     public static func == (lhs: AgentBlockContent, rhs: AgentBlockContent) -> Bool {
         switch (lhs, rhs) {
