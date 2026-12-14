@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Redesigned TravelPlanCard following `Qinglv-AI-Chat-V1-Design-Kit` (`09-results.png` & `UI-SPEC.md`).
-/// Hero card (planIndex == 1) displays a full-bleed real travel photograph; subsequent cards use a clean compact layout.
+/// TravelPlanCard faithfully aligned with `Qinglv-AI-Chat-V1-Design-Kit` (`09-results.png`, `10-expanded.png`, `UI-SPEC.md`).
+/// - Hero card (`planIndex == 1`): full-bleed real travel photograph + 3 metric tiles + route line.
+/// - Compact cards (`planIndex >= 2`): crisp typography, arrow route (<=4 stops) or vertical dotted timeline (>=5 stops), zero duplicate photos.
 public struct PlanCandidateCardView: View {
     let plan: PlanCandidate
     let planIndex: Int?
@@ -41,10 +42,14 @@ public struct PlanCandidateCardView: View {
     }
 
     private var modeDisplayText: String {
+        let modes = Set(plan.payload.legs.map { $0.mode.uppercased() })
+        if modes.contains("FLIGHT") && (modes.contains("RAIL") || modes.contains("TRAIN")) {
+            return "空铁联运"
+        }
         switch primaryMode?.uppercased() {
-        case "FLIGHT": return "直飞航班"
+        case "FLIGHT": return "飞机直达"
         case "DRIVE": return "自驾出行"
-        case "TRAIN": return "普快/卧铺"
+        case "TRAIN": return "火车卧铺"
         default: return "高铁直达"
         }
     }
@@ -69,22 +74,29 @@ public struct PlanCandidateCardView: View {
         )
     }
 
+    private var formattedPrice: String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        let amount = Int(plan.payload.budget.totalMin)
+        return formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Hero photo ONLY on the first recommended card (`UI-SPEC.md` Section 1)
+            // Hero photo ONLY on the first recommended card (`09-results.png`)
             if isHeroCard {
                 TravelIllustrationView(
                     scene: scene,
                     remoteURL: plan.payload.themeIllustrationUrl.flatMap { URL(string: $0) }
                 )
-                .frame(height: 164)
+                .frame(height: 168)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .allowsHitTesting(false)
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                // Eyebrow + Recommended / Topology pill
+            VStack(alignment: .leading, spacing: 14) {
+                // Eyebrow + Recommended badge
                 HStack(alignment: .center, spacing: 8) {
                     Text("\(formattedIndex) · \(modeDisplayText)")
                         .font(.system(size: 13, weight: .semibold))
@@ -99,8 +111,8 @@ public struct PlanCandidateCardView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(brandDark)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
                             .background(brandSoft)
                             .clipShape(Capsule())
                     } else if let topo = plan.payload.routeTopology {
@@ -108,16 +120,16 @@ public struct PlanCandidateCardView: View {
                     }
                 }
 
-                // Card Title
+                // Bold Theme Title
                 Text(cardHeadline)
-                    .font(.system(size: isHeroCard ? 21 : 17, weight: .bold))
+                    .font(.system(size: isHeroCard ? 22 : 20, weight: .bold))
                     .foregroundStyle(inkPrimary)
-                    .lineLimit(1)
+                    .lineLimit(2)
 
-                // Clean Teal Route Line (`09-results.png`)
-                tealRouteLine
+                // Route Visualization (`09-results.png` & `10-expanded.png`)
+                routeVisualization
 
-                // 3-Metric Strip on Hero Card (compact inline summary on secondary cards)
+                // Metrics (`09-results.png` 3-tile grid on hero; clean 1-line summary on compact)
                 if isHeroCard {
                     HStack(spacing: 8) {
                         miniMetric(label: "旅行时长", value: "\(plan.payload.totalDays)天\(plan.payload.totalNights)晚")
@@ -125,68 +137,73 @@ public struct PlanCandidateCardView: View {
                         miniMetric(label: "出行方式", value: modeDisplayText)
                     }
                 } else {
-                    Text("\(plan.payload.totalDays)天\(plan.payload.totalNights)晚 · 在途约\(max(1, plan.payload.totalTravelMinutes / 60))小时 · \(plan.payload.reasonSummary)")
-                        .font(.system(size: 13))
+                    Text("\(plan.payload.totalDays)天\(plan.payload.totalNights)晚 · 交通约\(max(1, plan.payload.totalTravelMinutes / 60))小时")
+                        .font(.system(size: 14, weight: .regular))
                         .foregroundStyle(inkMuted)
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
 
-                Divider().background(Color(hex: 0xE3EBE6))
+                Divider()
+                    .background(Color(hex: 0xE3EBE6))
 
-                // Price + Action Buttons (`#B45F36` price + `#21796C` primary CTA)
-                HStack(alignment: .center, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("¥\(Int(plan.payload.budget.totalMin))")
-                            .font(.system(size: 23, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(priceColor)
-                        Text("起")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(priceColor)
+                // Footer: Price + Actions (`10-expanded.png`)
+                HStack(alignment: .center, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text("¥\(formattedPrice)")
+                                .font(.system(size: 24, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(priceColor)
+                            Text("起/人")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(priceColor)
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                        Text("预估费用")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(inkMuted)
                     }
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
 
                     Spacer(minLength: 4)
+
+                    Button(action: onTapDetail) {
+                        Text("详情")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(brandDark)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 8)
+                            .frame(height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
 
                     if let onAdjustPlan {
                         Button(action: onAdjustPlan) {
                             Text("调整")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(brandDark)
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 10)
-                                .frame(height: 38)
+                                .padding(.horizontal, 8)
+                                .frame(height: 40)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
 
-                    Button(action: onTapDetail) {
-                        Text("详情")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(inkPrimary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 12)
-                            .frame(height: 38)
-                            .background(Color(hex: 0xF3F6F4))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
                     Button(action: onSelectPlan) {
                         Text("选定")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 16)
-                            .frame(height: 38)
+                            .padding(.horizontal, 18)
+                            .frame(height: 40)
                             .background(brandDark)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -202,75 +219,131 @@ public struct PlanCandidateCardView: View {
         )
     }
 
+    @ViewBuilder
+    private var routeVisualization: some View {
+        let nodes = plan.payload.nodes
+        if nodes.count >= 5 {
+            // Vertical dotted timeline (`10-expanded.png` 方案 03)
+            verticalTimeline(nodes)
+        } else if !isHeroCard {
+            // Compact card with <= 4 stops: clean arrow line (`10-expanded.png` 方案 02)
+            Text(nodes.map(\.name).joined(separator: " → "))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(inkMuted)
+                .lineLimit(2)
+        } else {
+            // Hero card with <= 4 stops: horizontal teal dotted line (`09-results.png` 方案 01)
+            horizontalTealRouteLine(nodes)
+        }
+    }
+
+    private func horizontalTealRouteLine(_ nodes: [PlanNode]) -> some View {
+        ZStack {
+            if nodes.count >= 2 {
+                Canvas { ctx, size in
+                    let step = size.width / CGFloat(nodes.count)
+                    let y = size.height * 0.5
+                    var p = Path()
+                    p.move(to: CGPoint(x: step * 0.5, y: y))
+                    p.addLine(to: CGPoint(x: size.width - step * 0.5, y: y))
+                    ctx.stroke(p, with: .color(Color(hex: 0xC6D6CE)), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                }
+                .frame(height: 60)
+            }
+
+            HStack(spacing: 0) {
+                ForEach(nodes) { node in
+                    VStack(spacing: 6) {
+                        Text(node.name)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+
+                        nodeDot(for: node)
+
+                        Text(nodeSubtitle(for: node))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(inkMuted)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 60)
+        }
+    }
+
+    private func verticalTimeline(_ nodes: [PlanNode]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(nodes.enumerated()), id: \.element.id) { idx, node in
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(idx == 0 ? Color.clear : Color(hex: 0xC6D6CE))
+                            .frame(width: 2, height: 10)
+                        nodeDot(for: node)
+                        Rectangle()
+                            .fill(idx == nodes.count - 1 ? Color.clear : Color(hex: 0xC6D6CE))
+                            .frame(width: 2, height: 10)
+                    }
+                    .frame(width: 14)
+
+                    Text(node.name)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(inkPrimary)
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    Text(nodeSubtitle(for: node))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(inkMuted)
+                        .lineLimit(1)
+                }
+                .frame(height: 32)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func nodeDot(for node: PlanNode) -> some View {
+        let isHollow = node.role == "ORIGIN" || node.role == "RETURN" || node.stayNights == 0
+        if isHollow {
+            Circle()
+                .fill(Color.white)
+                .frame(width: 10, height: 10)
+                .overlay(Circle().stroke(brandDark, lineWidth: 2.2))
+        } else {
+            Circle()
+                .fill(brandDark)
+                .frame(width: 10, height: 10)
+        }
+    }
+
+    private func nodeSubtitle(for node: PlanNode) -> String {
+        if node.role == "ORIGIN" { return "出发" }
+        if node.role == "RETURN" { return "返程" }
+        if node.stayNights > 0 { return "\(node.stayNights)晚" }
+        return "途经 · 换乘"
+    }
+
     private func miniMetric(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(inkMuted)
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(inkPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(hex: 0xF3F6F4))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private var tealRouteLine: some View {
-        let nodes = plan.payload.nodes
-        return Group {
-            if nodes.count <= 4 {
-                ZStack {
-                    if nodes.count >= 2 {
-                        Canvas { ctx, size in
-                            let step = size.width / CGFloat(nodes.count)
-                            let y = size.height * 0.5
-                            var p = Path()
-                            p.move(to: CGPoint(x: step * 0.5, y: y))
-                            p.addLine(to: CGPoint(x: size.width - step * 0.5, y: y))
-                            ctx.stroke(p, with: .color(Color(hex: 0xC6D6CE)), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
-                        }
-                        .frame(height: 58)
-                    }
-
-                    HStack(spacing: 0) {
-                        ForEach(nodes) { node in
-                            VStack(spacing: 6) {
-                                Text(node.name)
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(inkPrimary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-
-                                if node.role == "ORIGIN" || node.role == "RETURN" {
-                                    Circle()
-                                        .fill(Color.white)
-                                        .frame(width: 10, height: 10)
-                                        .overlay(Circle().stroke(brandDark, lineWidth: 2.2))
-                                } else {
-                                    Circle()
-                                        .fill(brandDark)
-                                        .frame(width: 10, height: 10)
-                                }
-
-                                Text(node.role == "ORIGIN" ? "出发" : (node.role == "RETURN" ? "返程" : (node.stayNights > 0 ? "\(node.stayNights)晚" : "途经")))
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(inkMuted)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                    .frame(height: 58)
-                }
-            } else {
-                CurvedCityRouteFlow(planNodes: nodes)
-            }
-        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

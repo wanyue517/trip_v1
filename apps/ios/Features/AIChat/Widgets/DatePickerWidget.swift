@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// TravelDatePicker aligned with `Qinglv-AI-Chat-V1-Design-Kit` (`04-date.png` & `UI-SPEC.md`).
 public struct DatePickerWidget: View {
     let field: String
     let title: String
@@ -7,61 +8,146 @@ public struct DatePickerWidget: View {
     let presets: [DatePreset]
     let onSubmit: ([String: Any], String) -> Void
 
-    @State private var startDate: Date = Calendar.current.date(byAdding: .day, value: 5, to: Date()) ?? Date()
-    @State private var endDate: Date = Calendar.current.date(byAdding: .day, value: 9, to: Date()) ?? Date()
+    @State private var startDate: Date = Calendar.current.date(byAdding: .day, value: 4, to: Date()) ?? Date()
+    @State private var endDate: Date = Calendar.current.date(byAdding: .day, value: 8, to: Date()) ?? Date()
+    @State private var showCalendarPickers = false
     @State private var isSubmitted = false
     @State private var submittedLabel = ""
 
-    private static let formatter: DateFormatter = {
+    private let brandDark = Color(hex: 0x21796C)
+    private let inkPrimary = Color(hex: 0x192D35)
+    private let inkMuted = Color(hex: 0x63786F)
+
+    private static let apiFormatter: DateFormatter = {
         let df = DateFormatter()
         df.dateFormat = "yyyy-MM-dd"
         return df
     }()
 
+    private static let cnDateFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "zh_CN")
+        df.dateFormat = "M月d日"
+        return df
+    }()
+
+    private static let weekdayFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "zh_CN")
+        df.dateFormat = "EEE"
+        return df
+    }()
+
     private var computedDays: Int {
-        let diff = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: startDate), to: Calendar.current.startOfDay(for: endDate)).day ?? 0
+        let diff = Calendar.current.dateComponents(
+            [.day],
+            from: Calendar.current.startOfDay(for: startDate),
+            to: Calendar.current.startOfDay(for: endDate)
+        ).day ?? 0
         return max(1, diff + 1)
     }
 
+    private var quickTiles: [(days: Int, tag: String)] {
+        [
+            (2, "周末"),
+            (3, "小长假"),
+            (5, "经典"),
+            (7, "深度")
+        ]
+    }
+
     public var body: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                HStack(spacing: 8) {
-                    Image(systemName: "calendar.badge.clock")
-                        .font(.system(size: 20))
-                        .foregroundStyle(AppColor.mintTeal)
-                    Text(title)
-                        .font(AppFont.titleLg)
-                        .foregroundStyle(AppColor.textPrimary)
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title.isEmpty ? "什么时候出发?" : title)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(inkPrimary)
+
+            // 4-Column Quick Duration Tiles (`04-date.png`)
+            HStack(spacing: 8) {
+                ForEach(quickTiles, id: \.days) { tile in
+                    let active = computedDays == tile.days
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            endDate = Calendar.current.date(byAdding: .day, value: max(0, tile.days - 1), to: startDate) ?? startDate
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Text("\(tile.days)天")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundStyle(active ? .white : inkPrimary)
+                            Text(tile.tag)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(active ? .white.opacity(0.9) : inkMuted)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 64)
+                        .background(active ? brandDark : Color(hex: 0xF3F6F4))
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSubmitted)
+                }
+            }
+
+            // Start → End Summary Box (`04-date.png`)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("出发日期")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(inkMuted)
+                    Text(Self.cnDateFormatter.string(from: startDate))
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundStyle(inkPrimary)
+                        .monospacedDigit()
+                    Text(Self.weekdayFormatter.string(from: startDate))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(inkMuted)
                 }
 
-                // Quick duration presets (1-tap!)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(presets) { preset in
-                            Button(action: {
-                                endDate = Calendar.current.date(byAdding: .day, value: max(0, preset.days - 1), to: startDate) ?? startDate
-                            }) {
-                                Text(preset.label)
-                                    .font(AppFont.labelMd)
-                                    .foregroundStyle(computedDays == preset.days ? .white : AppColor.onPrimaryContainer)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 36)
-                                    .background(computedDays == preset.days ? AppColor.primary : AppColor.primaryContainer)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isSubmitted)
-                        }
+                Spacer()
+
+                VStack(spacing: 4) {
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(brandDark)
+                    Text("\(computedDays)天")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(inkMuted)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("返程日期")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(inkMuted)
+                    Text(Self.cnDateFormatter.string(from: endDate))
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundStyle(inkPrimary)
+                        .monospacedDigit()
+                    Text(Self.weekdayFormatter.string(from: endDate))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(inkMuted)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(Color(hex: 0xF3F6F4))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onTapGesture {
+                if !isSubmitted {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showCalendarPickers.toggle()
                     }
                 }
+            }
 
-                // Native compact DatePickers inside custom soft container
+            if showCalendarPickers && !isSubmitted {
                 VStack(spacing: 10) {
                     HStack {
-                        Text("出发日期")
-                            .font(AppFont.labelMd)
-                            .foregroundStyle(AppColor.textSecondary)
+                        Text("选择出发日期")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(inkMuted)
                         Spacer()
                         DatePicker("", selection: $startDate, in: Date()..., displayedComponents: .date)
                             .labelsHidden()
@@ -71,38 +157,90 @@ public struct DatePickerWidget: View {
                                 }
                             }
                     }
-                    Divider()
+                    Divider().background(Color(hex: 0xE3EBE6))
                     HStack {
-                        Text("结束日期")
-                            .font(AppFont.labelMd)
-                            .foregroundStyle(AppColor.textSecondary)
+                        Text("选择返程日期")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(inkMuted)
                         Spacer()
                         DatePicker("", selection: $endDate, in: startDate..., displayedComponents: .date)
                             .labelsHidden()
                     }
                 }
-                .padding(14)
-                .background(AppColor.bgSoft)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
-                .disabled(isSubmitted)
+                .padding(12)
+                .background(Color(hex: 0xF6F8F7))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
 
-                if isSubmitted {
-                    Label("已确认：\(submittedLabel)", systemImage: "checkmark.circle.fill")
-                        .font(AppFont.labelMd)
-                        .foregroundStyle(AppColor.success)
-                } else {
-                    AppButton("确认日期（共 \(computedDays) 天）", icon: "checkmark", variant: .primary, fullWidth: true) {
-                        let startStr = Self.formatter.string(from: startDate)
-                        let endStr = Self.formatter.string(from: endDate)
-                        submittedLabel = "\(startStr) 至 \(endStr)（\(computedDays)天）"
-                        isSubmitted = true
-                        onSubmit(
-                            ["field": field, "startDate": startStr, "endDate": endStr, "days": computedDays],
-                            "出行日期：\(startStr) 至 \(endStr)，共 \(computedDays) 天"
-                        )
-                    }
+            if isSubmitted {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(brandDark)
+                    Text("已确认：\(submittedLabel)")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(brandDark)
                 }
+            } else {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showCalendarPickers.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(showCalendarPickers ? "收起日历选择" : "打开日历选择")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundStyle(brandDark)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    let startStr = Self.apiFormatter.string(from: startDate)
+                    let endStr = Self.apiFormatter.string(from: endDate)
+                    submittedLabel = "\(Self.cnDateFormatter.string(from: startDate)) - \(Self.cnDateFormatter.string(from: endDate))（\(computedDays)天）"
+                    isSubmitted = true
+                    onSubmit(
+                        ["field": field, "startDate": startStr, "endDate": endStr, "days": computedDays],
+                        "出行日期：\(startStr) 至 \(endStr)，共 \(computedDays) 天"
+                    )
+                } label: {
+                    Text("确认出行日期")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(brandDark)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    submittedLabel = "日期暂未确定，共 \(computedDays) 天"
+                    isSubmitted = true
+                    onSubmit(
+                        ["field": field, "days": computedDays, "flexible": true],
+                        "日期还没确定，先按 \(computedDays) 天规划"
+                    )
+                } label: {
+                    Text("日期还没确定")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(brandDark)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                }
+                .buttonStyle(.plain)
             }
         }
+        .padding(18)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+        )
     }
 }

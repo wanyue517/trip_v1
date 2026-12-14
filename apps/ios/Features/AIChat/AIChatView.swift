@@ -92,49 +92,41 @@ public struct AIChatView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
-                if isHoldingVoice {
-                    AnimatedVoiceRecordingCard(
-                        transcript: speechManager.transcript,
-                        isCanceling: isCancelingVoice
-                    )
-                    .padding(.horizontal, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    if let anchor = vm.anchoredPlan {
-                        HStack(spacing: 8) {
-                            Text("调整 方案\(anchor.index)")
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(brandDark)
-                                .clipShape(Capsule())
-                            Text(anchor.plan.payload.routeSummary)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(inkPrimary)
-                                .lineLimit(1)
-                            Spacer()
-                            Button {
-                                vm.clearAnchoredPlan()
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(inkMuted)
-                            }
-                            .buttonStyle(.plain)
+                if !isHoldingVoice, let anchor = vm.anchoredPlan {
+                    HStack(spacing: 8) {
+                        Text("调整 方案\(anchor.index)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(brandDark)
+                            .clipShape(Capsule())
+                        Text(anchor.plan.payload.routeSummary)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            vm.clearAnchoredPlan()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(inkMuted)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.white)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
-                        .padding(.horizontal, 16)
+                        .buttonStyle(.plain)
                     }
-
-                    bottomInputBar
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.white)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                    .padding(.horizontal, 16)
                 }
+
+                // Keep bottomInputBar permanently mounted so DragGesture NEVER loses identity or misses onEnded!
+                bottomInputBar
             }
             .padding(.top, 6)
             .padding(.bottom, 8)
@@ -146,6 +138,25 @@ public struct AIChatView: View {
                 )
                 .ignoresSafeArea(edges: .bottom)
             )
+            .overlay(alignment: .bottom) {
+                if isHoldingVoice {
+                    AnimatedVoiceRecordingCard(
+                        transcript: speechManager.transcript,
+                        isCanceling: isCancelingVoice
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 74)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+        }
+        .onDisappear {
+            if isHoldingVoice {
+                speechManager.cancel()
+                isHoldingVoice = false
+                isCancelingVoice = false
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {
@@ -388,36 +399,33 @@ public struct AIChatView: View {
             }
 
         case .intentSummary(let title, let badge, let chips):
-            AppCard(padding: 12, style: .subtle) {
-                VStack(alignment: .leading, spacing: AppSpacing.md) {
-                    HStack {
-                        Label(title, systemImage: "checkmark.circle.fill")
-                            .font(AppFont.labelLg)
-                            .foregroundStyle(AppColor.textPrimary)
-                        Spacer()
-                        AppTag(badge, tone: .success)
+            // 03-conditions.png TravelConditionCard (#EDF3EF soft mint card)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(brandDark)
+                    Text(title.isEmpty ? "你的旅行计划" : title)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(inkPrimary)
+                    Spacer()
+                    if !badge.isEmpty {
+                        Text(badge)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(brandDark)
                     }
+                }
 
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        ForEach(chips) { chip in
-                            if chip.removable {
-                                Button {
-                                    Task { await vm.removeIntentChip(chip) }
-                                } label: {
-                                    AppTag(chip.label, icon: "xmark", tone: mapTone(chip.tone))
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                }
-                                .buttonStyle(.plain)
-                            } else {
-                                AppTag(chip.label, tone: mapTone(chip.tone))
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                        }
+                VStack(spacing: 11) {
+                    ForEach(chips) { chip in
+                        conditionRow(for: chip)
                     }
                 }
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(hex: 0xEDF3EF))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
         case .locationPicker(let field, let title, let subtitle, let multiSelect, let allowLoc, let cities):
             LocationPickerWidget(
@@ -650,18 +658,23 @@ public struct AIChatView: View {
     }
 
     private func holdToSpeakGesture(allowTapToSwitchToText: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 0)
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
                 if !isHoldingVoice {
                     holdStartedAt = Date()
                     isCancelingVoice = false
-                    isHoldingVoice = true
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                        isHoldingVoice = true
+                    }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     speechManager.startListening()
                 }
-                let shouldCancel = value.translation.height < -60
+                let shouldCancel = value.translation.height < -55
                 if shouldCancel != isCancelingVoice {
                     isCancelingVoice = shouldCancel
+                    if shouldCancel {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    }
                 }
             }
             .onEnded { _ in
@@ -670,12 +683,12 @@ public struct AIChatView: View {
                 speechManager.stopListening()
                 let captured = speechManager.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
 
-                withAnimation(.easeOut(duration: 0.18)) {
+                withAnimation(.easeOut(duration: 0.16)) {
                     isHoldingVoice = false
                     isCancelingVoice = false
                 }
 
-                // Quick tap on "按住说话 · 点击打字" switches cleanly to keyboard typing!
+                // Quick tap on "说说你的旅行想法…" switches cleanly to keyboard typing!
                 if allowTapToSwitchToText && elapsed < 0.25 {
                     speechManager.cancel()
                     isVoiceBarMode = false
@@ -699,6 +712,69 @@ public struct AIChatView: View {
                 }
                 speechManager.cancel()
             }
+    }
+
+    @ViewBuilder
+    private func conditionRow(for chip: IntentChip) -> some View {
+        let parsed = parseConditionChip(chip)
+        HStack(spacing: 10) {
+            Image(systemName: parsed.icon)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(inkMuted)
+                .frame(width: 18)
+
+            Text(parsed.fieldLabel)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(inkMuted)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                Text(parsed.valueText)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(inkPrimary)
+                    .lineLimit(1)
+
+                if chip.removable {
+                    Button {
+                        Task { await vm.removeIntentChip(chip) }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(inkMuted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func parseConditionChip(_ chip: IntentChip) -> (icon: String, fieldLabel: String, valueText: String) {
+        let raw = chip.label
+        let parts = raw.split(separator: "：", maxSplits: 1).map(String.init)
+        let label = parts.count == 2 ? parts[0] : conditionFieldLabel(for: chip.key)
+        let value = parts.count == 2 ? parts[1] : raw
+        let icon: String
+        switch chip.key.lowercased() {
+        case "origin", "from": icon = "mappin.and.ellipse"
+        case "mustvisit", "destination", "dest", "cities": icon = "point.topleft.down.curvedto.point.bottomright.up"
+        case "travelers", "people": icon = "person.2"
+        case "days", "date", "dates": icon = "calendar"
+        case "budget": icon = "yensign.circle"
+        default: icon = "slider.horizontal.3"
+        }
+        return (icon, label, value)
+    }
+
+    private func conditionFieldLabel(for key: String) -> String {
+        switch key.lowercased() {
+        case "origin", "from": return "出发城市"
+        case "mustvisit", "destination", "dest", "cities": return "目的地"
+        case "travelers", "people": return "出行人数"
+        case "days", "date", "dates": return "出行时间"
+        case "budget": return "预算"
+        default: return "偏好"
+        }
     }
 
     private func sendCurrentInput() {
@@ -834,21 +910,34 @@ private struct PlanCandidateListSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 09-results.png Section Header
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0x7A66CC))
-                        Text("轻旅 AI 为你定制")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0x7A66CC))
-                    }
-                    Text("\(plans.count) 种出发的可能")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(Color(hex: 0x16241F))
+            // 09-results.png Hero Section Title
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0x7A66CC))
+                    Text("轻旅 AI 为你定制")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0x7A66CC))
                 }
+                Text("\(plans.count) 种出发的可能")
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(Color(hex: 0x192D35))
+
+                if let first = plans.first {
+                    Text("\(first.payload.totalDays)天\(first.payload.totalNights)晚 · \(first.payload.routeSummary)")
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(Color(hex: 0x63786F))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.top, 2)
+
+            // Subheader: 为你推荐 + 对比方案
+            HStack(alignment: .center) {
+                Text("为你推荐")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Color(hex: 0x192D35))
 
                 Spacer()
 
@@ -856,38 +945,46 @@ private struct PlanCandidateListSection: View {
                     Button {
                         onOpenAllPlans(filteredPlans)
                     } label: {
-                        Text("对比方案")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0x21796C))
-                            .padding(.horizontal, 12)
-                            .frame(height: 30)
-                            .background(Color(hex: 0xE6F3EE))
-                            .clipShape(Capsule())
+                        HStack(spacing: 5) {
+                            Image(systemName: "rectangle.split.2x1")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("对比方案")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundStyle(Color(hex: 0x21796C))
                     }
                     .buttonStyle(.plain)
                 }
             }
 
-            if plans.count >= 4 {
-                FlowLayout(spacing: 8, lineSpacing: 8) {
-                    ForEach(filters, id: \.code) { item in
-                        let active = selectedFilter == item.code
-                        Button {
-                            selectedFilter = item.code
-                            showAll = false
-                        } label: {
-                            Text(item.code == "ALL" ? "\(item.label)(\(plans.count))" : item.label)
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(active ? .white : Color(hex: 0x5B6F67))
-                                .padding(.horizontal, 12)
-                                .frame(height: 30)
-                                .background(active ? Color(hex: 0x21796C) : Color(hex: 0xEDF3EF))
-                                .clipShape(Capsule())
+            // Horizontal Scrollable Capsule Filters (`09-results.png`)
+            if plans.count >= 2 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(filters, id: \.code) { item in
+                            let active = selectedFilter == item.code
+                            Button {
+                                selectedFilter = item.code
+                                showAll = false
+                            } label: {
+                                Text(item.code == "ALL" ? "全部 \(plans.count)" : item.label)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .foregroundStyle(active ? .white : Color(hex: 0x192D35))
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 36)
+                                    .background(active ? Color(hex: 0x21796C) : Color.white)
+                                    .clipShape(Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(active ? Color.clear : Color(hex: 0xE3EBE6), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.vertical, 2)
                 }
             }
 
