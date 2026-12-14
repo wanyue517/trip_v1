@@ -100,6 +100,13 @@ public struct SystemCapabilities: Decodable {
 public final class APIClient {
     public static let defaultBaseURL = "https://trip.prixz.fun"
 
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 180
+        config.timeoutIntervalForResource = 240
+        return URLSession(configuration: config)
+    }()
+
     public var baseURL: String {
         didSet {
             let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -518,7 +525,7 @@ public final class APIClient {
         guard let url = URL(string: baseURL + path) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 45
+        req.timeoutInterval = 180
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token = accessToken {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -526,7 +533,7 @@ public final class APIClient {
         if let body {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }
@@ -568,7 +575,7 @@ public final class APIClient {
         }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 45
+        req.timeoutInterval = 180
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if requiresAuth, let token = accessToken {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -580,7 +587,7 @@ public final class APIClient {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }

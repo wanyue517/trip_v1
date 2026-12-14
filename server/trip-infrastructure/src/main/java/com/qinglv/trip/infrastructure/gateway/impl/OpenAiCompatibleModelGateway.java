@@ -31,7 +31,7 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
     private final ObjectMapper objectMapper;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(8))
+            .connectTimeout(Duration.ofSeconds(20))
             .build();
 
     @Override
@@ -93,7 +93,7 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
         ));
         String jsonBody = objectMapper.writeValueAsString(body);
         HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(Duration.ofSeconds(25))
+                .timeout(Duration.ofSeconds(180))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + props.getOpenaiApiKey().trim())
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
@@ -123,7 +123,7 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
 
             String jsonBody = objectMapper.writeValueAsString(body);
             HttpRequest request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(25))
+                    .timeout(Duration.ofSeconds(180))
                     .header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + props.getOpenaiApiKey().trim())
                     .POST(HttpRequest.BodyPublishers.ofString(jsonBody))

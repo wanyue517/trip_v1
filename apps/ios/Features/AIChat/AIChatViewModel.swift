@@ -286,7 +286,7 @@ public final class AIChatViewModel {
         defer {
             removeProgressBlocks(forJobId: jobId)
         }
-        for _ in 0..<120 {
+        for _ in 0..<360 {
             try? await Task.sleep(nanoseconds: 500_000_000)
             guard let job = try? await appState.apiClient.getJob(jobId: jobId) else { continue }
             if job.state == "FAILED" {
