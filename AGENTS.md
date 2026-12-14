@@ -22,3 +22,7 @@
 
 ## 3. Interaction Performance
 - Touch interactions (especially hold-to-speak) must update UI on the first touch frame (0ms main-thread block); heavy audio/speech engine initialization must run off the main thread.
+
+## 4. Current UI Design Standard (Mandatory)
+- Follow [UI Design & Development V2.0](docs/旅行App_UI规范文档_V2.0.md) and [Design Tokens V2.0](docs/旅行App_DesignTokens_V2.0.json) for all new and refactored UI. V1.0 is archived and must not be used as the current standard.
+- Reuse DesignSystem components; do not hardcode repeated visual tokens or use full-screen SVG/PNG as runtime UI. Design draft data are illustrative; preserve AGENTS.md data and copy rules.

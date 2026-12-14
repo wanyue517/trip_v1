@@ -1,0 +1,240 @@
+{
+  "version": "2.0",
+  "unit": "logical-point",
+  "reference": {
+    "width": 390,
+    "height": 844,
+    "minWidth": 360,
+    "maxWidth": 430
+  },
+  "color": {
+    "primary": "#2865DA",
+    "primaryPressed": "#1F50B2",
+    "primarySoft": "#E7F2FF",
+    "onPrimary": "#FFFFFF",
+    "green": "#087D68",
+    "greenSoft": "#E5F6EF",
+    "orange": "#B9512A",
+    "orangeSoft": "#FFF0E5",
+    "purple": "#7251C2",
+    "purpleSoft": "#F1EBFC",
+    "yellow": "#95630B",
+    "yellowSoft": "#FFF5D7",
+    "background": "#FAFBF9",
+    "surface": "#FFFFFF",
+    "surfaceSubtle": "#EEF2F3",
+    "textPrimary": "#19304A",
+    "textSecondary": "#64758B",
+    "textDisabled": "#A0AAB5",
+    "divider": "#E1E8EB",
+    "controlBorder": "#8795A3",
+    "success": "#087D68",
+    "warning": "#95630B",
+    "danger": "#B42335",
+    "dangerSoft": "#FDECEE",
+    "info": "#2865DA"
+  },
+  "decorative": {
+    "sky": "#3478F6",
+    "mint": "#36B69A",
+    "sunset": "#FF916B",
+    "sun": "#F5C65C",
+    "lavender": "#A18BEF"
+  },
+  "gradient": {
+    "aiBackground": {
+      "angle": 135,
+      "stops": [
+        [
+          "#E3F3FF",
+          0
+        ],
+        [
+          "#F1E8FF",
+          55
+        ],
+        [
+          "#E1F8EF",
+          100
+        ]
+      ]
+    },
+    "aiAction": {
+      "angle": 135,
+      "stops": [
+        [
+          "#2865DA",
+          0
+        ],
+        [
+          "#6155D9",
+          100
+        ]
+      ]
+    },
+    "illustrationSky": {
+      "angle": 135,
+      "stops": [
+        [
+          "#C9E9FF",
+          0
+        ],
+        [
+          "#F3EEFF",
+          55
+        ],
+        [
+          "#E3F7EC",
+          100
+        ]
+      ]
+    }
+  },
+  "font": {
+    "family": {
+      "ios": "system / PingFang SC",
+      "figma": "Noto Sans SC",
+      "web": "system-ui, PingFang SC, Noto Sans SC, sans-serif"
+    },
+    "styles": {
+      "hero": {
+        "size": 28,
+        "lineHeight": 36,
+        "weight": 700
+      },
+      "pageTitle": {
+        "size": 24,
+        "lineHeight": 32,
+        "weight": 700
+      },
+      "navTitle": {
+        "size": 18,
+        "lineHeight": 26,
+        "weight": 600
+      },
+      "sectionTitle": {
+        "size": 20,
+        "lineHeight": 28,
+        "weight": 600
+      },
+      "cardTitle": {
+        "size": 17,
+        "lineHeight": 24,
+        "weight": 600
+      },
+      "body": {
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 400
+      },
+      "bodyEmphasis": {
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 500
+      },
+      "button": {
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 600
+      },
+      "secondary": {
+        "size": 14,
+        "lineHeight": 20,
+        "weight": 400
+      },
+      "label": {
+        "size": 13,
+        "lineHeight": 18,
+        "weight": 500
+      },
+      "caption": {
+        "size": 12,
+        "lineHeight": 16,
+        "weight": 400
+      },
+      "price": {
+        "size": 26,
+        "lineHeight": 34,
+        "weight": 700
+      },
+      "time": {
+        "size": 16,
+        "lineHeight": 24,
+        "weight": 600
+      }
+    }
+  },
+  "spacing": {
+    "s4": 4,
+    "s8": 8,
+    "s12": 12,
+    "s16": 16,
+    "s20": 20,
+    "s24": 24,
+    "s32": 32,
+    "s40": 40,
+    "page": 16,
+    "compactPage": 12,
+    "card": 16,
+    "section": 24
+  },
+  "radius": {
+    "small": 8,
+    "control": 12,
+    "card": 16,
+    "hero": 20,
+    "sheet": 24,
+    "pill": 999
+  },
+  "size": {
+    "touch": 44,
+    "button": 48,
+    "buttonLarge": 52,
+    "input": 52,
+    "row": 56,
+    "nav": 48,
+    "tabBarContent": 56,
+    "actionBarContent": 72,
+    "chipVisual": 32,
+    "iconSmall": 16,
+    "icon": 20,
+    "iconLarge": 24,
+    "voice": 52,
+    "heroHeight": 144,
+    "routeMapHeight": 200,
+    "dayMapHeight": 152
+  },
+  "shadow": {
+    "input": {
+      "x": 0,
+      "y": 2,
+      "blur": 10,
+      "spread": 0,
+      "color": "#19304A",
+      "opacity": 0.06
+    },
+    "floating": {
+      "x": 0,
+      "y": 6,
+      "blur": 20,
+      "spread": 0,
+      "color": "#19304A",
+      "opacity": 0.09
+    },
+    "sheet": {
+      "x": 0,
+      "y": -4,
+      "blur": 24,
+      "spread": 0,
+      "color": "#19304A",
+      "opacity": 0.1
+    }
+  },
+  "motion": {
+    "pressMs": 120,
+    "standardMs": 220,
+    "sheetMs": 280,
+    "voiceBreathMs": 2200,
+    "reducedMotionMs": 0
+  }
+}
