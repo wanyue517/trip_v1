@@ -95,6 +95,11 @@ public final class AppState {
             UserDefaults.standard.set(access, forKey: Self.tokenKey)
             UserDefaults.standard.set(refresh, forKey: Self.refreshTokenKey)
         }
+        self.apiClient.onSessionExpired = { [weak self] in
+            Task { @MainActor in
+                self?.clearLocalSession()
+            }
+        }
     }
 
     public func bootstrapSession() async {
@@ -108,20 +113,27 @@ public final class AppState {
 
         capabilities = try? await apiClient.fetchCapabilities()
 
-        guard let token = apiClient.accessToken, !token.isEmpty else {
+        let hasAccess = !(apiClient.accessToken ?? "").isEmpty
+        let hasRefresh = !(apiClient.refreshToken ?? "").isEmpty
+        guard hasAccess || hasRefresh else {
             isLoggedIn = false
             return
         }
 
         do {
+            // Proactively slide the 30-day session window on app launch if refresh token is present
+            if !hasAccess && hasRefresh {
+                _ = try await apiClient.refreshSessionToken()
+            }
             let me = try await apiClient.fetchMe()
             currentUser = me
             isLoggedIn = true
             await refreshTrips()
             await refreshFootprints()
         } catch {
-            // Token expired or invalid -> require fresh login
-            if let nsErr = error as NSError?, (nsErr.code == 40100 || nsErr.code == 40101 || nsErr.code == 401) {
+            // Token expired or invalid -> require fresh login (never stay stuck on 401/403)
+            if let nsErr = error as NSError?,
+               (nsErr.code == 40100 || nsErr.code == 40101 || nsErr.code == 401 || nsErr.code == 403) {
                 clearLocalSession()
             } else {
                 connectionError = "连接 \(serverBaseURL) 失败：\(error.localizedDescription)"

@@ -111,6 +111,8 @@ public final class APIClient {
     public var accessToken: String?
     public var refreshToken: String?
     public var onTokenRefreshed: ((String, String) -> Void)?
+    public var onSessionExpired: (() -> Void)?
+    private var activeRefreshTask: Task<AuthTokenData, Error>?
 
     public init(baseURL: String = APIClient.defaultBaseURL) {
         self.baseURL = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
@@ -142,20 +144,47 @@ public final class APIClient {
     }
 
     public func refreshSessionToken() async throws -> AuthTokenData {
+        // Single-flight coalescing: concurrent 401s share one refresh request so token rotation never races
+        if let existing = activeRefreshTask {
+            return try await existing.value
+        }
         guard let rt = refreshToken, !rt.isEmpty else {
+            notifySessionExpired()
             throw NSError(domain: "TripAPI", code: 40101, userInfo: [NSLocalizedDescriptionKey: "登录已过期，请重新登录"])
         }
-        let data: AuthTokenData = try await request(
-            path: "/api/v1/auth/token/refresh",
-            method: "POST",
-            body: ["refreshToken": rt],
-            requiresAuth: false,
-            allowRefresh: false
-        )
-        self.accessToken = data.accessToken
-        self.refreshToken = data.refreshToken
-        onTokenRefreshed?(data.accessToken, data.refreshToken)
-        return data
+        let task = Task<AuthTokenData, Error> {
+            let data: AuthTokenData = try await self.request(
+                path: "/api/v1/auth/token/refresh",
+                method: "POST",
+                body: ["refreshToken": rt],
+                requiresAuth: false,
+                allowRefresh: false
+            )
+            self.accessToken = data.accessToken
+            self.refreshToken = data.refreshToken
+            self.onTokenRefreshed?(data.accessToken, data.refreshToken)
+            return data
+        }
+        activeRefreshTask = task
+        defer { activeRefreshTask = nil }
+        do {
+            return try await task.value
+        } catch {
+            if let nsErr = error as NSError?,
+               nsErr.code == 401 || nsErr.code == 40100 || nsErr.code == 40101 {
+                notifySessionExpired()
+            }
+            throw error
+        }
+    }
+
+    private func notifySessionExpired() {
+        self.accessToken = nil
+        self.refreshToken = nil
+        let cb = self.onSessionExpired
+        Task { @MainActor in
+            cb?()
+        }
     }
 
     public func logout() async throws {
@@ -485,7 +514,7 @@ public final class APIClient {
         let _: [String: JSONValue] = try await request(path: "/api/v1/kb/feedback", method: "POST", body: body)
     }
 
-    private func requestVoid(path: String, method: String, body: [String: Any]? = nil) async throws {
+    private func requestVoid(path: String, method: String, body: [String: Any]? = nil, allowRefresh: Bool = true) async throws {
         guard let url = URL(string: baseURL + path) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
         req.httpMethod = method
@@ -498,8 +527,27 @@ public final class APIClient {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
+        }
+        if http.statusCode == 401 && allowRefresh {
+            if refreshToken != nil {
+                _ = try await refreshSessionToken()
+                try await requestVoid(path: path, method: method, body: body, allowRefresh: false)
+                return
+            } else {
+                notifySessionExpired()
+                throw NSError(domain: "TripAPI", code: 40101, userInfo: [NSLocalizedDescriptionKey: "登录已过期，请重新登录"])
+            }
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 401 {
+                notifySessionExpired()
+            }
+            if let errEnv = try? JSONDecoder().decode(APIResponse<String?>.self, from: data), !errEnv.message.isEmpty {
+                throw NSError(domain: "TripAPI", code: errEnv.code, userInfo: [NSLocalizedDescriptionKey: errEnv.message])
+            }
+            throw NSError(domain: "TripAPI", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "服务返回状态码 HTTP \(http.statusCode)"])
         }
         let envelope = try JSONDecoder().decode(APIResponse<String?>.self, from: data)
         guard envelope.code == 0 else {
@@ -536,18 +584,26 @@ public final class APIClient {
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }
-        if http.statusCode == 401 && requiresAuth && allowRefresh, refreshToken != nil {
-            _ = try await refreshSessionToken()
-            return try await request(
-                path: path,
-                method: method,
-                body: body,
-                requiresAuth: requiresAuth,
-                extraHeaders: extraHeaders,
-                allowRefresh: false
-            )
+        if http.statusCode == 401 && requiresAuth && allowRefresh {
+            if refreshToken != nil {
+                _ = try await refreshSessionToken()
+                return try await request(
+                    path: path,
+                    method: method,
+                    body: body,
+                    requiresAuth: requiresAuth,
+                    extraHeaders: extraHeaders,
+                    allowRefresh: false
+                )
+            } else {
+                notifySessionExpired()
+                throw NSError(domain: "TripAPI", code: 40101, userInfo: [NSLocalizedDescriptionKey: "登录已过期，请重新登录"])
+            }
         }
         if !(200..<300).contains(http.statusCode) {
+            if http.statusCode == 401 && requiresAuth {
+                notifySessionExpired()
+            }
             if let errEnv = try? JSONDecoder().decode(APIResponse<String?>.self, from: data), !errEnv.message.isEmpty {
                 throw NSError(domain: "TripAPI", code: errEnv.code, userInfo: [NSLocalizedDescriptionKey: errEnv.message])
             }
