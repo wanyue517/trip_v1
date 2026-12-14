@@ -142,7 +142,12 @@ public struct AiGeneratingWorkflowCard: View {
 
     private var resolvedRows: [(title: String, state: String)] {
         if !stages.isEmpty {
-            return stages.map { ($0.label, $0.status) }
+            let curIdx = stages.firstIndex(where: { $0.code == currentStage }) ?? max(0, stages.count - 1)
+            return stages.enumerated().map { idx, item in
+                if idx < curIdx { return (item.label, "DONE") }
+                if idx == curIdx { return (item.label, "ACTIVE") }
+                return (item.label, "PENDING")
+            }
         }
         let defaults = [
             ("PARSE_INTENT", "整理旅行目的地"),

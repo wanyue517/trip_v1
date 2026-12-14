@@ -468,7 +468,16 @@ public struct AIChatView: View {
 
         case .regionRecommendList(let region, let days, let combos):
             RouteChoiceCardView(region: region, days: days, combos: combos) { combo in
-                Task { await vm.selectRegionCombo(combo) }
+                let payload: [String: Any] = [
+                    "field": "mustVisit",
+                    "values": combo.cities
+                ]
+                Task {
+                    await vm.submitWidgetResponse(
+                        payload,
+                        displayText: combo.cities.joined(separator: " → ")
+                    )
+                }
             }
 
         case .followupSuggestions(let suggestions):
@@ -518,7 +527,7 @@ public struct AIChatView: View {
 
                     ZStack {
                         Circle()
-                            .fill(accentTeal)
+                            .fill(brandDark)
                             .frame(width: 38, height: 38)
                         ProgressView()
                             .tint(.white)
@@ -551,7 +560,7 @@ public struct AIChatView: View {
                                 .frame(width: 34, height: 34)
                             Image(systemName: "waveform")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(accentTeal)
+                                .foregroundStyle(brandDark)
                         } else {
                             Image("home_ai_mic")
                                 .resizable()
@@ -616,7 +625,7 @@ public struct AIChatView: View {
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 38, height: 38)
-                                .background(accentTeal)
+                                .background(brandDark)
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
