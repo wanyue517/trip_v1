@@ -102,9 +102,13 @@ public class CityHubService {
 
             List<PlaceCandidate> poiMatches = mapGateway.searchPlaces(queryName);
             boolean isAirport = "FLIGHT".equalsIgnoreCase(mode);
+            double maxAllowedKm = isAirport ? 65.0 : 35.0;
             Optional<PlaceCandidate> validPoi = poiMatches.stream()
-                    .filter(p -> p.getLatitude() != 0.0 && p.getLongitude() != 0.0)
+                    .filter(p -> isValidChinaCoord(p.getLatitude(), p.getLongitude()))
                     .filter(p -> isValidHubPoiName(p.getName(), mode))
+                    .filter(p -> fallbackLat == null || fallbackLng == null
+                            || !isValidChinaCoord(fallbackLat, fallbackLng)
+                            || haversineKm(p.getLatitude(), p.getLongitude(), fallbackLat, fallbackLng) <= maxAllowedKm)
                     .findFirst();
 
             if (validPoi.isPresent()) {
@@ -297,6 +301,20 @@ public class CityHubService {
         return trimmed.endsWith("市") && trimmed.length() > 2
                 ? trimmed.substring(0, trimmed.length() - 1)
                 : trimmed;
+    }
+
+    private boolean isValidChinaCoord(double lat, double lng) {
+        return lat >= 18.0 && lat <= 54.0 && lng >= 73.0 && lng <= 136.0;
+    }
+
+    private double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     public record ResolvedHub(

@@ -43,18 +43,23 @@ public struct RouteDetailView: View {
 
     private var legSegments: [LegSegment] {
         let nodeByKey = Dictionary(uniqueKeysWithValues: plan.payload.nodes.map { ($0.key, $0) })
-        let isOutAndBack = plan.payload.routeTopology == "OUT_AND_BACK" || plan.payload.legs.count == 2
-        return Array(plan.payload.legs.enumerated()).compactMap { idx, leg in
+        let legs = plan.payload.legs
+        let isTrueOutAndBack = plan.payload.routeTopology == "OUT_AND_BACK"
+            || (legs.count == 2 && legs[0].fromKey == legs[1].toKey && legs[0].toKey == legs[1].fromKey)
+
+        return Array(legs.enumerated()).compactMap { idx, leg in
             guard let fromNode = nodeByKey[leg.fromKey], let toNode = nodeByKey[leg.toKey] else { return nil }
-            let start = CLLocationCoordinate2D(
-                latitude: leg.fromHubLat ?? fromNode.latitude,
-                longitude: leg.fromHubLng ?? fromNode.longitude
+            // Always connect city nodes seamlessly on the intercity overview map so air-to-rail transfers
+            // never split into disconnected lines or drift to erroneous distant POI coordinates.
+            let start = CLLocationCoordinate2D(latitude: fromNode.latitude, longitude: fromNode.longitude)
+            let end = CLLocationCoordinate2D(latitude: toNode.latitude, longitude: toNode.longitude)
+            return LegSegment(
+                id: leg.id,
+                mode: leg.mode,
+                start: start,
+                end: end,
+                isReturnArc: isTrueOutAndBack && idx == 1
             )
-            let end = CLLocationCoordinate2D(
-                latitude: leg.toHubLat ?? toNode.latitude,
-                longitude: leg.toHubLng ?? toNode.longitude
-            )
-            return LegSegment(id: leg.id, mode: leg.mode, start: start, end: end, isReturnArc: isOutAndBack && idx == 1)
         }
     }
 
