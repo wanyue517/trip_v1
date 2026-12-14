@@ -40,6 +40,7 @@ public struct AppAmbientBackground: View {
             }
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }

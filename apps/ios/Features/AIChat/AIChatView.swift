@@ -53,9 +53,7 @@ public struct AIChatView: View {
                         .padding(.vertical, AppSpacing.lg)
                     }
                     .background(Color.clear)
-                    .onTapGesture {
-                        isInputFocused = false
-                    }
+                    .scrollDismissesKeyboard(.interactively)
                     .onChange(of: vm.messages.count) { _, _ in
                         if let lastId = vm.messages.last?.id {
                             withAnimation(.easeOut(duration: 0.25)) {

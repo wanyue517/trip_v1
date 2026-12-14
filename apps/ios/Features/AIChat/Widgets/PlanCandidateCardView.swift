@@ -174,7 +174,8 @@ public struct PlanCandidateCardView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10)
-                            .frame(height: 36)
+                            .frame(height: 38)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -186,9 +187,10 @@ public struct PlanCandidateCardView: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 12)
-                        .frame(height: 36)
+                        .frame(height: 38)
                         .background(AppColor.bgSoft)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -199,9 +201,10 @@ public struct PlanCandidateCardView: View {
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 16)
-                        .frame(height: 36)
+                        .frame(height: 38)
                         .background(AppColor.aiGradient01)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

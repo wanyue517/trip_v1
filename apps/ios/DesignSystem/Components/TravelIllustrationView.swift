@@ -141,6 +141,8 @@ public struct TravelIllustrationView: View {
             }
         }
         .clipped()
+        .contentShape(Rectangle())
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
