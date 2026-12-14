@@ -80,7 +80,7 @@ public struct AuthView: View {
         }
         .sheet(isPresented: $showServerConfig) {
             ServerConfigSheet()
-                .presentationDetents([.medium, .large])
+                .compactFormSheet(height: 520)
         }
     }
 

@@ -109,7 +109,7 @@ public struct TripListView: View {
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
                 .padding(.top, 12)
-                .padding(.bottom, 96)
+                .padding(.bottom, 24)
             }
             .refreshable {
                 await appState.refreshTrips()
@@ -514,6 +514,7 @@ public struct TripDetailView: View {
         }
         .navigationTitle("行程总览")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -537,7 +538,7 @@ public struct TripDetailView: View {
             EditTripSheet(trip: trip) { updated in
                 trip = updated
             }
-            .presentationDetents([.medium])
+            .compactFormSheet(height: 340, expandable: false)
         }
         .alert("删除该行程？", isPresented: $showDeleteConfirm) {
             Button("取消", role: .cancel) {}

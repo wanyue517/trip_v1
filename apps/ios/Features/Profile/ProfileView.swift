@@ -40,7 +40,7 @@ public struct ProfileView: View {
                 .buttonStyle(.plain)
             }
             .padding(AppSpacing.pageMargin)
-            .padding(.bottom, 108)
+            .padding(.bottom, 24)
         }
         .background(AppAmbientBackground())
         .refreshable {
@@ -52,11 +52,11 @@ public struct ProfileView: View {
         }
         .sheet(isPresented: $showPreferenceSheet) {
             PreferenceEditorSheet()
-                .presentationDetents([.medium])
+                .compactFormSheet(height: 360, expandable: false)
         }
         .sheet(isPresented: $showServerConfig) {
             ServerConfigSheet()
-                .presentationDetents([.medium, .large])
+                .compactFormSheet(height: 520)
         }
         .alert("确认退出登录？", isPresented: $showLogoutConfirm) {
             Button("取消", role: .cancel) {}

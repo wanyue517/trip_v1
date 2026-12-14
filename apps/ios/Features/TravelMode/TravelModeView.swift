@@ -81,6 +81,7 @@ public struct TravelModeView: View {
         .background(AppAmbientBackground())
         .navigationTitle("旅行执行模式")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -133,11 +134,11 @@ public struct TravelModeView: View {
                     }
                 }
             }
-            .presentationDetents([.medium])
+            .compactFormSheet(height: 310, expandable: false)
         }
         .sheet(isPresented: $showRecapSheet) {
             TripRecapSheet(trip: trip, recap: tripRecap, checkinsCount: checkins.filter { $0.status == "CONFIRMED" }.count, photosCount: photos.count)
-                .presentationDetents([.medium, .large])
+                .fitContentSheet(minHeight: 300)
         }
         .task {
             await loadData()
@@ -202,7 +203,7 @@ public struct TravelModeView: View {
                     }
                 }
             }
-            .presentationDetents([.medium, .large])
+            .compactFormSheet(height: 360)
         }
     }
 

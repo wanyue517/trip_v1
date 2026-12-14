@@ -64,7 +64,7 @@ public struct FootprintsView: View {
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
                 .padding(.top, 12)
-                .padding(.bottom, 100)
+                .padding(.bottom, 24)
             }
             .refreshable {
                 await loadFootprints()

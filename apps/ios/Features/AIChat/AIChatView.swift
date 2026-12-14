@@ -35,74 +35,80 @@ public struct AIChatView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            headerBar
+        ZStack(alignment: .bottom) {
+            AppAmbientBackground()
 
-            ZStack(alignment: .bottom) {
-                AppAmbientBackground()
-
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
-                            ForEach(vm.messages) { msg in
-                                messageRow(msg)
-                                    .id(msg.id)
-                            }
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
+                        ForEach(vm.messages) { msg in
+                            messageRow(msg)
+                                .id(msg.id)
                         }
-                        .padding(.horizontal, AppSpacing.pageMargin)
-                        .padding(.vertical, AppSpacing.lg)
                     }
-                    .background(Color.clear)
-                    .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: vm.messages.count) { _, _ in
-                        if let lastId = vm.messages.last?.id {
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                proxy.scrollTo(lastId, anchor: .bottom)
-                            }
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.vertical, AppSpacing.lg)
+                }
+                .background(Color.clear)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: vm.messages.count) { _, _ in
+                    if let lastId = vm.messages.last?.id {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo(lastId, anchor: .bottom)
                         }
                     }
                 }
-
-                // Floating live speech bubble right above the input bar while holding
-                if isHoldingVoice {
-                    floatingVoiceBubble
-                        .padding(.horizontal, AppSpacing.pageMargin)
-                        .padding(.bottom, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
             }
 
-            if let anchor = vm.anchoredPlan {
-                HStack(spacing: 8) {
-                    Text("调整 方案\(anchor.index)")
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(AppColor.primary)
-                        .clipShape(Capsule())
-                    Text(anchor.plan.payload.routeSummary)
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(1)
-                    Spacer()
-                    Button {
-                        vm.clearAnchoredPlan()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(AppColor.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(AppColor.primaryContainer)
+            if isHoldingVoice {
+                floatingVoiceBubble
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-
-            bottomInputBar
         }
-        .navigationBarBackButtonHidden(true)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            headerBar
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
+                if let anchor = vm.anchoredPlan {
+                    HStack(spacing: 8) {
+                        Text("调整 方案\(anchor.index)")
+                            .font(AppFont.labelSm)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(AppColor.primary)
+                            .clipShape(Capsule())
+                        Text(anchor.plan.payload.routeSummary)
+                            .font(AppFont.labelSm)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            vm.clearAnchoredPlan()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(AppColor.textTertiary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.65), lineWidth: 0.75))
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                }
+
+                bottomInputBar
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
         .task {
             if !didBootstrapPrompt, let prompt = initialPrompt, !prompt.isEmpty {
                 didBootstrapPrompt = true
@@ -123,7 +129,7 @@ public struct AIChatView: View {
                     Task { await vm.openConversation(item) }
                 }
             )
-            .presentationDetents([.medium, .large])
+            .compactFormSheet(height: 420)
         }
     }
 
@@ -208,10 +214,7 @@ public struct AIChatView: View {
         .padding(.horizontal, AppSpacing.pageMargin)
         .padding(.top, 6)
         .padding(.bottom, 10)
-        .background(Color.white)
-        .overlay(alignment: .bottom) {
-            Divider().background(AppColor.borderSubtle)
-        }
+        .background(.ultraThinMaterial)
     }
 
     private var floatingVoiceBubble: some View {
@@ -492,87 +495,105 @@ public struct AIChatView: View {
         }
     }
 
-    // MARK: - Doubao-style Input Bar (Tap to Type / Hold to Speak -> populates input box on release)
+    // MARK: - Doubao-Style Pure Immersive Floating Composer
+    // Default: one clean glass pill (Tap to type / Press-and-hold directly for voice, zero left toggle clutter).
+    // Typing: TextField with right-side switch back to voice mode or send CTA.
     private var bottomInputBar: some View {
-        HStack(spacing: 8) {
-            // Left mode toggle: Voice bar <-> Keyboard
-            Button(action: {
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    isVoiceBarMode.toggle()
-                    isInputFocused = !isVoiceBarMode
-                }
-            }) {
-                Image(systemName: isVoiceBarMode ? "keyboard" : "waveform")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(AppColor.textSecondary)
-                    .frame(width: 40, height: 40)
-                    .background(AppColor.bgSoft)
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
+        Group {
+            if isVoiceBarMode && vm.inputText.isEmpty && !isInputFocused {
+                HStack(spacing: 10) {
+                    Text(isHoldingVoice ? (isCancelingVoice ? "松开取消" : "松开发送") : "说说你的旅行想法…")
+                        .font(.system(size: 15, weight: isHoldingVoice ? .semibold : .medium))
+                        .foregroundStyle(isHoldingVoice ? .white : AppColor.textSecondary)
+                        .lineLimit(1)
 
-            if isVoiceBarMode && vm.inputText.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: isHoldingVoice ? "waveform" : "mic.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(isHoldingVoice ? .white : AppColor.primary)
-                    Text(isHoldingVoice ? (isCancelingVoice ? "松开取消" : "松开结束") : "按住说话")
-                        .font(AppFont.labelLg)
-                        .foregroundStyle(isHoldingVoice ? .white : AppColor.textPrimary)
+                    Spacer()
+
+                    ZStack {
+                        Circle()
+                            .fill(isHoldingVoice ? Color.white.opacity(0.25) : Color(hex: 0xB5A8F4).opacity(0.40))
+                            .frame(width: 42, height: 42)
+                        Circle()
+                            .fill(isHoldingVoice ? AnyShapeStyle(Color.white) : AnyShapeStyle(AppColor.aiGradient01))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: isHoldingVoice ? "waveform" : "mic.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(isHoldingVoice ? AppColor.primary : .white)
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(isHoldingVoice ? AnyShapeStyle(AppColor.primary) : AnyShapeStyle(AppColor.bgSoft))
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                .contentShape(Rectangle())
+                .padding(.leading, 18)
+                .padding(.trailing, 7)
+                .frame(height: 52)
+                .background(
+                    isHoldingVoice
+                        ? AnyShapeStyle(AppColor.aiGradient01)
+                        : AnyShapeStyle(.ultraThinMaterial)
+                )
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(isHoldingVoice ? Color.clear : Color.white.opacity(0.85), lineWidth: 1)
+                )
+                .shadow(color: AppColor.textPrimary.opacity(0.10), radius: 14, x: 0, y: 4)
+                .contentShape(Capsule())
                 .gesture(holdToSpeakGesture(allowTapToSwitchToText: true))
             } else {
-                TextField("发消息…", text: $vm.inputText, axis: .vertical)
-                    .font(AppFont.bodyMd)
-                    .foregroundStyle(AppColor.textPrimary)
-                    .lineLimit(1...4)
-                    .focused($isInputFocused)
-                    .submitLabel(.send)
-                    .onSubmit { sendCurrentInput() }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 6)
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("说说你的旅行想法…", text: $vm.inputText, axis: .vertical)
+                        .font(.system(size: 16))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(1...4)
+                        .focused($isInputFocused)
+                        .submitLabel(.send)
+                        .onSubmit { sendCurrentInput() }
+                        .padding(.vertical, 10)
+                        .padding(.leading, 14)
 
-                if vm.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    // Hold-to-speak mic button even in text mode
-                    Image(systemName: "mic.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(isHoldingVoice ? .white : AppColor.primary)
-                        .frame(width: 40, height: 40)
-                        .background(isHoldingVoice ? AnyShapeStyle(AppColor.aiGradient01) : AnyShapeStyle(AppColor.primaryContainer))
-                        .clipShape(Circle())
-                        .contentShape(Circle())
-                        .gesture(holdToSpeakGesture(allowTapToSwitchToText: false))
-                } else {
-                    Button(action: sendCurrentInput) {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(AppColor.primary)
-                            .clipShape(Circle())
+                    if vm.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                isInputFocused = false
+                                isVoiceBarMode = true
+                            }
+                        } label: {
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                                .background(AppColor.aiGradient01)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 6)
+                        .padding(.bottom, 5)
+                    } else {
+                        Button(action: sendCurrentInput) {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 38, height: 38)
+                                .background(AppColor.aiGradient01)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(vm.isSending)
+                        .padding(.trailing, 6)
+                        .padding(.bottom, 5)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(vm.isSending)
                 }
+                .frame(minHeight: 50)
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .stroke(Color.white.opacity(0.85), lineWidth: 1)
+                )
+                .shadow(color: AppColor.textPrimary.opacity(0.10), radius: 14, x: 0, y: 4)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-        .shadow(color: AppColor.textPrimary.opacity(0.08), radius: 12, x: 0, y: 4)
         .padding(.horizontal, AppSpacing.pageMargin)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .background(AppColor.bgPage)
-        .overlay(alignment: .top) {
-            Divider().background(AppColor.borderSubtle)
-        }
+        .padding(.top, 6)
+        .padding(.bottom, 10)
     }
 
     private func holdToSpeakGesture(allowTapToSwitchToText: Bool) -> some Gesture {

@@ -16,37 +16,47 @@ public struct MainTabView: View {
         @Bindable var state = appState
 
         NavigationStack(path: $path) {
-            ZStack(alignment: .bottom) {
-                Group {
-                    switch state.selectedTab {
-                    case .home:
-                        HomeView(
-                            onOpenChat: { prompt in
-                                path.append(AppRoute.aiChat(initialPrompt: prompt))
-                            },
-                            onOpenTrip: { trip in
-                                path.append(AppRoute.tripDetail(trip))
-                            }
-                        )
-                    case .trips:
-                        TripListView(
-                            onOpenTrip: { trip in
-                                path.append(AppRoute.tripDetail(trip))
-                            },
-                            onStartNewAIPlan: {
-                                path.append(AppRoute.aiChat(initialPrompt: nil))
-                            }
-                        )
-                    case .footprints:
-                        FootprintsView()
-                    case .profile:
-                        ProfileView()
+            TabView(selection: $state.selectedTab) {
+                HomeView(
+                    onOpenChat: { prompt in
+                        path.append(AppRoute.aiChat(initialPrompt: prompt))
+                    },
+                    onOpenTrip: { trip in
+                        path.append(AppRoute.tripDetail(trip))
                     }
+                )
+                .tabItem {
+                    Label(AppTab.home.title, systemImage: AppTab.home.icon)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tag(AppTab.home)
 
-                customTabBar
+                TripListView(
+                    onOpenTrip: { trip in
+                        path.append(AppRoute.tripDetail(trip))
+                    },
+                    onStartNewAIPlan: {
+                        path.append(AppRoute.aiChat(initialPrompt: nil))
+                    }
+                )
+                .tabItem {
+                    Label(AppTab.trips.title, systemImage: AppTab.trips.icon)
+                }
+                .tag(AppTab.trips)
+
+                FootprintsView()
+                    .tabItem {
+                        Label(AppTab.footprints.title, systemImage: AppTab.footprints.icon)
+                    }
+                    .tag(AppTab.footprints)
+
+                ProfileView()
+                    .tabItem {
+                        Label(AppTab.profile.title, systemImage: AppTab.profile.icon)
+                    }
+                    .tag(AppTab.profile)
             }
+            .tint(AppColor.primary)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AppRoute.self) { route in
                 switch route {
                 case .aiChat(let initialPrompt):
@@ -82,42 +92,5 @@ public struct MainTabView: View {
                 }
             }
         }
-    }
-
-    private var customTabBar: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(AppColor.borderSubtle)
-                .frame(height: 0.75)
-
-            HStack(spacing: 0) {
-                ForEach(AppTab.allCases, id: \.self) { tab in
-                    let active = appState.selectedTab == tab
-                    Button {
-                        if appState.selectedTab != tab {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                appState.selectedTab = tab
-                            }
-                        }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: tab.icon)
-                                .font(.system(size: 21, weight: active ? .semibold : .regular))
-                            Text(tab.title)
-                                .font(.system(size: 12, weight: active ? .semibold : .medium))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .foregroundStyle(active ? AppColor.primary : AppColor.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(Color.white)
-        }
-        .background(Color.white.ignoresSafeArea(edges: .bottom))
     }
 }

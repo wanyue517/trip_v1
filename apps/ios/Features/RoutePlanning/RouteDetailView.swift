@@ -85,12 +85,13 @@ public struct RouteDetailView: View {
         }
         .navigationTitle("路线详情")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .task {
             await loadLandmarks()
         }
         .sheet(item: $selectedLandmark) { landmark in
             LandmarkDetailSheet(landmark: landmark)
-                .presentationDetents([.medium, .large])
+                .fitContentSheet(minHeight: 280)
         }
     }
 

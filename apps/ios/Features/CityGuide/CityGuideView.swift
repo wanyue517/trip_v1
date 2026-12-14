@@ -61,6 +61,7 @@ public struct CityGuideView: View {
         .background(AppAmbientBackground())
         .navigationTitle("\(viewModel.stop.displayName) · 城市攻略")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         .task {
             await viewModel.loadIfNeeded(appState: appState)
         }
@@ -77,13 +78,13 @@ public struct CityGuideView: View {
                     )
                 }
             }
-            .presentationDetents([.medium, .large])
+            .compactFormSheet(height: 400)
         }
         .sheet(isPresented: $showHotelSheet) {
             SetCustomHotelSheet(cityName: viewModel.stop.displayName) { name, lat, lng in
                 Task { await viewModel.setCustomHotel(name: name, lat: lat, lng: lng, appState: appState) }
             }
-            .presentationDetents([.medium, .large])
+            .compactFormSheet(height: 360)
         }
         .sheet(item: $swapTargetItem) { item in
             SwapPoiSheet(
@@ -104,7 +105,7 @@ public struct CityGuideView: View {
                     )
                 }
             }
-            .presentationDetents([.medium, .large])
+            .compactFormSheet(height: 440)
         }
         .sheet(item: $feedbackItem) { item in
             NavigationStack {
@@ -144,7 +145,7 @@ public struct CityGuideView: View {
                     }
                 }
             }
-            .presentationDetents([.medium])
+            .compactFormSheet(height: 300, expandable: false)
         }
     }
 

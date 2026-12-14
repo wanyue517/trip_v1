@@ -54,13 +54,13 @@ public struct HomeView: View {
                 }
                 .padding(.horizontal, AppSpacing.pageMargin)
                 .padding(.top, 10)
-                .padding(.bottom, 168)
+                .padding(.bottom, 24)
             }
-
-            // V2.0 docked white pill AI composer with glowing blue-purple mic CTA
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomVoicePillBar
                 .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.bottom, 70)
+                .padding(.vertical, 10)
         }
         .task {
             if let remote = try? await appState.apiClient.fetchHomeBanners(), !remote.isEmpty {
@@ -77,7 +77,7 @@ public struct HomeView: View {
                     showCityPicker = false
                 }
             )
-            .presentationDetents([.medium, .large])
+            .compactFormSheet(height: 460)
         }
     }
 
