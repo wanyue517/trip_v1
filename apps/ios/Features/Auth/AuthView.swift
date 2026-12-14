@@ -232,6 +232,31 @@ public struct ServerConfigSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var draftURL: String = ""
+    private enum ServerEnvPreset: String, CaseIterable, Identifiable {
+        case production = "PRODUCTION"
+        case localLan = "LOCAL_LAN"
+        case custom = "CUSTOM"
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .production: return "线上正式环境"
+            case .localLan: return "本地调试环境（局域网）"
+            case .custom: return "自定义地址"
+            }
+        }
+
+        var presetURL: String? {
+            switch self {
+            case .production: return APIClient.defaultBaseURL
+            case .localLan: return "http://192.168.0.101:8080"
+            case .custom: return nil
+            }
+        }
+    }
+
+    @State private var selectedPreset: ServerEnvPreset = .production
     @State private var isProbing = false
     @State private var probeMessage: String?
 
@@ -241,16 +266,59 @@ public struct ServerConfigSheet: View {
         @Bindable var state = appState
         NavigationStack {
             Form {
-                Section("后端服务地址") {
+                Section("环境选择") {
+                    ForEach(ServerEnvPreset.allCases) { preset in
+                        Button {
+                            selectedPreset = preset
+                            if let url = preset.presetURL {
+                                draftURL = url
+                                appState.serverBaseURL = url
+                                probeMessage = nil
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(preset.title)
+                                        .font(AppFont.bodyMd)
+                                        .foregroundStyle(AppColor.textPrimary)
+                                    if let url = preset.presetURL {
+                                        Text(url)
+                                            .font(AppFont.labelSm)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                    }
+                                }
+                                Spacer()
+                                if selectedPreset == preset {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 18))
+                                        .foregroundStyle(AppColor.primary)
+                                } else {
+                                    Image(systemName: "circle")
+                                        .font(.system(size: 18))
+                                        .foregroundStyle(AppColor.textTertiary)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Section("当前服务地址") {
                     TextField("https://trip.prixz.fun", text: $draftURL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-
-                    Button("恢复默认地址（trip.prixz.fun）") {
-                        draftURL = APIClient.defaultBaseURL
-                    }
-                    .font(AppFont.bodySm)
+                        .onChange(of: draftURL) { _, newValue in
+                            let cleaned = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if cleaned == ServerEnvPreset.production.presetURL {
+                                selectedPreset = .production
+                            } else if cleaned == ServerEnvPreset.localLan.presetURL {
+                                selectedPreset = .localLan
+                            } else {
+                                selectedPreset = .custom
+                            }
+                        }
                 }
 
                 Section("服务探测") {
@@ -312,6 +380,13 @@ public struct ServerConfigSheet: View {
             }
             .onAppear {
                 draftURL = appState.serverBaseURL
+                if draftURL == ServerEnvPreset.production.presetURL {
+                    selectedPreset = .production
+                } else if draftURL == ServerEnvPreset.localLan.presetURL {
+                    selectedPreset = .localLan
+                } else {
+                    selectedPreset = .custom
+                }
             }
         }
     }
