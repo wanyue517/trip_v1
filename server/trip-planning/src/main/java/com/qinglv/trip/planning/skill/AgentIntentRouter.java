@@ -1,12 +1,15 @@
 package com.qinglv.trip.planning.skill;
 
 import com.qinglv.trip.infrastructure.gateway.ModelGateway;
+import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.service.CityMasterService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Unified pluggable intent router.
@@ -17,8 +20,10 @@ import java.util.Set;
 public class AgentIntentRouter {
 
     private static final List<String> REGION_KEYWORDS = List.of(
-            "山西", "云南", "川西", "江浙沪", "江南", "新疆", "西藏", "青海", "甘肃", "贵州",
-            "广西", "福建", "山东", "东北", "海南", "潮汕", "湘西", "甘南", "皖南"
+            "黑龙江", "内蒙古", "新疆", "西藏", "宁夏", "广西",
+            "山西", "云南", "四川", "川西", "江浙沪", "江南", "青海", "甘肃", "贵州",
+            "福建", "山东", "东北", "海南", "潮汕", "湘西", "甘南", "皖南",
+            "吉林", "辽宁", "陕西", "河南", "河北", "湖北", "湖南", "广东", "江苏", "浙江", "安徽", "江西"
     );
 
     private static final List<String> OUT_OF_SCOPE_KEYWORDS = List.of(
@@ -30,6 +35,7 @@ public class AgentIntentRouter {
 
     private final AgentSkillRegistry registry;
     private final ModelGateway modelGateway;
+    private final CityMasterService cityMasterService;
 
     public RouteDecision route(AgentSkill.SkillContext ctx) {
         String text = ctx.getLatestUserText() == null ? "" : ctx.getLatestUserText().trim();
@@ -60,24 +66,34 @@ public class AgentIntentRouter {
             }
         }
 
-        // 4. Province / Region recommendation (e.g. "西安到山西七日游")
+        // 4. Province / Region recommendation (including hybrid "去黑龙江旅游顺带去大连")
         if (!hasWidget && !text.isBlank()) {
             String detectedRegion = REGION_KEYWORDS.stream()
                     .filter(text::contains)
                     .findFirst()
                     .orElse(null);
-            if (detectedRegion != null && (merged.getMustVisit() == null || merged.getMustVisit().size() <= 1)) {
-                // If the only item in mustVisit is actually the origin ("西安到山西") or the region itself ("山西省"), clear it
-                if (merged.getMustVisit() != null && merged.getMustVisit().size() == 1) {
-                    String firstCity = merged.getMustVisit().get(0);
-                    if (merged.getOrigin() == null && (text.contains(firstCity + "到" + detectedRegion) || text.contains(firstCity + "去" + detectedRegion))) {
-                        merged.setOrigin(firstCity);
-                        merged.setMustVisit(new java.util.ArrayList<>());
-                    } else if (firstCity.replace("省", "").replace("自治区", "").equals(detectedRegion)) {
-                        merged.setMustVisit(new java.util.ArrayList<>());
+            if (detectedRegion != null) {
+                if (merged.getMustVisit() != null) {
+                    // Strip bare province/region names (e.g. "黑龙江", "黑龙江省", "山西省") from mustVisit
+                    merged.getMustVisit().removeIf(c ->
+                            c.replace("省", "").replace("自治区", "").equals(detectedRegion));
+                    // If the only remaining item is actually the origin ("西安到山西"), move it to origin
+                    if (merged.getMustVisit().size() == 1 && merged.getOrigin() == null) {
+                        String firstCity = merged.getMustVisit().get(0);
+                        if (text.contains(firstCity + "到" + detectedRegion) || text.contains(firstCity + "去" + detectedRegion)) {
+                            merged.setOrigin(firstCity);
+                            merged.setMustVisit(new java.util.ArrayList<>());
+                        }
                     }
                 }
-                if (merged.getMustVisit() == null || merged.getMustVisit().isEmpty()) {
+                // Check if user already picked a concrete city INSIDE this province/region
+                Set<String> regionCities = cityMasterService.findEnabledByProvince(detectedRegion).stream()
+                        .map(KbCityProfile::getCityName)
+                        .collect(Collectors.toSet());
+                boolean alreadyHasCityInRegion = merged.getMustVisit() != null
+                        && merged.getMustVisit().stream().anyMatch(regionCities::contains);
+
+                if (!alreadyHasCityInRegion) {
                     return new RouteDecision("SKILL_REGION_RECOMMEND", detectedRegion, null);
                 }
             }

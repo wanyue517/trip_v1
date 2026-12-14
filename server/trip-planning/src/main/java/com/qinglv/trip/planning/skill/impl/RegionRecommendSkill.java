@@ -70,8 +70,29 @@ public class RegionRecommendSkill implements AgentSkill {
             combos = defaultCombosForRegion(region, days);
         }
 
-        String text = String.format("%s玩法很丰富，结合 %d 天行程为你整理了 %d 组顺路城市组合，点选一组即可直接排路线：",
-                region, days, combos.size());
+        // Preserve any extra concrete must-visit cities user also mentioned (e.g. "去黑龙江顺带去大连" -> append "大连")
+        List<String> extraMustVisit = context.getMergedIntent().getMustVisit() != null
+                ? context.getMergedIntent().getMustVisit() : List.of();
+        if (!extraMustVisit.isEmpty()) {
+            for (Map<String, Object> combo : combos) {
+                Object rawCities = combo.get("cities");
+                if (rawCities instanceof List<?> list) {
+                    java.util.LinkedHashSet<String> mergedCities = new java.util.LinkedHashSet<>();
+                    for (Object item : list) {
+                        if (item != null) mergedCities.add(String.valueOf(item));
+                    }
+                    mergedCities.addAll(extraMustVisit);
+                    List<String> finalList = new ArrayList<>(mergedCities);
+                    combo.put("cities", finalList);
+                    combo.put("title", combo.get("title") + " + " + String.join("·", extraMustVisit));
+                    combo.put("reason", String.join("、", finalList) + "顺路串联");
+                }
+            }
+        }
+
+        String extraNote = extraMustVisit.isEmpty() ? "" : "（已一并串联" + String.join("、", extraMustVisit) + "）";
+        String text = String.format("%s玩法很丰富%s，为你整理了 %d 组顺路城市组合，点选一组即可直接排路线：",
+                region, extraNote, combos.size());
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("region", region);

@@ -65,6 +65,7 @@ public class IntentParseService {
 
     private final MapGateway mapGateway;
     private final ModelGateway modelGateway;
+    private final CityMasterService cityMasterService;
     private final ObjectMapper objectMapper;
 
     public TravelIntent parseAndMerge(TravelIntent previous, String text, Map<String, Object> widgetResponse) {
@@ -76,7 +77,7 @@ public class IntentParseService {
 
         if (text != null && !text.isBlank()) {
             boolean llmApplied = tryApplyLlmExtraction(intent, text);
-            if (!llmApplied) {
+            if (!llmApplied || intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
                 applyNaturalLanguage(intent, text);
             }
         }
@@ -268,18 +269,22 @@ public class IntentParseService {
 
         Set<String> mustVisit = new LinkedHashSet<>(intent.getMustVisit());
         mustVisit.removeAll(excluded);
+        // DB-First: match all cities from kb_city_profile
+        for (var profile : cityMasterService.listCities(null, null)) {
+            String name = profile.getCityName();
+            if (name != null && !name.isBlank() && text.contains(name)
+                    && !name.equals(intent.getOrigin()) && !excluded.contains(name)) {
+                if (!text.contains("不去" + name) && !text.contains("排除" + name) && !text.contains("不要去" + name) && !text.contains("移除" + name)) {
+                    mustVisit.add(name);
+                }
+            }
+        }
         for (PlaceCandidate city : mapGateway.listPopularCities()) {
             String name = city.getName();
             if (text.contains(name) && !name.equals(intent.getOrigin()) && !excluded.contains(name)) {
                 if (!text.contains("不去" + name) && !text.contains("排除" + name) && !text.contains("不要去" + name)) {
                     mustVisit.add(name);
                 }
-            }
-        }
-        for (String extra : List.of("乐山", "都江堰", "扬州", "宜昌", "丽江", "昆明", "广州")) {
-            if (text.contains(extra) && !extra.equals(intent.getOrigin()) && !excluded.contains(extra)
-                    && !text.contains("不去" + extra) && !text.contains("移除" + extra)) {
-                mustVisit.add(extra);
             }
         }
         intent.setMustVisit(new ArrayList<>(mustVisit));

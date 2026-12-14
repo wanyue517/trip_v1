@@ -63,24 +63,11 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
             }
             URI endpoint = URI.create(baseUrl + "/chat/completions");
 
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("model", props.getOpenaiModel());
-            body.put("temperature", 0.2);
-            body.put("response_format", Map.of("type", "json_object"));
-            body.put("messages", List.of(
-                    Map.of("role", "system", "content", systemPrompt),
-                    Map.of("role", "user", "content", userPrompt)
-            ));
-
-            String jsonBody = objectMapper.writeValueAsString(body);
-            HttpRequest request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(25))
-                    .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + props.getOpenaiApiKey().trim())
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = sendJsonCompletion(endpoint, systemPrompt, userPrompt, true);
+            if (response.statusCode() == 400) {
+                log.info("LLM provider rejected response_format=json_object (HTTP 400), retrying without response_format");
+                response = sendJsonCompletion(endpoint, systemPrompt, userPrompt, false);
+            }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("LLM provider returned HTTP {}: falling back to local parser", response.statusCode());
                 return Optional.empty();
@@ -91,6 +78,27 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
             log.warn("LLM call failed ({}), gracefully falling back to local engine", ex.getMessage());
             return Optional.empty();
         }
+    }
+
+    private HttpResponse<String> sendJsonCompletion(URI endpoint, String systemPrompt, String userPrompt, boolean withResponseFormat) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", props.getOpenaiModel());
+        body.put("temperature", 0.2);
+        if (withResponseFormat) {
+            body.put("response_format", Map.of("type", "json_object"));
+        }
+        body.put("messages", List.of(
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userPrompt)
+        ));
+        String jsonBody = objectMapper.writeValueAsString(body);
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(Duration.ofSeconds(25))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + props.getOpenaiApiKey().trim())
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     @Override
@@ -146,12 +154,19 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
                 return Optional.empty();
             }
             String cleaned = content.trim();
+            // Strip <think>...</think> blocks emitted by reasoning models (DeepSeek-R1 / QwQ / etc.)
+            cleaned = cleaned.replaceAll("(?s)<think>.*?</think>", "").trim();
             if (cleaned.startsWith("```")) {
                 int firstNewline = cleaned.indexOf('\n');
                 int lastFence = cleaned.lastIndexOf("```");
                 if (firstNewline > 0 && lastFence > firstNewline) {
                     cleaned = cleaned.substring(firstNewline + 1, lastFence).trim();
                 }
+            }
+            int firstBrace = cleaned.indexOf('{');
+            int lastBrace = cleaned.lastIndexOf('}');
+            if (firstBrace >= 0 && lastBrace > firstBrace) {
+                cleaned = cleaned.substring(firstBrace, lastBrace + 1);
             }
             // Validate JSON before returning
             objectMapper.readTree(cleaned);
