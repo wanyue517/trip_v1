@@ -71,6 +71,8 @@ public class ConversationService {
                         .isNull(AiConversation::getArchivedAt)
                         .orderByDesc(AiConversation::getUpdatedAt))
                 .stream()
+                .filter(c -> messageMapper.selectCount(new LambdaQueryWrapper<AiMessage>()
+                        .eq(AiMessage::getConversationId, c.getId())) > 0)
                 .map(c -> planningConvert.toConversationVO(c, buildRoutePreview(c.getId())))
                 .toList();
     }

@@ -114,7 +114,8 @@ public final class AIChatViewModel {
         guard !appState.useOfflineDemoMode else { return }
         isSending = true
         defer { isSending = false }
-        if let remoteMsgs = try? await appState.apiClient.listMessages(conversationId: item.conversationId) {
+        do {
+            let remoteMsgs = try await appState.apiClient.listMessages(conversationId: item.conversationId)
             conversationId = item.conversationId
             routeHeaderSummary = item.routePreview ?? item.title
             var restored: [AgentMessageItem] = []
@@ -126,17 +127,53 @@ public final class AIChatViewModel {
                         restoredPlans = plans
                     }
                 }
-                restored.append(AgentMessageItem(
-                    id: m.messageId,
-                    role: m.role,
-                    content: m.content,
-                    blocks: mapped.isEmpty ? [AgentBlockItem(blockType: "TEXT", content: .text(m.content))] : mapped
-                ))
+                let finalBlocks = mapped.isEmpty && !m.content.isEmpty
+                    ? [AgentBlockItem(blockType: "TEXT", content: .text(m.content))]
+                    : mapped
+                if !finalBlocks.isEmpty {
+                    restored.append(AgentMessageItem(
+                        id: m.messageId,
+                        role: m.role.uppercased(),
+                        content: m.content,
+                        blocks: finalBlocks
+                    ))
+                }
+            }
+            // Strip stale planning progress cards when restored conversation already has plans
+            if !restoredPlans.isEmpty {
+                for idx in restored.indices.reversed() {
+                    restored[idx].blocks.removeAll { block in
+                        if case .planningProgress = block.content { return true }
+                        return false
+                    }
+                    if restored[idx].blocks.isEmpty {
+                        restored.remove(at: idx)
+                    }
+                }
             }
             messages = restored.isEmpty
                 ? [AgentMessageItem(role: "ASSISTANT", content: "想去哪玩？", blocks: [AgentBlockItem(blockType: "TEXT", content: .text("想去哪玩？"))])]
                 : restored
             latestPlans = restoredPlans
+        } catch {
+            let mappedErr = classifyError(error)
+            messages = [
+                AgentMessageItem(
+                    role: "ASSISTANT",
+                    content: mappedErr.title,
+                    blocks: [
+                        AgentBlockItem(
+                            blockType: "ERROR_STATUS",
+                            content: .errorStatus(
+                                icon: mappedErr.icon,
+                                title: mappedErr.title,
+                                subtitle: mappedErr.subtitle,
+                                canRetry: false
+                            )
+                        )
+                    ]
+                )
+            ]
         }
     }
 

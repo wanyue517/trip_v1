@@ -12,6 +12,19 @@ public struct RemoteAgentMessage: Decodable {
     public let role: String
     public let content: String
     public let blocks: [RemoteAgentBlock]
+
+    enum CodingKeys: String, CodingKey {
+        case messageId, conversationId, role, content, blocks
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.messageId = try c.decode(String.self, forKey: .messageId)
+        self.conversationId = try c.decode(String.self, forKey: .conversationId)
+        self.role = try c.decode(String.self, forKey: .role)
+        self.content = (try? c.decodeIfPresent(String.self, forKey: .content)) ?? ""
+        self.blocks = (try? c.decodeIfPresent([RemoteAgentBlock].self, forKey: .blocks)) ?? []
+    }
 }
 
 public struct RemoteSendMessageResponse: Decodable {
