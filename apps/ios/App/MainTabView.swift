@@ -85,43 +85,39 @@ public struct MainTabView: View {
     }
 
     private var customTabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(AppTab.allCases, id: \.self) { tab in
-                let active = appState.selectedTab == tab
-                Button {
-                    if appState.selectedTab != tab {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            appState.selectedTab = tab
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(AppColor.borderSubtle)
+                .frame(height: 0.75)
+
+            HStack(spacing: 0) {
+                ForEach(AppTab.allCases, id: \.self) { tab in
+                    let active = appState.selectedTab == tab
+                    Button {
+                        if appState.selectedTab != tab {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                appState.selectedTab = tab
+                            }
                         }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 21, weight: active ? .semibold : .regular))
+                            Text(tab.title)
+                                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .foregroundStyle(active ? AppColor.primary : AppColor.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
                     }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 19, weight: active ? .semibold : .regular))
-                        Text(tab.title)
-                            .font(.system(size: 11, weight: active ? .semibold : .medium))
-                    }
-                    .foregroundStyle(active ? AppColor.primary : AppColor.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(
-                        active ? AppColor.primaryContainer.opacity(0.85) : Color.clear
-                    )
-                    .clipShape(Capsule())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .background(Color.white)
         }
-        .padding(6)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .stroke(Color.white.opacity(0.7), lineWidth: 0.75)
-        )
-        .shadow(color: AppColor.textPrimary.opacity(0.08), radius: 16, x: 0, y: 6)
-        .padding(.horizontal, 18)
-        .padding(.bottom, 8)
+        .background(Color.white.ignoresSafeArea(edges: .bottom))
     }
 }

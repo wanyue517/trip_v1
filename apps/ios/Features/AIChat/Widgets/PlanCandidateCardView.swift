@@ -37,6 +37,29 @@ public struct PlanCandidateCardView: View {
         return raw
     }
 
+    private var primaryMode: String? {
+        plan.payload.legs.first?.mode
+    }
+
+    private var bannerTitle: String {
+        if let theme = plan.payload.themeName, !theme.isEmpty {
+            return theme
+        }
+        switch primaryMode?.uppercased() {
+        case "FLIGHT": return "直飞省时"
+        case "DRIVE": return "自驾漫游"
+        default: return "高铁漫游"
+        }
+    }
+
+    private var scene: TravelIllustrationScene {
+        TravelIllustrationScene.resolve(
+            themeName: plan.payload.themeName,
+            routeSummary: plan.payload.routeSummary,
+            primaryMode: primaryMode
+        )
+    }
+
     private func legMode(between prevKey: String, and nextKey: String, fallbackIndex: Int) -> String {
         if let matched = plan.payload.legs.first(where: { $0.fromKey == prevKey && $0.toKey == nextKey }) {
             return matched.mode
@@ -47,130 +70,221 @@ public struct PlanCandidateCardView: View {
         return "RAIL"
     }
 
-    public var body: some View {
-        TicketStubCard {
-            VStack(alignment: .leading, spacing: 10) {
-                // TOPMOST & MOST PROMINENT: Visual route chain with transport-mode arrows + price
-                HStack(alignment: .center, spacing: 8) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                                if idx > 0 {
-                                    let prev = plan.payload.nodes[idx - 1]
-                                    let mode = legMode(between: prev.key, and: node.key, fallbackIndex: idx - 1)
-                                    TransportConnectorArrow(mode: mode)
-                                }
-                                let suffix = node.stayNights > 0 ? " \(node.stayNights)晚" : ""
-                                Text("\(node.name)\(suffix)")
-                                    .font(AppFont.titleLg)
-                                    .lineLimit(1)
-                                    .foregroundStyle(
-                                        node.source == "ai_recommended" ? AppColor.secondary :
-                                            (node.role == "ORIGIN" || node.role == "RETURN" ? AppColor.textSecondary : AppColor.textPrimary)
-                                    )
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    Text("¥\(Int(plan.payload.budget.totalMin))")
-                        .font(AppFont.monoMd)
-                        .foregroundStyle(AppColor.primary)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
+    private func dotColor(for idx: Int, role: String) -> Color {
+        if role == "ORIGIN" { return Color(hex: 0x3478F6) }
+        if role == "RETURN" { return Color(hex: 0x9B79DB) }
+        let palette: [Color] = [
+            Color(hex: 0x28A48F),
+            Color(hex: 0xE59C57),
+            Color(hex: 0x9B79DB),
+            Color(hex: 0x3478F6)
+        ]
+        return palette[(max(0, idx - 1)) % palette.count]
+    }
 
-                // Second row: FlowLayout so NO badge/tag can ever clip or overflow!
-                FlowLayout(spacing: 8, lineSpacing: 6) {
-                    if let idx = planIndex {
-                        Text("方案\(idx)")
-                            .font(AppFont.labelSm)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(AppColor.primary)
-                            .clipShape(Capsule())
-                    }
-                    if let theme = plan.payload.themeName, !theme.isEmpty {
-                        TripThemeBanner(
-                            themeName: theme,
-                            illustrationUrl: plan.payload.themeIllustrationUrl,
-                            colorHex: plan.payload.themeColorHex
-                        )
-                    }
-                    if let topo = plan.payload.routeTopology {
-                        RouteTopologyBadge(topology: topo, label: plan.payload.topologyLabel)
-                    }
-                    if let tag = conciseTag {
-                        AppTag(
-                            tag,
-                            tone: plan.strategy == "EN_ROUTE_DEPTH" || plan.strategy == "REGIONAL_LOOP" ? .secondary : .primary
-                        )
-                    }
-                    Text("\(plan.payload.totalDays)天 · 约\(max(1, plan.payload.totalTravelMinutes / 60))h")
-                        .font(AppFont.labelSm)
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // 1. V2.0 Top Travel Illustration Banner (03_ai_chat.svg)
+            ZStack(alignment: .topLeading) {
+                TravelIllustrationView(
+                    scene: scene,
+                    remoteURL: plan.payload.themeIllustrationUrl.flatMap { URL(string: $0) }
+                )
+                .frame(height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+
+                HStack(spacing: 6) {
+                    Text(bannerTitle)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color.fromHexString(plan.payload.themeColorHex) ?? AppColor.primary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(AppColor.textSecondary)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.96))
+                        .clipShape(Capsule())
+
+                    Spacer()
+
+                    if let idx = planIndex {
+                        Text("方案\(idx)")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(AppColor.textPrimary.opacity(0.68))
+                            .clipShape(Capsule())
+                    }
                 }
+                .padding(8)
             }
-        } bottom: {
-            VStack(alignment: .leading, spacing: 10) {
+
+            // 2. V2.0 Color-Coded City Route Track
+            if plan.payload.nodes.count <= 4 {
+                horizontalNodeTrack
+            } else {
+                wrappedRouteChain
+            }
+
+            // 3. Topology + Duration + Concise Tags (FlowLayout: zero overflow)
+            FlowLayout(spacing: 6, lineSpacing: 6) {
+                if let topo = plan.payload.routeTopology {
+                    RouteTopologyBadge(topology: topo, label: plan.payload.topologyLabel)
+                }
+                if let tag = conciseTag {
+                    AppTag(
+                        tag,
+                        tone: plan.strategy == "EN_ROUTE_DEPTH" || plan.strategy == "REGIONAL_LOOP" ? .secondary : .primary
+                    )
+                }
+                Text("\(plan.payload.totalDays)天 · 约\(max(1, plan.payload.totalTravelMinutes / 60))h")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(AppColor.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.vertical, 4)
+            }
+
+            if !plan.payload.reasonSummary.isEmpty {
                 Text(plan.payload.reasonSummary)
                     .font(AppFont.bodySm)
                     .foregroundStyle(AppColor.textSecondary)
                     .lineLimit(2)
+            }
 
-                HStack(spacing: 10) {
-                    if let onAdjustPlan {
-                        Button(action: onAdjustPlan) {
-                            Label("调整", systemImage: "slider.horizontal.3")
-                                .font(AppFont.labelSm)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(AppColor.primary)
-                                .padding(.horizontal, 12)
-                                .frame(height: 38)
-                                .background(AppColor.primaryContainer)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
+            // 4. V2.0 Price + Action Footer (warm orange price + blue-purple CTA)
+            HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("¥\(Int(plan.payload.budget.totalMin))")
+                        .font(.system(size: 22, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(AppColor.sunlightOrange)
+                    Text("起")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AppColor.sunlightOrange)
+                }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
 
-                    Spacer(minLength: 4)
+                Spacer(minLength: 4)
 
-                    Button(action: onTapDetail) {
-                        Text("详情")
-                            .font(AppFont.labelMd)
+                if let onAdjustPlan {
+                    Button(action: onAdjustPlan) {
+                        Text("调整")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AppColor.primary)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .padding(.horizontal, 16)
-                            .frame(height: 38)
-                            .background(AppColor.bgSoft)
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(action: onSelectPlan) {
-                        Text("选定方案")
-                            .font(AppFont.labelMd)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 18)
-                            .frame(height: 38)
-                            .background(AppColor.primary)
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                            .padding(.horizontal, 10)
+                            .frame(height: 36)
                     }
                     .buttonStyle(.plain)
                 }
+
+                Button(action: onTapDetail) {
+                    Text("详情")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(AppColor.bgSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onSelectPlan) {
+                    Text("选定")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(AppColor.aiGradient01)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            onTapDetail()
+        .padding(12)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
+        )
+    }
+
+    private var horizontalNodeTrack: some View {
+        ZStack {
+            // Dashed connector track behind dots
+            HStack {
+                Color.clear.frame(width: 24)
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(height: 2)
+                    .overlay(
+                        LineShape()
+                            .stroke(Color(hex: 0x9CBDE8), style: StrokeStyle(lineWidth: 1.8, dash: [5, 4]))
+                    )
+                Color.clear.frame(width: 24)
+            }
+            .padding(.top, 2)
+
+            HStack(alignment: .center, spacing: 4) {
+                ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
+                    VStack(spacing: 5) {
+                        Text(node.name)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+
+                        Circle()
+                            .fill(dotColor(for: idx, role: node.role))
+                            .frame(width: 11, height: 11)
+                            .overlay(Circle().stroke(.white, lineWidth: 2))
+
+                        Text(node.role == "ORIGIN" ? "出发" : (node.role == "RETURN" ? "返程" : (node.stayNights > 0 ? "\(node.stayNights)晚" : "途经")))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(AppColor.textSecondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
         }
+        .padding(.vertical, 4)
+    }
+
+    private var wrappedRouteChain: some View {
+        FlowLayout(spacing: 6, lineSpacing: 6) {
+            ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
+                if idx > 0 {
+                    let prev = plan.payload.nodes[idx - 1]
+                    let mode = legMode(between: prev.key, and: node.key, fallbackIndex: idx - 1)
+                    TransportConnectorArrow(mode: mode)
+                }
+                let suffix = node.stayNights > 0 ? " \(node.stayNights)晚" : ""
+                Text("\(node.name)\(suffix)")
+                    .font(.system(size: 14, weight: .bold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(node.source == "ai_recommended" ? AppColor.secondary : AppColor.textPrimary)
+            }
+        }
+    }
+}
+
+private struct LineShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return p
     }
 }

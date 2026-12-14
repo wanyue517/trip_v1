@@ -4,137 +4,207 @@ import SwiftUI
 public struct TripListView: View {
     @Environment(AppState.self) private var appState
     @State private var selectedFilter: String = "ALL"
+    @State private var searchText: String = ""
     let onOpenTrip: (TripDetail) -> Void
     let onStartNewAIPlan: () -> Void
 
     private var filteredTrips: [TripDetail] {
-        if selectedFilter == "ALL" { return appState.trips }
-        return appState.trips.filter { $0.state.uppercased() == selectedFilter }
+        appState.trips.filter { trip in
+            let matchesState = selectedFilter == "ALL" || trip.state.uppercased() == selectedFilter
+            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesQuery = q.isEmpty
+                || trip.title.localizedCaseInsensitiveContains(q)
+                || trip.routeSummary.localizedCaseInsensitiveContains(q)
+                || (trip.themeName?.localizedCaseInsensitiveContains(q) ?? false)
+            return matchesState && matchesQuery
+        }
     }
 
     public var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                HStack {
-                    Text("我的行程")
-                        .font(AppFont.headlineLg)
-                        .foregroundStyle(AppColor.textPrimary)
-                    Spacer()
-                    AppButton("新建计划", icon: "plus", variant: .primary) {
-                        onStartNewAIPlan()
-                    }
+        VStack(spacing: 0) {
+            // V2.0 crisp #F4F9FC Header (07_trips.svg)
+            HStack(alignment: .firstTextBaseline) {
+                Text("我的行程")
+                    .font(.system(size: 25, weight: .bold))
+                    .foregroundStyle(AppColor.textPrimary)
+                Spacer()
+                Button(action: onStartNewAIPlan) {
+                    Text("＋ 新建")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppColor.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, AppSpacing.pageMargin)
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .background(Color(hex: 0xF4F9FC))
 
-                // Clean filter bar across trip states
-                ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // Search field (07_trips.svg)
                     HStack(spacing: 8) {
-                        ForEach([("ALL", "全部"), ("ACTIVE", "进行中"), ("READY", "待出发"), ("COMPLETED", "已完成")], id: \.0) { code, label in
-                            let active = selectedFilter == code
-                            Button {
-                                selectedFilter = code
-                            } label: {
-                                Text(label)
-                                    .font(AppFont.labelMd)
-                                    .foregroundStyle(active ? .white : AppColor.textSecondary)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .padding(.horizontal, 14)
-                                    .frame(height: 34)
-                                    .background(active ? AppColor.primary : Color.white)
-                                    .clipShape(Capsule())
-                                    .overlay(
-                                        Capsule().stroke(active ? Color.clear : AppColor.borderSubtle, lineWidth: 0.75)
-                                    )
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(AppColor.textSecondary)
+                        TextField("搜索旅行名称或目的地", text: $searchText)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(AppColor.textPrimary)
+                        if !searchText.isEmpty {
+                            Button { searchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(AppColor.textTertiary)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                }
+                    .padding(.horizontal, 14)
+                    .frame(height: 46)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(AppColor.borderSubtle, lineWidth: 1)
+                    )
 
-                if filteredTrips.isEmpty {
-                    AppCard(padding: 20, style: .standard) {
-                        VStack(spacing: 12) {
-                            Image(systemName: "suitcase.rolling")
-                                .font(.system(size: 32))
-                                .foregroundStyle(AppColor.textTertiary)
-                            Text(selectedFilter == "ALL" ? "还没有旅行计划" : "该状态下暂无行程")
+                    // V2.0 Macaron Multi-Color Filter Chips (07_trips.svg)
+                    FlowLayout(spacing: 8) {
+                        filterChip(code: "ALL", label: "全部", fg: AppColor.primary, bg: AppColor.primaryContainer)
+                        filterChip(code: "READY", label: "待出发", fg: AppColor.secondary, bg: AppColor.secondaryContainer)
+                        filterChip(code: "ACTIVE", label: "进行中", fg: AppColor.sunlightOrange, bg: AppColor.warningContainer)
+                        filterChip(code: "COMPLETED", label: "已完成", fg: AppColor.onLavenderContainer, bg: AppColor.lavenderContainer)
+                    }
+
+                    if filteredTrips.isEmpty {
+                        VStack(spacing: 14) {
+                            TravelIllustrationView(scene: .river)
+                                .frame(height: 112)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                            Text(selectedFilter == "ALL" && searchText.isEmpty ? "还没有旅行计划" : "没有找到匹配的行程")
                                 .font(AppFont.titleLg)
                                 .foregroundStyle(AppColor.textPrimary)
-                            AppButton("去生成旅行计划", variant: .primary) {
+
+                            AppButton("开始规划", icon: "sparkles", variant: .aiGradient, fullWidth: false) {
                                 onStartNewAIPlan()
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    }
-                } else {
-                    ForEach(filteredTrips) { trip in
-                        TicketStubCard {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    HStack(spacing: 6) {
-                                        if trip.state == "ACTIVE" {
-                                            PulsingStatusDot(color: AppColor.success)
-                                        }
-                                        Text(trip.title)
-                                            .font(AppFont.headlineMd)
-                                            .foregroundStyle(AppColor.textPrimary)
-                                    }
-                                    Spacer()
-                                    if let minB = trip.budgetMin {
-                                        Text("¥\(Int(minB))起")
-                                            .font(AppFont.monoMd)
-                                            .foregroundStyle(AppColor.primary)
-                                    }
-                                }
-
-                                FlowLayout(spacing: 6) {
-                                    AppTag(
-                                        trip.state == "ACTIVE" ? "进行中" : (trip.state == "COMPLETED" ? "已完成" : "待出发"),
-                                        tone: trip.state == "ACTIVE" ? .success : .neutral
-                                    )
-                                    if let theme = trip.themeName, !theme.isEmpty {
-                                        TripThemeBanner(themeName: theme, colorHex: trip.themeColorHex)
-                                    }
-                                    if let topo = trip.routeTopology, !topo.isEmpty {
-                                        RouteTopologyBadge(topology: topo)
-                                    }
-                                }
-
-                                Text("\(trip.startDate ?? "灵活日期") · 共 \(trip.totalDays) 天")
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                            }
-                        } bottom: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "tram.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(AppColor.primary)
-                                Text(trip.routeSummary)
-                                    .font(AppFont.labelMd)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                    .lineLimit(1)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(AppColor.textTertiary)
-                            }
+                        .padding(16)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(AppColor.borderSubtle, lineWidth: 1)
+                        )
+                    } else {
+                        ForEach(filteredTrips) { trip in
+                            illustratedTripCard(trip: trip)
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture { onOpenTrip(trip) }
                     }
                 }
+                .padding(.horizontal, AppSpacing.pageMargin)
+                .padding(.top, 12)
+                .padding(.bottom, 96)
             }
-            .padding(AppSpacing.pageMargin)
-            .padding(.bottom, 108)
+            .background(AppColor.bgPage)
+            .refreshable {
+                await appState.refreshTrips()
+            }
         }
         .background(AppColor.bgPage)
-        .refreshable {
-            await appState.refreshTrips()
-        }
         .task {
             await appState.refreshTrips()
         }
+    }
+
+    private func filterChip(code: String, label: String, fg: Color, bg: Color) -> some View {
+        let active = selectedFilter == code
+        return Button {
+            selectedFilter = code
+        } label: {
+            Text(label)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(active ? .white : fg)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(active ? AppColor.primary : bg)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func illustratedTripCard(trip: TripDetail) -> some View {
+        let scene = TravelIllustrationScene.resolve(
+            themeName: trip.themeName ?? trip.title,
+            routeSummary: trip.routeSummary,
+            primaryMode: trip.legs.first?.mode
+        )
+        let statusColor: Color = trip.state == "ACTIVE"
+            ? AppColor.sunlightOrange
+            : (trip.state == "COMPLETED" ? AppColor.secondary : AppColor.primary)
+        let statusCue: String = trip.state == "ACTIVE"
+            ? "进行中 · 继续今日行程 ›"
+            : (trip.state == "COMPLETED" ? "已完成 · 查看回顾 ›" : "待出发 · 继续准备 ›")
+
+        return Button {
+            onOpenTrip(trip)
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                TravelIllustrationView(
+                    scene: scene,
+                    remoteURL: trip.themeIllustrationUrl.flatMap { URL(string: $0) }
+                )
+                .frame(width: 96, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(trip.themeName ?? trip.title)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let minB = trip.budgetMin {
+                            Text("¥\(Int(minB))起")
+                                .font(.system(size: 13, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(AppColor.sunlightOrange)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+
+                    Text("\(trip.totalDays)天 · \(trip.routeSummary)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(AppColor.textSecondary)
+                        .lineLimit(1)
+
+                    HStack(spacing: 6) {
+                        Text(statusCue)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(statusColor)
+                            .lineLimit(1)
+                        if let topo = trip.routeTopology, topo == "LOOP" {
+                            RouteTopologyBadge(topology: topo)
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .stroke(AppColor.borderSubtle, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -157,17 +227,29 @@ public struct TripDetailView: View {
     public var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                AppCard(padding: 16, style: .elevated) {
-                    VStack(alignment: .leading, spacing: 10) {
+                AppCard(padding: 14, style: .elevated) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        TravelIllustrationView(
+                            scene: TravelIllustrationScene.resolve(
+                                themeName: trip.themeName ?? trip.title,
+                                routeSummary: trip.routeSummary,
+                                primaryMode: trip.legs.first?.mode
+                            ),
+                            remoteURL: trip.themeIllustrationUrl.flatMap { URL(string: $0) }
+                        )
+                        .frame(height: 118)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
                         HStack(alignment: .firstTextBaseline) {
-                            Text(trip.title)
+                            Text(trip.themeName ?? trip.title)
                                 .font(AppFont.headlineLg)
                                 .foregroundStyle(AppColor.textPrimary)
                             Spacer()
                             if let minB = trip.budgetMin {
                                 Text("¥\(Int(minB))起")
-                                    .font(AppFont.monoMd)
-                                    .foregroundStyle(AppColor.primary)
+                                    .font(.system(size: 18, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(AppColor.sunlightOrange)
                             }
                         }
 

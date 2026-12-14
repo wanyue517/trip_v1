@@ -39,6 +39,13 @@ public struct AIChatView: View {
             headerBar
 
             ZStack(alignment: .bottom) {
+                ZStack(alignment: .top) {
+                    AppColor.bgPage
+                    AppColor.aiHeroBackground
+                        .frame(height: 260)
+                        .opacity(0.75)
+                }
+
                 ScrollViewReader { proxy in
                     ScrollView(showsIndicators: false) {
                         LazyVStack(alignment: .leading, spacing: AppSpacing.lg) {
@@ -50,7 +57,7 @@ public struct AIChatView: View {
                         .padding(.horizontal, AppSpacing.pageMargin)
                         .padding(.vertical, AppSpacing.lg)
                     }
-                    .background(AppColor.bgPage)
+                    .background(Color.clear)
                     .onTapGesture {
                         isInputFocused = false
                     }
