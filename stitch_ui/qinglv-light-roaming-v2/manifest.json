@@ -1,0 +1,359 @@
+{
+  "baseCommit": "8ce34270e66e4fd1ce78aac2e2835a0bce5b3484",
+  "style": "轻盈漫游",
+  "format": "SVG",
+  "width": 390,
+  "count": 50,
+  "designs": [
+    {
+      "id": "01_login",
+      "name": "轻旅",
+      "source": "stitch_ui/stitch_app/01_login",
+      "height": 844,
+      "path": "screens/01_login.svg"
+    },
+    {
+      "id": "02_home",
+      "name": "早安，林夏",
+      "source": "PRD UI-01 / stitch_ui/stitch_app/02_home / AI V2",
+      "height": 936,
+      "path": "screens/02_home.svg"
+    },
+    {
+      "id": "03_ai_chat",
+      "name": "轻旅 AI 规划",
+      "source": "PRD UI-02 / stitch_ui/stitch_app/03_aichat_ai",
+      "height": 844,
+      "path": "screens/03_ai_chat.svg"
+    },
+    {
+      "id": "04_all_plans",
+      "name": "全部规划",
+      "source": "PRD UI-03 / stitch_ui/stitch_app/04_allplans",
+      "height": 1117,
+      "path": "screens/04_all_plans.svg"
+    },
+    {
+      "id": "05_compare",
+      "name": "方案比较",
+      "source": "PRD UI-04 / stitch_ui/stitch_app/05_plancompare",
+      "height": 882,
+      "path": "screens/05_compare.svg"
+    },
+    {
+      "id": "06_route_detail",
+      "name": "路线详情",
+      "source": "PRD UI-05 / stitch_ui/stitch_app/06_routedetail",
+      "height": 1362,
+      "path": "screens/06_route_detail.svg"
+    },
+    {
+      "id": "07_trips",
+      "name": "我的行程",
+      "source": "PRD UI-06 / stitch_ui/stitch_app/07_trips",
+      "height": 844,
+      "path": "screens/07_trips.svg"
+    },
+    {
+      "id": "08_trip_overview",
+      "name": "行程总览",
+      "source": "PRD UI-07 / stitch_ui/stitch_app/08_tripdetail",
+      "height": 1312,
+      "path": "screens/08_trip_overview.svg"
+    },
+    {
+      "id": "09_destination_explore",
+      "name": "目的地探索",
+      "source": "stitch_ui/stitch_app/09_destinationexplore",
+      "height": 923,
+      "path": "screens/09_destination_explore.svg"
+    },
+    {
+      "id": "10_transport_stay",
+      "name": "交通与住宿",
+      "source": "PRD UI-09 / stitch_ui/stitch_app/10_transportstay / V3",
+      "height": 948,
+      "path": "screens/10_transport_stay.svg"
+    },
+    {
+      "id": "11_checklist",
+      "name": "行前清单",
+      "source": "PRD UI-16 / stitch_ui/stitch_app/11_packingchecklist",
+      "height": 946,
+      "path": "screens/11_checklist.svg"
+    },
+    {
+      "id": "12_travel_mode",
+      "name": "今日行程",
+      "source": "PRD UI-10 / stitch_ui/stitch_app/12_travelmode / V3",
+      "height": 1211,
+      "path": "screens/12_travel_mode.svg"
+    },
+    {
+      "id": "13_change_preview",
+      "name": "变更预览",
+      "source": "PRD UI-11 / stitch_ui/stitch_app/13_changepreview",
+      "height": 1003,
+      "path": "screens/13_change_preview.svg"
+    },
+    {
+      "id": "14_checkin",
+      "name": "记录这次打卡",
+      "source": "PRD UI-12 / stitch_ui/stitch_app/14_checkinedit",
+      "height": 921,
+      "path": "screens/14_checkin.svg"
+    },
+    {
+      "id": "15_footprints",
+      "name": "旅行足迹",
+      "source": "PRD UI-13 / stitch_ui/stitch_app/15_footprints",
+      "height": 926,
+      "path": "screens/15_footprints.svg"
+    },
+    {
+      "id": "16_album",
+      "name": "旅行相册",
+      "source": "PRD UI-14 / stitch_ui/stitch_app/16_travelalbum",
+      "height": 1046,
+      "path": "screens/16_album.svg"
+    },
+    {
+      "id": "17_profile",
+      "name": "我的",
+      "source": "PRD UI-17 / stitch_ui/stitch_app/17_profile",
+      "height": 1189,
+      "path": "screens/17_profile.svg"
+    },
+    {
+      "id": "18_share",
+      "name": "共享管理",
+      "source": "PRD UI-15 / stitch_ui/stitch_app/18_sharemanage",
+      "height": 940,
+      "path": "screens/18_share.svg"
+    },
+    {
+      "id": "19_offline",
+      "name": "离线行程",
+      "source": "PRD UI-18 / stitch_ui/stitch_app/19_offlinetrips / V3",
+      "height": 844,
+      "path": "screens/19_offline.svg"
+    },
+    {
+      "id": "20_maintenance",
+      "name": "系统维护与额度",
+      "source": "PRD UI-19 / stitch_ui/stitch_app/20_maintenance",
+      "height": 898,
+      "path": "screens/20_maintenance.svg"
+    },
+    {
+      "id": "21_city_guide",
+      "name": "南京 · 城市攻略",
+      "source": "PRD UI-08 / UI规范9.5 / V3",
+      "height": 1618,
+      "path": "screens/21_city_guide.svg"
+    },
+    {
+      "id": "22_map_overview",
+      "name": "路线地图",
+      "source": "UI规范9.7",
+      "height": 844,
+      "path": "screens/22_map_overview.svg"
+    },
+    {
+      "id": "23_voice_capture",
+      "name": "说说你的旅行想法",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/23_voice_capture.svg"
+    },
+    {
+      "id": "24_chat_history",
+      "name": "历史对话",
+      "source": "PRD UI-02 / FR-AI-01",
+      "height": 844,
+      "path": "screens/24_chat_history.svg"
+    },
+    {
+      "id": "25_location_picker",
+      "name": "选择出发地",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/25_location_picker.svg"
+    },
+    {
+      "id": "26_date_picker",
+      "name": "旅行日期",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/26_date_picker.svg"
+    },
+    {
+      "id": "27_preferences",
+      "name": "完善旅行偏好",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/27_preferences.svg"
+    },
+    {
+      "id": "28_planning_progress",
+      "name": "正在规划旅行",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/28_planning_progress.svg"
+    },
+    {
+      "id": "29_region_recommend",
+      "name": "发现目的地",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/29_region_recommend.svg"
+    },
+    {
+      "id": "30_destination_compare",
+      "name": "想去哪一站？",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/30_destination_compare.svg"
+    },
+    {
+      "id": "31_feasibility",
+      "name": "调整旅行条件",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/31_feasibility.svg"
+    },
+    {
+      "id": "32_hotel_anchor",
+      "name": "设定我的酒店",
+      "source": "全链路 V3 / FR-CITY-03",
+      "height": 844,
+      "path": "screens/32_hotel_anchor.svg"
+    },
+    {
+      "id": "33_poi_picker",
+      "name": "替换或添加景点",
+      "source": "全链路 V3",
+      "height": 844,
+      "path": "screens/33_poi_picker.svg"
+    },
+    {
+      "id": "34_itinerary_edit",
+      "name": "编辑第1天行程",
+      "source": "PRD UI-08 / FR-CITY-02",
+      "height": 844,
+      "path": "screens/34_itinerary_edit.svg"
+    },
+    {
+      "id": "35_item_actions",
+      "name": "行程操作",
+      "source": "PRD UI-08 / FR-CITY-02",
+      "height": 844,
+      "path": "screens/35_item_actions.svg"
+    },
+    {
+      "id": "36_booking_edit",
+      "name": "记录实际订单",
+      "source": "全链路 V3 / FR-TRIP-03",
+      "height": 844,
+      "path": "screens/36_booking_edit.svg"
+    },
+    {
+      "id": "37_plan_refine",
+      "name": "调整当前方案",
+      "source": "全链路 V3 / AI V2",
+      "height": 844,
+      "path": "screens/37_plan_refine.svg"
+    },
+    {
+      "id": "38_plan_b",
+      "name": "雨天备选方案",
+      "source": "全链路 V3 / FR-EXEC-05",
+      "height": 844,
+      "path": "screens/38_plan_b.svg"
+    },
+    {
+      "id": "39_expenses",
+      "name": "旅行账本",
+      "source": "全链路 V3 / FR-TRIP-03",
+      "height": 844,
+      "path": "screens/39_expenses.svg"
+    },
+    {
+      "id": "40_aa_settlement",
+      "name": "AA 结算",
+      "source": "全链路 V3",
+      "height": 844,
+      "path": "screens/40_aa_settlement.svg"
+    },
+    {
+      "id": "41_trip_recap",
+      "name": "旅程回顾",
+      "source": "全链路 V3",
+      "height": 906,
+      "path": "screens/41_trip_recap.svg"
+    },
+    {
+      "id": "42_drive_plan",
+      "name": "自驾路线",
+      "source": "全链路 V3",
+      "height": 917,
+      "path": "screens/42_drive_plan.svg"
+    },
+    {
+      "id": "43_photo_import",
+      "name": "确认照片信息",
+      "source": "PRD UI-14 / FR-MEMORY-02",
+      "height": 844,
+      "path": "screens/43_photo_import.svg"
+    },
+    {
+      "id": "44_empty_error",
+      "name": "暂时无法完成规划",
+      "source": "UI规范10 / FR-AI-03",
+      "height": 844,
+      "path": "screens/44_empty_error.svg"
+    },
+    {
+      "id": "45_intent_summary",
+      "name": "确认旅行条件",
+      "source": "PRD UI-02 / FR-AI-02",
+      "height": 844,
+      "path": "screens/45_intent_summary.svg"
+    },
+    {
+      "id": "46_checkin_detail",
+      "name": "打卡详情",
+      "source": "PRD UI-12 / FR-MEMORY-01",
+      "height": 844,
+      "path": "screens/46_checkin_detail.svg"
+    },
+    {
+      "id": "47_city_footprint",
+      "name": "南京 · 城市足迹",
+      "source": "PRD UI-13 / FR-MEMORY-03",
+      "height": 901,
+      "path": "screens/47_city_footprint.svg"
+    },
+    {
+      "id": "48_privacy_settings",
+      "name": "隐私与数据",
+      "source": "PRD UI-17 / FR-SHARE-03",
+      "height": 844,
+      "path": "screens/48_privacy_settings.svg"
+    },
+    {
+      "id": "49_ai_import",
+      "name": "导入旅行攻略",
+      "source": "AI V2 / 排期消息协议",
+      "height": 844,
+      "path": "screens/49_ai_import.svg"
+    },
+    {
+      "id": "50_navigation",
+      "name": "前往下一站",
+      "source": "PRD UI-10 / FR-EXEC-03",
+      "height": 844,
+      "path": "screens/50_navigation.svg"
+    }
+  ]
+}
