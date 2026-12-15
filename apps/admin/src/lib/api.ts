@@ -310,7 +310,7 @@ export interface PoiImportBatch {
 
 const TOKEN_KEY = 'trip_admin_token'
 const BASE_URL_KEY = 'trip_admin_base_url'
-const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'https://trip.prixz.fun'
+const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://127.0.0.1:8080'
 
 export function getApiBaseUrl(): string {
   return (localStorage.getItem(BASE_URL_KEY) || DEFAULT_BASE_URL).replace(/\/+$/, '')
