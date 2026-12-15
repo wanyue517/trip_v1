@@ -18,8 +18,8 @@ import com.qinglv.trip.planning.dto.SendMessageRequest;
 import com.qinglv.trip.planning.mapper.AiConversationMapper;
 import com.qinglv.trip.planning.mapper.AiMessageMapper;
 import com.qinglv.trip.planning.mapper.IntentSnapshotMapper;
-import com.qinglv.trip.planning.skill.AgentIntentRouter;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.IntentStrategyDispatcher;
 import com.qinglv.trip.planning.vo.AgentMessageVO;
 import com.qinglv.trip.planning.vo.ConversationVO;
 import com.qinglv.trip.planning.vo.IntentSnapshotVO;
@@ -45,7 +45,7 @@ public class ConversationService {
     private final AgentMessageBuilder agentMessageBuilder;
     private final PlanningJobService planningJobService;
     private final PlanningConvert planningConvert;
-    private final AgentIntentRouter intentRouter;
+    private final IntentStrategyDispatcher strategyDispatcher;
     private final ModelGateway modelGateway;
     private final JsonCodec jsonCodec;
 
@@ -156,12 +156,7 @@ public class ConversationService {
                 .recentHistory(recentHistory)
                 .build();
 
-        AgentIntentRouter.RouteDecision decision = intentRouter.route(skillCtx);
-        skillCtx.setDetectedRegion(decision.detectedRegion());
-        skillCtx.setConflictReason(decision.conflictReason());
-
-        AgentSkill skill = intentRouter.resolveSkill(decision.skillId());
-        AgentSkill.SkillResult skillResult = skill.execute(skillCtx);
+        AgentSkill.SkillResult skillResult = strategyDispatcher.dispatch(skillCtx);
 
         List<AgentBlock> assistantBlocks = skillResult.getBlocks();
         String assistantText = skillResult.getSummaryText();
