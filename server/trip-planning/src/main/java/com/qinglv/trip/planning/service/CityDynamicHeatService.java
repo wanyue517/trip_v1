@@ -66,14 +66,14 @@ public class CityDynamicHeatService {
         for (KbCityProfile city : cities) {
             double staticBase = (city.getPopularScore() != null ? city.getPopularScore() : 60) * 0.55;
 
-            // 1. City-level dynamic tags (half-life decay + user behavior dynamicScore)
+            // 1. City-level dynamic trend tags (only decaying/trend tags, excluding weather-attribute tags) + user feedback
             double cityDynamicBoost = 0.0;
             for (KbCityTagRel rel : cityTagsByCityId.getOrDefault(city.getId(), List.of())) {
                 KbTagDict tag = tagById.get(rel.getTagId());
                 if (tag == null || !Boolean.TRUE.equals(tag.getEnabled())) continue;
                 double dyn = rel.getDynamicScore() != null ? rel.getDynamicScore().doubleValue() : 0.0;
                 double base = rel.getBaseWeight() != null ? rel.getBaseWeight().doubleValue() : 1.0;
-                if (Boolean.TRUE.equals(tag.getIsDynamic()) || tag.getDecayHalfLifeDays() != null) {
+                if (tag.getDecayHalfLifeDays() != null && !"WEATHER_DYNAMIC".equalsIgnoreCase(tag.getCategory())) {
                     double decayed = applyDecay(base * 10.0, tag.getDecayHalfLifeDays(), rel.getUpdatedAt(), now);
                     cityDynamicBoost += decayed;
                 }
