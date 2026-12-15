@@ -12,6 +12,13 @@ import com.qinglv.trip.planning.domain.model.PlanLeg;
 import com.qinglv.trip.planning.domain.model.PlanNode;
 import com.qinglv.trip.planning.domain.model.PlanPayload;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.routing.HeldKarpMultiModalSolver;
+import com.qinglv.trip.planning.routing.MultiModalEdge;
+import com.qinglv.trip.planning.routing.MultiModalGraph;
+import com.qinglv.trip.planning.routing.MultiModalGraphBuilder;
+import com.qinglv.trip.planning.routing.ParetoRoutePruner;
+import com.qinglv.trip.planning.routing.RouteObjectiveStrategy;
+import com.qinglv.trip.planning.routing.SolvedMultiModalRoute;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -38,6 +45,10 @@ public class RouteOptimizerService {
     private final CityMasterService cityMasterService;
     private final DynamicIntelligenceService intelligenceService;
     private final TripThemeResolverService themeResolver;
+    private final MultiModalGraphBuilder graphBuilder;
+    private final HeldKarpMultiModalSolver multiModalSolver;
+    private final ParetoRoutePruner paretoPruner;
+    private final List<RouteObjectiveStrategy> objectiveStrategies;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
@@ -77,127 +88,310 @@ public class RouteOptimizerService {
             int idx = 0;
             for (List<String> cityCombo : expandedProvinceRoutes) {
                 idx++;
-                List<String> ordered = optimizeCityOrder(originName, cityCombo, roundTrip);
-                List<PlanNode> nodes = buildBaseNodes(originName, ordered, totalDays, roundTrip);
-                String label = idx == 1 ? "顺路经典" : (idx == 2 ? "全境深度" : "热门精选");
-                candidates.add(assemblePlan(
-                        "PROVINCE_COMBO_" + idx,
-                        label,
-                        "已从城市库按顺路组合（" + String.join(" → ", ordered) + "），避免走回头路。",
-                        nodes, intent, intentVersion, travelers,
-                        TransportProfile.HSR_PRIMARY, 0,
-                        List.of("HSR", "MULTI_CITY", "TRANSFER")
-                ));
+                // Solve multi-modal graph (jointly optimizes city visiting order + per-leg transport mode!)
+                List<SolvedMultiModalRoute> solvedList = solveMultiModalCandidates(originName, cityCombo, forbidden, roundTrip, idx == 1 ? 3 : 2);
+                for (SolvedMultiModalRoute solved : solvedList) {
+                    candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
+                }
             }
             return pruneAndSort(candidates);
         }
 
-        // 1. Optimize visit order geographically from origin
-        List<String> optimizedMustVisit = optimizeCityOrder(originName, cleanedMustVisit, roundTrip);
-        boolean reordered = !optimizedMustVisit.equals(cleanedMustVisit);
+        // 1. Primary Multi-Modal Graph Solver (Held-Karp State-Space DP + Pareto Frontier)
+        // Jointly optimizes BOTH city visiting sequence AND per-leg transport mode (e.g. Flight + HSR + Sleeper mix)!
+        List<SolvedMultiModalRoute> solvedPrimary = solveMultiModalCandidates(originName, cleanedMustVisit, forbidden, roundTrip, 5);
+        for (SolvedMultiModalRoute solved : solvedPrimary) {
+            candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
+        }
+
+        // 2. Optional En-Route Multi-City Expansion (for 1-2 destination trips with >= 4 days)
+        List<String> optimizedMustVisit = solvedPrimary.isEmpty()
+                ? optimizeCityOrder(originName, cleanedMustVisit, roundTrip)
+                : solvedPrimary.get(0).orderedCities();
         double primaryDistKm = estimatePrimaryDistanceKm(originName, optimizedMustVisit);
+        List<PlaceCandidate> enRouteCities = findEnRouteCities(originName, optimizedMustVisit, intent.getExcluded(), 2);
 
-        List<PlanNode> baseNodes = buildBaseNodes(originName, optimizedMustVisit, totalDays, roundTrip);
-
-        // Plan A: Direct HSR / Efficiency (always primary baseline)
-        if (allowRail) {
-            String efficiencyReason = reordered
-                    ? "已按地理方位优化顺序（" + String.join(" → ", optimizedMustVisit) + "），全程高铁准点稳定。"
-                    : "高铁直达不绕路，准点率高，把更多时间留给核心体验。";
-            candidates.add(assemblePlan(
-                    "EFFICIENCY", "高铁直达", efficiencyReason,
-                    cloneNodes(baseNodes), intent, intentVersion, travelers,
-                    TransportProfile.HSR_PRIMARY, 0,
-                    List.of("HSR", "DIRECT")
-            ));
+        if (cleanedMustVisit.size() <= 2 && !enRouteCities.isEmpty() && totalDays >= 4) {
+            List<String> expanded = new ArrayList<>(cleanedMustVisit);
+            expanded.add(enRouteCities.get(0).getName());
+            List<SolvedMultiModalRoute> solvedExpanded = solveMultiModalCandidates(originName, expanded, forbidden, roundTrip, 2);
+            for (SolvedMultiModalRoute solved : solvedExpanded) {
+                SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
+                        "EN_ROUTE_" + solved.strategyCode(), "顺路串联", solved.budgetOptimized(),
+                        solved.orderedCities(), solved.legs(), solved.totalDoorToDoorMinutes(),
+                        solved.totalEffectiveCost(), solved.totalFatigue(), solved.sleeperNightsSaved());
+                candidates.add(assemblePlanFromSolvedRoute(relabeled, originName, totalDays, roundTrip, intent, intentVersion, travelers));
+            }
         }
 
-        // Plan B: Direct Flight (for medium/long haul >= 550km)
-        if (allowFlight && primaryDistKm >= 550) {
-            candidates.add(assemblePlan(
-                    "DIRECT_FLIGHT", "直飞",
-                    "长途直飞大幅压缩在途时间，多留出近一整天在目的地深度游玩。",
-                    cloneNodes(baseNodes), intent, intentVersion, travelers,
-                    TransportProfile.FLIGHT_PRIMARY, 0,
-                    List.of("FLIGHT", "DIRECT")
-            ));
+        if (cleanedMustVisit.size() == 1 && enRouteCities.size() >= 2 && totalDays >= 6) {
+            List<String> loopCities = new ArrayList<>(cleanedMustVisit);
+            loopCities.add(enRouteCities.get(0).getName());
+            loopCities.add(enRouteCities.get(1).getName());
+            List<SolvedMultiModalRoute> solvedLoop = solveMultiModalCandidates(originName, loopCities, forbidden, roundTrip, 2);
+            for (SolvedMultiModalRoute solved : solvedLoop) {
+                SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
+                        "REGIONAL_LOOP_" + solved.strategyCode(), "多城环线", solved.budgetOptimized(),
+                        solved.orderedCities(), solved.legs(), solved.totalDoorToDoorMinutes(),
+                        solved.totalEffectiveCost(), solved.totalFatigue(), solved.sleeperNightsSaved());
+                candidates.add(assemblePlanFromSolvedRoute(relabeled, originName, totalDays, roundTrip, intent, intentVersion, travelers));
+            }
         }
 
-        // Plan C: Air + Rail Hybrid via nearby major hub (for medium/long haul >= 550km)
-        List<PlaceCandidate> enRouteCities = findEnRouteCities(originName, optimizedMustVisit, intent.getExcluded(), 3);
-        if (allowFlight && allowRail && primaryDistKm >= 550 && !enRouteCities.isEmpty()) {
+        if (cleanedMustVisit.size() == 1 && allowFlight && allowRail && primaryDistKm >= 550 && !enRouteCities.isEmpty()) {
+            List<PlanNode> baseNodes = buildBaseNodes(originName, optimizedMustVisit, totalDays, roundTrip);
             PlaceCandidate hubCity = enRouteCities.get(0);
             List<PlanNode> airRailNodes = insertEnRouteNodes(baseNodes, List.of(hubCity), totalDays, true);
             candidates.add(assemblePlan(
                     "AIR_RAIL_HUB", "空铁联运",
-                    "先飞" + hubCity.getName() + "大枢纽再无缝转城际高铁，兼顾飞行速度与特价机票性价比。",
+                    "先飞" + hubCity.getName() + "大枢纽再转城际高铁，兼顾速度与性价比。",
                     airRailNodes, intent, intentVersion, travelers,
                     TransportProfile.AIR_RAIL_HYBRID, 0,
                     List.of("FLIGHT", "HSR", "AIR_RAIL", "TRANSFER")
             ));
         }
 
-        // Plan D: Overnight Sleeper Train (for >= 450km, saves 1 hotel night!)
-        if (allowRail && primaryDistKm >= 450) {
-            candidates.add(assemblePlan(
-                    "OVERNIGHT_SLEEPER", "夕发朝至",
-                    "普速硬卧/动卧夜间出行，睡一觉直达并直接省下 1 晚酒店住宿费，总预算大幅降低。",
-                    cloneNodes(baseNodes), intent, intentVersion, travelers,
-                    TransportProfile.OVERNIGHT_SLEEPER, 1,
-                    List.of("TRAIN", "OVERNIGHT_SLEEPER", "ULTRA_BUDGET", "DIRECT")
-            ));
-        }
-
-        // Plan E: En-route +1 city depth plan (days >= 4)
-        if (!enRouteCities.isEmpty() && totalDays >= 4) {
-            PlaceCandidate extra1 = enRouteCities.get(0);
-            List<PlanNode> depthNodes = insertEnRouteNodes(baseNodes, List.of(extra1), totalDays, false);
-            candidates.add(assemblePlan(
-                    "EN_ROUTE_DEPTH", "顺路双城",
-                    "顺路串联" + extra1.getName() + "，交通绕行少，一次打卡两城不单调。",
-                    depthNodes, intent, intentVersion, travelers,
-                    TransportProfile.HSR_PRIMARY, 0,
-                    List.of("HSR", "MULTI_CITY", "TRANSFER")
-            ));
-        }
-
-        // Plan F: Regional multi-city loop (days >= 6 and >= 2 en-route cities)
-        if (enRouteCities.size() >= 2 && totalDays >= 6) {
-            List<PlaceCandidate> twoExtras = List.of(enRouteCities.get(0), enRouteCities.get(1));
-            List<PlanNode> loopNodes = insertEnRouteNodes(baseNodes, twoExtras, totalDays, false);
-            candidates.add(assemblePlan(
-                    "REGIONAL_LOOP", "多城环线",
-                    "假期充裕，顺路串联" + extraNames(twoExtras) + "，不走回头路玩透沿线。",
-                    loopNodes, intent, intentVersion, travelers,
-                    TransportProfile.HSR_PRIMARY, 0,
-                    List.of("HSR", "MULTI_CITY", "TRANSFER")
-            ));
-        }
-
-        // Plan G: Ultra-budget train / economical hotel plan
-        if (allowRail) {
-            candidates.add(assemblePlan(
-                    "BUDGET_COMFORT",
-                    intent.getBudgetMax() != null ? "极致省钱" : "高性价比",
-                    "优选低价列车与高性价比商圈住宿，将含接驳与餐饮的门到门总花销压到最低。",
-                    cloneNodes(baseNodes), intent, intentVersion, travelers,
-                    TransportProfile.ULTRA_BUDGET_TRAIN, 0,
-                    List.of("TRAIN", "ULTRA_BUDGET", "DIRECT")
-            ));
-        }
-
-        // Plan H: Self-Drive Road Trip (for <= 1500km, computes fuel + highway toll + fatigue warning)
-        if (allowDrive && primaryDistKm <= 1500) {
-            candidates.add(assemblePlan(
-                    "SELF_DRIVE", "自驾自由行",
-                    "全程自驾灵活控时，沿途随时停靠观景；费用已含估算油费与高速过路费。",
-                    cloneNodes(baseNodes), intent, intentVersion, travelers,
-                    TransportProfile.SELF_DRIVE, 0,
-                    List.of("DRIVE", "DIRECT")
-            ));
-        }
-
         return pruneAndSort(candidates);
+    }
+
+    /**
+     * Builds the MultiModalGraph once and runs all pluggable RouteObjectiveStrategy strategies
+     * plus a K-Shortest edge-penalty pass to discover alternative city orders and mixed-mode combos.
+     */
+    private List<SolvedMultiModalRoute> solveMultiModalCandidates(String originName,
+                                                                  List<String> destinations,
+                                                                  List<String> forbiddenModes,
+                                                                  boolean roundTrip,
+                                                                  int maxResults) {
+        if (destinations == null || destinations.isEmpty()) {
+            return List.of();
+        }
+        MultiModalGraph graph = graphBuilder.build(originName, destinations, forbiddenModes);
+        List<RouteObjectiveStrategy> sortedStrategies = objectiveStrategies.stream()
+                .sorted(Comparator.comparingInt(RouteObjectiveStrategy::priority))
+                .toList();
+
+        List<SolvedMultiModalRoute> rawSolved = new ArrayList<>();
+        Set<String> primaryEdgePenalties = new LinkedHashSet<>();
+
+        for (RouteObjectiveStrategy strategy : sortedStrategies) {
+            multiModalSolver.solve(graph, strategy, roundTrip, Set.of()).ifPresent(solved -> {
+                rawSolved.add(solved);
+                if (primaryEdgePenalties.isEmpty()) {
+                    for (MultiModalEdge e : solved.legs()) {
+                        primaryEdgePenalties.add(HeldKarpMultiModalSolver.edgeKey(e));
+                    }
+                }
+            });
+        }
+
+        // K-Shortest Diversity Pass: penalize the primary route's edges to surface genuine alternative orders/mode mixes
+        if (!primaryEdgePenalties.isEmpty() && !sortedStrategies.isEmpty()) {
+            RouteObjectiveStrategy primaryObj = sortedStrategies.get(0);
+            multiModalSolver.solve(graph, primaryObj, roundTrip, primaryEdgePenalties).ifPresent(alt -> {
+                rawSolved.add(new SolvedMultiModalRoute(
+                        "ALT_MIXED",
+                        alt.isMixedMode() ? "备选混搭" : "备选顺序",
+                        alt.budgetOptimized(),
+                        alt.orderedCities(),
+                        alt.legs(),
+                        alt.totalDoorToDoorMinutes(),
+                        alt.totalEffectiveCost(),
+                        alt.totalFatigue(),
+                        alt.sleeperNightsSaved()
+                ));
+            });
+        }
+
+        return paretoPruner.pruneAndLabel(rawSolved, maxResults);
+    }
+
+    private PlanPayload assemblePlanFromSolvedRoute(SolvedMultiModalRoute solved,
+                                                    String originName,
+                                                    int totalDays,
+                                                    boolean roundTrip,
+                                                    TravelIntent intent,
+                                                    int intentVersion,
+                                                    int travelers) {
+        List<PlanNode> nodes = buildBaseNodes(originName, solved.orderedCities(), totalDays, roundTrip);
+        List<PlanLeg> legs = new ArrayList<>();
+        int totalTravelMinutes = 0;
+        BigDecimal transportMin = BigDecimal.ZERO;
+        BigDecimal transportMax = BigDecimal.ZERO;
+
+        for (int i = 0; i < solved.legs().size() && i < nodes.size() - 1; i++) {
+            PlanNode from = nodes.get(i);
+            PlanNode to = nodes.get(i + 1);
+            MultiModalEdge edge = solved.legs().get(i);
+
+            CityHubService.ResolvedHub fromHub = edge.fromHub();
+            CityHubService.ResolvedHub toHub = edge.toHub();
+            BigDecimal accessCost = fromHub.accessCost().add(toHub.accessCost());
+            totalTravelMinutes += edge.doorToDoorMinutes();
+
+            BigDecimal pMin = edge.fareMin();
+            BigDecimal pMax = edge.fareMax();
+            transportMin = transportMin.add(pMin.add(accessCost).multiply(BigDecimal.valueOf(travelers)));
+            transportMax = transportMax.add(pMax.add(accessCost).multiply(BigDecimal.valueOf(travelers)));
+
+            legs.add(PlanLeg.builder()
+                    .key("l" + (i + 1))
+                    .fromKey(from.getKey())
+                    .toKey(to.getKey())
+                    .fromName(from.getName())
+                    .toName(to.getName())
+                    .mode(edge.mode())
+                    .fromStation(fromHub.hubName())
+                    .toStation(toHub.hubName())
+                    .fromHubLat(fromHub.latitude())
+                    .fromHubLng(fromHub.longitude())
+                    .toHubLat(toHub.latitude())
+                    .toHubLng(toHub.longitude())
+                    .fromAccessMin(fromHub.accessMinutes())
+                    .fromAccessCost(fromHub.accessCost())
+                    .toAccessMin(toHub.accessMinutes())
+                    .toAccessCost(toHub.accessCost())
+                    .hubNote(fromHub.formatAccessBrief() + " → " + toHub.formatAccessBrief())
+                    .durationMinutes(edge.option().getDurationMinutes())
+                    .transferBufferMinutes(edge.option().getTransferBufferMinutes())
+                    .priceMin(pMin)
+                    .priceMax(pMax)
+                    .verification(edge.option().getVerification())
+                    .geometryType(edge.option().getGeometryType())
+                    .build());
+        }
+
+        int rooms = Math.max(1, (travelers + 1) / 2);
+        BigDecimal hotelMin = BigDecimal.ZERO;
+        BigDecimal hotelMax = BigDecimal.ZERO;
+        BigDecimal foodMin = BigDecimal.ZERO;
+        BigDecimal foodMax = BigDecimal.ZERO;
+        int remainingSleeperCredit = solved.sleeperNightsSaved();
+        BigDecimal tierFactor = solved.budgetOptimized() ? BigDecimal.valueOf(0.82) : BigDecimal.ONE;
+        List<String> warnings = new ArrayList<>();
+        int advisoryPenaltyTotal = 0;
+        LocalDate refDate = parseDateOrNow(intent.getStartDate());
+
+        for (PlanNode n : nodes) {
+            if (!"VISIT".equals(n.getRole())) continue;
+            KbCityCostProfile cost = intelligenceService.getOrDefaultCostProfile(n.getName());
+            int nights = Math.max(0, n.getStayNights());
+            int paidNights = nights;
+            if (remainingSleeperCredit > 0 && paidNights > 0) {
+                int deduct = Math.min(remainingSleeperCredit, paidNights);
+                paidNights -= deduct;
+                remainingSleeperCredit -= deduct;
+            }
+            int stayDays = Math.max(1, nights);
+            hotelMin = hotelMin.add(cost.getHotelMin().multiply(tierFactor).multiply(BigDecimal.valueOf((long) paidNights * rooms)));
+            hotelMax = hotelMax.add(cost.getHotelMax().multiply(tierFactor).multiply(BigDecimal.valueOf((long) paidNights * rooms)));
+
+            BigDecimal dailyMin = cost.getFoodDailyMin().add(cost.getTicketDailyMin()).add(cost.getLocalTransitDaily()).multiply(tierFactor);
+            BigDecimal dailyMax = cost.getFoodDailyMax().add(cost.getTicketDailyMax()).add(cost.getLocalTransitDaily()).multiply(tierFactor);
+            foodMin = foodMin.add(dailyMin.multiply(BigDecimal.valueOf((long) stayDays * travelers)));
+            foodMax = foodMax.add(dailyMax.multiply(BigDecimal.valueOf((long) stayDays * travelers)));
+
+            for (KbDynamicAdvisory adv : intelligenceService.findActiveAdvisories(n.getName(), refDate)) {
+                advisoryPenaltyTotal += (adv.getScorePenalty() != null ? adv.getScorePenalty() : 20);
+                warnings.add("【动态提示】" + adv.getTargetName() + "：" + adv.getSummary());
+            }
+        }
+
+        BudgetBreakdown budget = BudgetBreakdown.builder()
+                .currency("CNY")
+                .scope(travelers > 1 ? "TOTAL" : "PER_PERSON")
+                .transportMin(transportMin.setScale(0, RoundingMode.HALF_UP))
+                .transportMax(transportMax.setScale(0, RoundingMode.HALF_UP))
+                .hotelMin(hotelMin)
+                .hotelMax(hotelMax)
+                .foodAndTicketMin(foodMin)
+                .foodAndTicketMax(foodMax)
+                .totalMin(transportMin.add(hotelMin).add(foodMin).setScale(0, RoundingMode.HALF_UP))
+                .totalMax(transportMax.add(hotelMax).add(foodMax).setScale(0, RoundingMode.HALF_UP))
+                .complete(true)
+                .build();
+
+        if (solved.sleeperNightsSaved() > 0) {
+            warnings.add("已自动抵扣 " + solved.sleeperNightsSaved() + " 晚卧铺住宿预算");
+        }
+        if (intent.getBudgetMax() != null && budget.getTotalMin().compareTo(intent.getBudgetMax()) > 0) {
+            warnings.add("当前估算下限略高于目标预算 ¥" + intent.getBudgetMax().intValue());
+        }
+
+        String routeSummary = nodes.stream().map(PlanNode::getName).collect(Collectors.joining(" → "));
+        String modeBrief = solved.legs().stream().map(e -> modeCn(e.mode())).collect(Collectors.joining(" + "));
+        String reasonSummary = "多模态最优组合（" + modeBrief + "），全程门到门约 "
+                + Math.max(1, Math.round(totalTravelMinutes / 60.0)) + " 小时。";
+
+        String startDate = intent.getStartDate();
+        String endDate = intent.getEndDate();
+        if (startDate != null && endDate == null) {
+            endDate = LocalDate.parse(startDate).plusDays(Math.max(0, totalDays - 1)).toString();
+        }
+
+        double baseScore = switch (solved.strategyCode()) {
+            case "BALANCED" -> 95.0;
+            case "FASTEST" -> 93.5;
+            case "CHEAPEST" -> 92.5;
+            case "COMFORT" -> 92.0;
+            case "ALT_MIXED" -> 91.0;
+            default -> 89.5;
+        };
+        if (intent.getBudgetMax() != null && budget.getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
+            baseScore += 3.0;
+        }
+        double finalScore = Math.max(40.0, baseScore - advisoryPenaltyTotal * 0.5);
+
+        List<String> visitCityNames = nodes.stream().filter(n -> "VISIT".equals(n.getRole())).map(PlanNode::getName).toList();
+        boolean returnsToOrigin = nodes.size() >= 2 && "RETURN".equals(nodes.get(nodes.size() - 1).getRole());
+        String routeTopology = !returnsToOrigin ? "OPEN_JAW" : (visitCityNames.size() >= 2 ? "LOOP" : "OUT_AND_BACK");
+        String topologyLabel = switch (routeTopology) {
+            case "LOOP" -> "闭环环线";
+            case "OUT_AND_BACK" -> "直达往返";
+            default -> "单程顺游";
+        };
+        TripThemeResolverService.ResolvedTheme theme = themeResolver.resolveTheme(visitCityNames);
+
+        return PlanPayload.builder()
+                .schemaVersion(3)
+                .intentVersion(intentVersion)
+                .strategy(solved.strategyCode())
+                .strategyLabel(solved.strategyLabel())
+                .title(routeSummary)
+                .routeSummary(routeSummary)
+                .reasonSummary(reasonSummary)
+                .tripMode(intent.getReturnMode())
+                .totalDays(totalDays)
+                .totalNights(Math.max(1, totalDays - 1))
+                .totalTravelMinutes(totalTravelMinutes)
+                .transferCount(Math.max(0, legs.size() - 1))
+                .paceLabel(solved.budgetOptimized() ? "高性价比" : ("RELAXED".equals(intent.getPace()) ? "轻松" : "适中"))
+                .startDate(startDate)
+                .endDate(endDate)
+                .recommendedExtraCityCount(0)
+                .score(finalScore)
+                .nodes(nodes)
+                .legs(legs)
+                .budget(budget)
+                .warnings(warnings)
+                .filterTags(solved.filterTags())
+                .routeTopology(routeTopology)
+                .topologyLabel(topologyLabel)
+                .themeName(theme.themeName())
+                .themeIllustrationUrl(theme.illustrationUrl())
+                .themeColorHex(theme.accentColor())
+                .verificationLabel("已核实参考")
+                .build();
+    }
+
+    private String modeCn(String mode) {
+        return switch (mode) {
+            case "FLIGHT" -> "飞机";
+            case "HSR" -> "高铁";
+            case "TRAIN" -> "火车";
+            case "DRIVE" -> "自驾";
+            default -> "大巴";
+        };
     }
 
     public PlanPayload recalculateWithoutNode(PlanPayload original, String nodeKey, TravelIntent intent) {
