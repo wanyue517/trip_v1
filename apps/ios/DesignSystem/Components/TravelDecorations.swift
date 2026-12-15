@@ -332,8 +332,8 @@ public struct CustomIconSlot: View {
 
     public var body: some View {
         Group {
-            if UIImage(named: assetName) != nil {
-                Image(assetName)
+            if UIImage(named: assetName, in: .appAssets, with: nil) != nil {
+                Image(assetName, bundle: .appAssets)
                     .resizable()
                     .scaledToFit()
             } else {

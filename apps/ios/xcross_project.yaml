@@ -1,0 +1,6 @@
+swift:
+  org_id: "com.qinglv"
+  product: "QingLvTrip"
+  bundle_id: "com.qinglv.tripapp"
+  icon_path: "Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+  info_path: "Resources/Info.plist"

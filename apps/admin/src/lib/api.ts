@@ -308,6 +308,39 @@ export interface PoiImportBatch {
   rolledBackAt?: string | null
 }
 
+export interface AiTraceSpanItem {
+  id: string
+  seq: number
+  spanType: 'LLM_CALL' | 'INTENT_CLASSIFY' | 'GUARDRAIL' | 'TOOL_CALL' | string
+  spanName: string
+  inputJson?: string | null
+  outputJson?: string | null
+  status: string
+  latencyMs: number
+  createdAt?: string | null
+}
+
+export interface AiTurnTraceItem {
+  id: string
+  conversationId: string
+  conversationTitle?: string
+  ownerId: string
+  userInput?: string | null
+  currentCity?: string | null
+  modelName?: string | null
+  intentMode?: string | null
+  strategyName?: string | null
+  parsedIntentJson?: string | null
+  assistantReply?: string | null
+  blocksSummary?: string | null
+  status: string
+  errorMessage?: string | null
+  spanCount: number
+  totalLatencyMs: number
+  createdAt?: string | null
+  spans: AiTraceSpanItem[]
+}
+
 const TOKEN_KEY = 'trip_admin_token'
 const BASE_URL_KEY = 'trip_admin_base_url'
 const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://127.0.0.1:8080'
@@ -759,5 +792,20 @@ export const adminApi = {
     a.download = 'poi-import-template.xlsx'
     a.click()
     URL.revokeObjectURL(url)
+  },
+
+  listAiTraces(params?: { conversationId?: string; intentMode?: string; status?: string; keyword?: string; limit?: number }) {
+    const qs = new URLSearchParams()
+    if (params?.conversationId) qs.set('conversationId', params.conversationId)
+    if (params?.intentMode) qs.set('intentMode', params.intentMode)
+    if (params?.status) qs.set('status', params.status)
+    if (params?.keyword) qs.set('keyword', params.keyword)
+    if (params?.limit) qs.set('limit', String(params.limit))
+    const s = qs.toString()
+    return request<AiTurnTraceItem[]>(`/api/v1/admin/ai-traces${s ? `?${s}` : ''}`)
+  },
+
+  getAiTraceDetail(id: string) {
+    return request<AiTurnTraceItem>(`/api/v1/admin/ai-traces/${id}`)
   }
 }

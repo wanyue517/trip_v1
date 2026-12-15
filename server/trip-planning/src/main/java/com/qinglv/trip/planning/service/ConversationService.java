@@ -3,6 +3,7 @@ package com.qinglv.trip.planning.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.qinglv.trip.common.error.BizException;
 import com.qinglv.trip.common.error.ErrorCode;
+import com.qinglv.trip.common.trace.AiTraceContext;
 import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.common.util.JsonCodec;
 import com.qinglv.trip.infrastructure.gateway.ModelGateway;
@@ -46,6 +47,7 @@ public class ConversationService {
     private final PlanningJobService planningJobService;
     private final PlanningConvert planningConvert;
     private final IntentStrategyDispatcher strategyDispatcher;
+    private final AiTraceService aiTraceService;
     private final ModelGateway modelGateway;
     private final JsonCodec jsonCodec;
 
@@ -99,85 +101,110 @@ public class ConversationService {
         Instant now = Instant.now();
 
         String displayContent = resolveUserDisplayContent(request);
-        AiMessage userMsg = new AiMessage();
-        userMsg.setId(IdGenerator.nextId());
-        userMsg.setConversationId(conversationId);
-        userMsg.setRole("USER");
-        userMsg.setContent(displayContent);
-        userMsg.setBlocksJson(jsonCodec.toJson(List.of(AgentBlock.builder()
-                .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
-                .blockType("TEXT")
-                .payload(Map.of("text", displayContent))
-                .build())));
-        userMsg.setClientMessageId(request.getClientMessageId());
-        userMsg.setCreatedAt(now);
-        messageMapper.insert(userMsg);
+        AiTraceContext.TurnDraft traceDraft = AiTraceContext.begin(conversationId, ownerId, displayContent, request.getCurrentCity());
+        traceDraft.modelName = modelGateway.modelName();
+        try {
+            AiMessage userMsg = new AiMessage();
+            userMsg.setId(IdGenerator.nextId());
+            userMsg.setConversationId(conversationId);
+            userMsg.setRole("USER");
+            userMsg.setContent(displayContent);
+            userMsg.setBlocksJson(jsonCodec.toJson(List.of(AgentBlock.builder()
+                    .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
+                    .blockType("TEXT")
+                    .payload(Map.of("text", displayContent))
+                    .build())));
+            userMsg.setClientMessageId(request.getClientMessageId());
+            userMsg.setCreatedAt(now);
+            messageMapper.insert(userMsg);
+            traceDraft.userMessageId = userMsg.getId();
 
-        // Merge with latest intent snapshot
-        IntentSnapshot prevEntity = findLatestIntentEntity(conversationId);
-        TravelIntent prevIntent = prevEntity == null ? null
-                : jsonCodec.fromJson(prevEntity.getPayloadJson(), TravelIntent.class);
-        TravelIntent merged = intentParseService.parseAndMerge(prevIntent, request.getContent(), request.getWidgetResponse());
-        if (!isCasualGreeting(merged, request)
-                && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()
-                && (merged.getOrigin() == null || merged.getOrigin().isBlank())
-                && request.getCurrentCity() != null && !request.getCurrentCity().isBlank()) {
-            intentParseService.applyDefaultOriginFromLocation(merged, request.getCurrentCity());
+            // Merge with latest intent snapshot
+            IntentSnapshot prevEntity = findLatestIntentEntity(conversationId);
+            TravelIntent prevIntent = prevEntity == null ? null
+                    : jsonCodec.fromJson(prevEntity.getPayloadJson(), TravelIntent.class);
+            long parseT0 = System.nanoTime();
+            TravelIntent merged = intentParseService.parseAndMerge(prevIntent, request.getContent(), request.getWidgetResponse());
+            long parseMs = (System.nanoTime() - parseT0) / 1_000_000L;
+            AiTraceContext.recordSpan("TOOL_CALL", "IntentParseService.parseAndMerge", displayContent,
+                    jsonCodec.toJson(merged), "OK", parseMs);
+
+            if (!isCasualGreeting(merged, request)
+                    && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()
+                    && (merged.getOrigin() == null || merged.getOrigin().isBlank())
+                    && request.getCurrentCity() != null && !request.getCurrentCity().isBlank()) {
+                intentParseService.applyDefaultOriginFromLocation(merged, request.getCurrentCity());
+                AiTraceContext.recordSpan("TOOL_CALL", "ApplyGpsDefaultOrigin", request.getCurrentCity(),
+                        "origin=" + merged.getOrigin(), "OK", 0);
+            }
+
+            IntentSnapshot newSnap = new IntentSnapshot();
+            newSnap.setId(IdGenerator.nextId());
+            newSnap.setConversationId(conversationId);
+            newSnap.setVersionNo(prevEntity == null ? 1 : prevEntity.getVersionNo() + 1);
+            newSnap.setPayloadJson(jsonCodec.toJson(merged));
+            newSnap.setSchemaVersion(1);
+            newSnap.setCreatedAt(Instant.now());
+            intentMapper.insert(newSnap);
+            traceDraft.parsedIntentJson = newSnap.getPayloadJson();
+
+            // Update conversation title once we have destinations
+            if (merged.getOrigin() != null && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()) {
+                conv.setTitle(merged.getOrigin() + " → " + String.join(" · ", merged.getMustVisit()));
+            }
+            conv.setUpdatedAt(Instant.now());
+            conversationMapper.updateById(conv);
+
+            List<String> recentHistory = loadRecentHistory(conversationId);
+
+            AgentSkill.SkillContext skillCtx = AgentSkill.SkillContext.builder()
+                    .ownerId(ownerId)
+                    .conversationId(conversationId)
+                    .intentSnapshotId(newSnap.getId())
+                    .intentVersionNo(newSnap.getVersionNo())
+                    .latestUserText(request.getContent())
+                    .currentCity(request.getCurrentCity())
+                    .widgetResponse(request.getWidgetResponse())
+                    .previousIntent(prevIntent)
+                    .mergedIntent(merged)
+                    .recentHistory(recentHistory)
+                    .build();
+
+            AgentSkill.SkillResult skillResult = strategyDispatcher.dispatch(skillCtx);
+
+            List<AgentBlock> assistantBlocks = skillResult.getBlocks();
+            String assistantText = skillResult.getSummaryText();
+            String activeJobId = skillResult.getActiveJobId();
+
+            AiMessage assistantMsg = new AiMessage();
+            assistantMsg.setId(IdGenerator.nextId());
+            assistantMsg.setConversationId(conversationId);
+            assistantMsg.setRole("ASSISTANT");
+            assistantMsg.setContent(assistantText);
+            assistantMsg.setBlocksJson(jsonCodec.toJson(assistantBlocks));
+            assistantMsg.setCreatedAt(Instant.now());
+            messageMapper.insert(assistantMsg);
+
+            traceDraft.assistantMessageId = assistantMsg.getId();
+            traceDraft.assistantReply = assistantText;
+            traceDraft.blocksSummary = assistantBlocks == null ? "" : assistantBlocks.stream()
+                    .map(AgentBlock::getBlockType)
+                    .distinct()
+                    .collect(java.util.stream.Collectors.joining(", "));
+
+            return SendMessageResponseVO.builder()
+                    .userMessage(planningConvert.toMessageVO(userMsg))
+                    .assistantMessage(planningConvert.toMessageVO(assistantMsg))
+                    .latestIntent(planningConvert.toIntentVO(newSnap))
+                    .activeJobId(activeJobId)
+                    .readyPlans(List.of())
+                    .build();
+        } catch (RuntimeException ex) {
+            AiTraceContext.markError(ex.getMessage());
+            throw ex;
+        } finally {
+            aiTraceService.persistSafe(AiTraceContext.finish());
         }
-
-        IntentSnapshot newSnap = new IntentSnapshot();
-        newSnap.setId(IdGenerator.nextId());
-        newSnap.setConversationId(conversationId);
-        newSnap.setVersionNo(prevEntity == null ? 1 : prevEntity.getVersionNo() + 1);
-        newSnap.setPayloadJson(jsonCodec.toJson(merged));
-        newSnap.setSchemaVersion(1);
-        newSnap.setCreatedAt(Instant.now());
-        intentMapper.insert(newSnap);
-
-        // Update conversation title once we have destinations
-        if (merged.getOrigin() != null && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()) {
-            conv.setTitle(merged.getOrigin() + " → " + String.join(" · ", merged.getMustVisit()));
-        }
-        conv.setUpdatedAt(Instant.now());
-        conversationMapper.updateById(conv);
-
-        List<String> recentHistory = loadRecentHistory(conversationId);
-
-        AgentSkill.SkillContext skillCtx = AgentSkill.SkillContext.builder()
-                .ownerId(ownerId)
-                .conversationId(conversationId)
-                .intentSnapshotId(newSnap.getId())
-                .intentVersionNo(newSnap.getVersionNo())
-                .latestUserText(request.getContent())
-                .currentCity(request.getCurrentCity())
-                .widgetResponse(request.getWidgetResponse())
-                .previousIntent(prevIntent)
-                .mergedIntent(merged)
-                .recentHistory(recentHistory)
-                .build();
-
-        AgentSkill.SkillResult skillResult = strategyDispatcher.dispatch(skillCtx);
-
-        List<AgentBlock> assistantBlocks = skillResult.getBlocks();
-        String assistantText = skillResult.getSummaryText();
-        String activeJobId = skillResult.getActiveJobId();
-
-        AiMessage assistantMsg = new AiMessage();
-        assistantMsg.setId(IdGenerator.nextId());
-        assistantMsg.setConversationId(conversationId);
-        assistantMsg.setRole("ASSISTANT");
-        assistantMsg.setContent(assistantText);
-        assistantMsg.setBlocksJson(jsonCodec.toJson(assistantBlocks));
-        assistantMsg.setCreatedAt(Instant.now());
-        messageMapper.insert(assistantMsg);
-
-        return SendMessageResponseVO.builder()
-                .userMessage(planningConvert.toMessageVO(userMsg))
-                .assistantMessage(planningConvert.toMessageVO(assistantMsg))
-                .latestIntent(planningConvert.toIntentVO(newSnap))
-                .activeJobId(activeJobId)
-                .readyPlans(List.of())
-                .build();
     }
 
     @Transactional

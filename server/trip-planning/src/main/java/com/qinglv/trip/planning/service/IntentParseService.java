@@ -139,6 +139,9 @@ public class IntentParseService {
                 if (isProvince) {
                     // Small LLMs often misclassify "山西五日游" as origin="山西"; never accept a province as origin!
                     log.info("Rejected province '{}' as origin from LLM; keeping origin unset for GPS/user default", rawOrigin);
+                    com.qinglv.trip.common.trace.AiTraceContext.recordSpan(
+                            "GUARDRAIL", "ProvinceOriginGuardrail", "origin=" + rawOrigin,
+                            "已拒绝省份作为出发地，交由定位兜底并归入目的地", "WARN", 0);
                     if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
                         intent.setMustVisit(new ArrayList<>(List.of(rawOrigin)));
                     }

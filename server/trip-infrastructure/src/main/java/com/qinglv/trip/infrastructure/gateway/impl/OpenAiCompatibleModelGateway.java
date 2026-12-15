@@ -2,6 +2,7 @@ package com.qinglv.trip.infrastructure.gateway.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qinglv.trip.common.trace.AiTraceContext;
 import com.qinglv.trip.infrastructure.config.InfrastructureProperties;
 import com.qinglv.trip.infrastructure.gateway.AiModelRuntimeConfig;
 import com.qinglv.trip.infrastructure.gateway.AiModelRuntimeConfigProvider;
@@ -84,6 +85,8 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
             return Optional.empty();
         }
         AiModelRuntimeConfig cfg = cfgOpt.get();
+        AiTraceContext.setModelName(cfg.modelName());
+        long t0 = System.nanoTime();
         try {
             URI endpoint = buildCompletionsUri(cfg.baseUrl());
 
@@ -92,14 +95,25 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
                 log.info("LLM provider rejected response_format=json_object (HTTP 400), retrying without response_format");
                 response = sendJsonCompletion(endpoint, cfg, systemPrompt, userPrompt, false);
             }
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("LLM provider returned HTTP {}: falling back to local parser", response.statusCode());
+                AiTraceContext.recordSpan("LLM_CALL", "generateJson(" + cfg.modelName() + ")", userPrompt,
+                        "HTTP " + response.statusCode(), "ERROR", ms);
+                AiTraceContext.markFallback("LLM HTTP " + response.statusCode());
                 return Optional.empty();
             }
 
-            return extractAssistantJson(response.body());
+            Optional<String> extracted = extractAssistantJson(response.body());
+            AiTraceContext.recordSpan("LLM_CALL", "generateJson(" + cfg.modelName() + ")", userPrompt,
+                    extracted.orElse("(empty)"), extracted.isPresent() ? "OK" : "WARN", ms);
+            return extracted;
         } catch (Exception ex) {
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
             log.warn("LLM call failed ({}), gracefully falling back to local engine", ex.getMessage());
+            AiTraceContext.recordSpan("LLM_CALL", "generateJson(" + cfg.modelName() + ")", userPrompt,
+                    ex.getMessage(), "ERROR", ms);
+            AiTraceContext.markFallback(ex.getMessage());
             return Optional.empty();
         }
     }

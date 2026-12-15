@@ -105,7 +105,7 @@ public struct TravelIllustrationView: View {
     public var body: some View {
         GeometryReader { geo in
             ZStack {
-                Image(scene.assetName)
+                Image(scene.assetName, bundle: .appAssets)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: geo.size.width, height: geo.size.height)
@@ -131,11 +131,43 @@ public struct TravelIllustrationView: View {
     }
 }
 
+public extension Bundle {
+    /// Resolves Assets.car seamlessly across both Xcode builds (Bundle.main) and SwiftPM/xcross builds (Bundle.module).
+    static var appAssets: Bundle {
+        #if SWIFT_PACKAGE
+        return .module
+        #else
+        return .main
+        #endif
+    }
+}
+
 /// V2.1 Official 16 Linear Functional Icons (`stitch_ui/qinglv-light-roaming-v2/assets/icons/`).
 public enum AppIconName: String, Sendable {
     case train, plane, bed, food, pin, camera, wallet, list, share, spark, mic, nav, car, cloud, lock, check
 
     public var assetName: String { "ic_\(rawValue)" }
+
+    public var fallbackSymbol: String {
+        switch self {
+        case .train: return "tram.fill"
+        case .plane: return "airplane"
+        case .bed: return "bed.double.fill"
+        case .food: return "fork.knife"
+        case .pin: return "mappin.and.ellipse"
+        case .camera: return "camera.fill"
+        case .wallet: return "yensign.circle"
+        case .list: return "checklist"
+        case .share: return "person.2.fill"
+        case .spark: return "sparkles"
+        case .mic: return "mic.fill"
+        case .nav: return "location.north.line.fill"
+        case .car: return "car.fill"
+        case .cloud: return "cloud.sun.fill"
+        case .lock: return "lock.fill"
+        case .check: return "checkmark.circle.fill"
+        }
+    }
 }
 
 public struct AppVectorIcon: View {
@@ -148,10 +180,16 @@ public struct AppVectorIcon: View {
     }
 
     public var body: some View {
-        Image(name.assetName)
-            .renderingMode(.template)
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: size, height: size)
+        if UIImage(named: name.assetName, in: .appAssets, with: nil) != nil {
+            Image(name.assetName, bundle: .appAssets)
+                .renderingMode(.template)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: name.fallbackSymbol)
+                .font(.system(size: size * 0.85, weight: .medium))
+                .frame(width: size, height: size)
+        }
     }
 }
