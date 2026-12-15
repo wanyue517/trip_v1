@@ -126,19 +126,9 @@ public class CityPlanTemplateBuilder {
                     spotCursor++;
                     items.add(neutralItem(day, seq++, "SPOT", name, slotTime, 120, stop));
                 }
-
-                if (s == 0) {
-                    if (!kbFoods.isEmpty()) {
-                        KbCityGuideEntry lunch = kbFoods.get(foodCursor % kbFoods.size());
-                        foodCursor++;
-                        items.add(fromKbEntry(day, seq++, lunch, "12:15", stop));
-                    } else {
-                        items.add(neutralItem(day, seq++, "FOOD", "午餐（当地特色）", "12:15", 60, stop));
-                    }
-                }
             }
 
-            // 3. END OF DAY (Departure Hub on Last Day, or Return to HotelAnchor so Day d+1 starts at exact same spot!)
+            // 3. END OF DAY (Departure Hub on Last Day, or Return to HotelAnchor; no forced meal items!)
             if (isLastDay && departureLeg != null && departureLeg.getFromStation() != null && !departureLeg.getFromStation().isBlank()) {
                 int accessMin = departureLeg.getFromAccessMin() != null ? departureLeg.getFromAccessMin() : 30;
                 int accessCost = departureLeg.getFromAccessCost() != null ? departureLeg.getFromAccessCost().intValue() : 10;
@@ -152,19 +142,8 @@ public class CityPlanTemplateBuilder {
                 }
                 items.add(hubDepart);
             } else {
-                PlanItem dinner;
-                if (kbFoods.size() > 1) {
-                    KbCityGuideEntry dinnerKb = kbFoods.get(foodCursor % kbFoods.size());
-                    foodCursor++;
-                    dinner = fromKbEntry(day, seq++, dinnerKb, "18:30", stop);
-                } else {
-                    dinner = neutralItem(day, seq++, "FOOD", "晚餐（可选）", "18:30", 75, stop);
-                }
-                dinner.setOptionalItem(true);
-                items.add(dinner);
-
-                items.add(hotelAnchorItem(day, seq, "返回 " + anchor.name(), "20:30", 20,
-                        "结束当日行程返回住宿点（次日由此出发）", anchor, stop));
+                items.add(hotelAnchorItem(day, seq, "返回 " + anchor.name(), "19:30", 20,
+                        "结束当日游览返回住宿点（次日由此出发）", anchor, stop));
             }
 
             drafts.add(new DayDraft(day, items));

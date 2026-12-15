@@ -12,7 +12,7 @@ public class MemoryConvert {
     public CheckinRecordVO toCheckinVO(CheckinRecord r) {
         return CheckinRecordVO.builder()
                 .checkinId(String.valueOf(r.getId()))
-                .tripId(String.valueOf(r.getTripId()))
+                .tripId(r.getTripId() == null ? null : String.valueOf(r.getTripId()))
                 .nodeKey(r.getNodeKey())
                 .cityCode(r.getCityCode())
                 .cityName(r.getCityName())
@@ -20,6 +20,7 @@ public class MemoryConvert {
                 .placeName(r.getPlaceName())
                 .status(r.getStatus())
                 .source(r.getSource())
+                .dwellMinutes(r.getDwellMinutes() == null ? 0 : r.getDwellMinutes())
                 .latitude(r.getLatitude())
                 .longitude(r.getLongitude())
                 .accuracyM(r.getAccuracyM())

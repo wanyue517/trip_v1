@@ -504,6 +504,44 @@ public final class APIClient {
         try await request(path: "/api/v1/footprints", method: "GET")
     }
 
+    public func recordAutoVisit(
+        cityName: String,
+        placeName: String?,
+        latitude: Double,
+        longitude: Double,
+        dwellMinutes: Int,
+        tripId: String? = nil
+    ) async throws -> CheckinRecord? {
+        var body: [String: Any] = [
+            "cityName": cityName,
+            "latitude": latitude,
+            "longitude": longitude,
+            "dwellMinutes": dwellMinutes
+        ]
+        if let placeName, !placeName.isEmpty { body["placeName"] = placeName }
+        if let tripId, let tid = Int64(tripId) { body["tripId"] = tid }
+        return try await request(path: "/api/v1/memories/auto-visits", method: "POST", body: body)
+    }
+
+    public func addManualFootprint(
+        cityName: String,
+        placeName: String?,
+        latitude: Double?,
+        longitude: Double?,
+        note: String? = nil
+    ) async throws -> CheckinRecord {
+        var body: [String: Any] = ["cityName": cityName]
+        if let placeName, !placeName.isEmpty { body["placeName"] = placeName }
+        if let latitude { body["latitude"] = latitude }
+        if let longitude { body["longitude"] = longitude }
+        if let note, !note.isEmpty { body["note"] = note }
+        return try await request(path: "/api/v1/memories/corrections/add", method: "POST", body: body)
+    }
+
+    public func dismissFootprint(checkinId: String) async throws -> CheckinRecord {
+        try await request(path: "/api/v1/memories/checkins/\(checkinId)/dismiss", method: "PATCH")
+    }
+
     public func uploadMedia(imageData: Data) async throws -> MediaUploadResult {
         let b64 = imageData.base64EncodedString()
         return try await request(path: "/api/v1/media/upload", method: "POST", body: ["base64Data": b64])

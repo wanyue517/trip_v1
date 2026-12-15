@@ -9,8 +9,10 @@ import com.qinglv.trip.itinerary.mapper.TripMapper;
 import com.qinglv.trip.memory.convert.MemoryConvert;
 import com.qinglv.trip.memory.domain.entity.CheckinRecord;
 import com.qinglv.trip.memory.domain.entity.TravelPhoto;
+import com.qinglv.trip.memory.dto.AutoVisitRequest;
 import com.qinglv.trip.memory.dto.CreateCheckinRequest;
 import com.qinglv.trip.memory.dto.CreatePhotoRequest;
+import com.qinglv.trip.memory.dto.ManualFootprintRequest;
 import com.qinglv.trip.memory.mapper.CheckinRecordMapper;
 import com.qinglv.trip.memory.mapper.TravelPhotoMapper;
 import com.qinglv.trip.memory.vo.CheckinRecordVO;
@@ -58,6 +60,78 @@ public class MemoryService {
         record.setNote(request.getNote());
         record.setArrivedAt(now);
         record.setConfirmedAt(confirmNow ? now : null);
+        record.setCreatedAt(now);
+        checkinMapper.insert(record);
+        return convert.toCheckinVO(record);
+    }
+
+    @Transactional
+    public CheckinRecordVO recordAutoVisit(Long ownerId, AutoVisitRequest request) {
+        int dwell = request.getDwellMinutes() == null ? 0 : request.getDwellMinutes();
+        if (dwell < 25) {
+            // Ignore short pass-through / transit stops (< 25 min)
+            return null;
+        }
+        String city = request.getCityName() == null ? "" : request.getCityName().trim().replace("市", "");
+        if (city.isBlank()) {
+            return null;
+        }
+        Instant now = Instant.now();
+        Instant sixHoursAgo = now.minusSeconds(6 * 3600);
+        // Deduplicate same city within 6 hours
+        CheckinRecord recent = checkinMapper.selectOne(new LambdaQueryWrapper<CheckinRecord>()
+                .eq(CheckinRecord::getOwnerId, ownerId)
+                .eq(CheckinRecord::getCityName, city)
+                .eq(CheckinRecord::getStatus, "CONFIRMED")
+                .ge(CheckinRecord::getCreatedAt, sixHoursAgo)
+                .last("LIMIT 1"));
+        if (recent != null) {
+            if (recent.getDwellMinutes() == null || dwell > recent.getDwellMinutes()) {
+                recent.setDwellMinutes(dwell);
+                checkinMapper.updateById(recent);
+            }
+            return convert.toCheckinVO(recent);
+        }
+
+        CheckinRecord record = new CheckinRecord();
+        record.setId(IdGenerator.nextId());
+        record.setTripId(request.getTripId());
+        record.setOwnerId(ownerId);
+        record.setNodeKey("auto_" + city);
+        record.setCityName(city);
+        record.setPlaceName(request.getPlaceName() != null && !request.getPlaceName().isBlank()
+                ? request.getPlaceName().trim() : city);
+        record.setStatus("CONFIRMED");
+        record.setSource("AUTO_VISIT");
+        record.setDwellMinutes(dwell);
+        record.setLatitude(request.getLatitude());
+        record.setLongitude(request.getLongitude());
+        record.setArrivedAt(now.minusSeconds(dwell * 60L));
+        record.setConfirmedAt(now);
+        record.setCreatedAt(now);
+        checkinMapper.insert(record);
+        return convert.toCheckinVO(record);
+    }
+
+    @Transactional
+    public CheckinRecordVO addManualFootprint(Long ownerId, ManualFootprintRequest request) {
+        String city = request.getCityName().trim().replace("市", "");
+        Instant now = Instant.now();
+        CheckinRecord record = new CheckinRecord();
+        record.setId(IdGenerator.nextId());
+        record.setOwnerId(ownerId);
+        record.setNodeKey("manual_" + city);
+        record.setCityName(city);
+        record.setPlaceName(request.getPlaceName() != null && !request.getPlaceName().isBlank()
+                ? request.getPlaceName().trim() : city);
+        record.setStatus("CONFIRMED");
+        record.setSource("MANUAL_ADD");
+        record.setDwellMinutes(0);
+        record.setLatitude(request.getLatitude());
+        record.setLongitude(request.getLongitude());
+        record.setNote(request.getNote());
+        record.setArrivedAt(now);
+        record.setConfirmedAt(now);
         record.setCreatedAt(now);
         checkinMapper.insert(record);
         return convert.toCheckinVO(record);

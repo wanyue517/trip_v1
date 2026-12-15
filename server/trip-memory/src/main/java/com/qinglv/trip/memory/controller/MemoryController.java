@@ -2,8 +2,10 @@ package com.qinglv.trip.memory.controller;
 
 import com.qinglv.trip.common.api.R;
 import com.qinglv.trip.common.security.SecurityContextHelper;
+import com.qinglv.trip.memory.dto.AutoVisitRequest;
 import com.qinglv.trip.memory.dto.CreateCheckinRequest;
 import com.qinglv.trip.memory.dto.CreatePhotoRequest;
+import com.qinglv.trip.memory.dto.ManualFootprintRequest;
 import com.qinglv.trip.memory.service.MemoryService;
 import com.qinglv.trip.memory.vo.CheckinRecordVO;
 import com.qinglv.trip.memory.vo.FootprintSummaryVO;
@@ -65,6 +67,24 @@ public class MemoryController {
     public R<List<TravelPhotoVO>> listTripPhotos(@PathVariable("tripId") Long tripId) {
         return R.ok(memoryService.listTripPhotos(
                 SecurityContextHelper.requireCurrentUserId(), tripId));
+    }
+
+    @PostMapping("/memories/auto-visits")
+    public R<CheckinRecordVO> recordAutoVisit(@RequestBody AutoVisitRequest request) {
+        return R.ok(memoryService.recordAutoVisit(
+                SecurityContextHelper.requireCurrentUserId(), request));
+    }
+
+    @PostMapping("/memories/corrections/add")
+    public R<CheckinRecordVO> addManualFootprint(@Valid @RequestBody ManualFootprintRequest request) {
+        return R.ok(memoryService.addManualFootprint(
+                SecurityContextHelper.requireCurrentUserId(), request));
+    }
+
+    @PatchMapping("/memories/checkins/{id}/dismiss")
+    public R<CheckinRecordVO> dismissCheckin(@PathVariable("id") Long checkinId) {
+        return R.ok(memoryService.revokeCheckin(
+                SecurityContextHelper.requireCurrentUserId(), checkinId));
     }
 
     @GetMapping("/footprints")

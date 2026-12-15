@@ -17,6 +17,7 @@ public class CheckinRecordVO {
     private String placeName;
     private String status;
     private String source;
+    private Integer dwellMinutes;
     private Double latitude;
     private Double longitude;
     private Double accuracyM;

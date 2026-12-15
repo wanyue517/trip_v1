@@ -771,14 +771,15 @@ public struct HotelZone: Codable, Identifiable {
 public struct CheckinRecord: Codable, Identifiable {
     public var id: String { checkinId }
     public let checkinId: String
-    public let tripId: String
-    public let nodeKey: String
+    public let tripId: String?
+    public let nodeKey: String?
     public let cityCode: String?
     public let cityName: String
     public let planItemId: String?
     public let placeName: String
     public var status: String // PENDING_CONFIRMATION, CONFIRMED, REVOKED
-    public let source: String // FOREGROUND_GPS, MANUAL
+    public let source: String // AUTO_VISIT, MANUAL_ADD, FOREGROUND_GPS, MANUAL
+    public let dwellMinutes: Int?
     public let latitude: Double?
     public let longitude: Double?
     public let accuracyM: Double?

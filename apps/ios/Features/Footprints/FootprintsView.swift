@@ -6,6 +6,8 @@ public struct FootprintsView: View {
     @State private var summary: FootprintSummary?
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var selectedMode: String = "MAP"
+    @State private var showAddManualSheet = false
+    @State private var dismissingId: String?
 
     public init() {}
 
@@ -21,12 +23,29 @@ public struct FootprintsView: View {
                         .foregroundStyle(AppColor.textPrimary)
                     Spacer()
                     Button {
+                        showAddManualSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 13, weight: .bold))
+                            Text("补录")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundStyle(Color(hex: 0x21796C))
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Color(hex: 0xEDF3EF))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
                         Task { await loadFootprints() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(AppColor.primary)
-                            .frame(width: 40, height: 40)
+                            .frame(width: 36, height: 36)
                     }
                     .buttonStyle(.plain)
                 }
@@ -57,6 +76,9 @@ public struct FootprintsView: View {
                         albumGridSection(photos: data.recentPhotos)
                     } else {
                         cityMemoryListSection(cities: data.cities)
+                        if !data.recentCheckins.isEmpty {
+                            visitCorrectionListSection(records: data.recentCheckins)
+                        }
                         if !data.recentPhotos.isEmpty {
                             albumGridSection(photos: data.recentPhotos)
                         }
@@ -72,6 +94,81 @@ public struct FootprintsView: View {
             }
         }
         .task {
+            PassiveVisitTracker.shared.startIfAuthorized(appState: appState)
+            await loadFootprints()
+        }
+        .sheet(isPresented: $showAddManualSheet) {
+            AddManualFootprintSheet {
+                Task { await loadFootprints() }
+            }
+            .compactFormSheet(height: 440)
+        }
+    }
+
+    private func visitCorrectionListSection(records: [CheckinRecord]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("足迹记录与纠错")
+                .font(AppFont.headlineMd)
+                .foregroundStyle(AppColor.textPrimary)
+
+            ForEach(records) { rec in
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(rec.placeName)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(AppColor.textPrimary)
+                                .lineLimit(1)
+                            Text(rec.cityName)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color(hex: 0x21796C))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color(hex: 0xEDF3EF))
+                                .clipShape(Capsule())
+                        }
+                        let sourceText = rec.source == "AUTO_VISIT"
+                            ? "自动识别 · 停留 \(rec.dwellMinutes ?? 30) 分钟"
+                            : "手动补录"
+                        Text(sourceText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        Task { await dismissRecord(rec.checkinId) }
+                    } label: {
+                        Text(dismissingId == rec.checkinId ? "移除中…" : "我没去过")
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(Color(hex: 0xB84A39))
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Color(hex: 0xFCECE9))
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(dismissingId == rec.checkinId)
+                }
+                .padding(12)
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(AppColor.borderSubtle, lineWidth: 1)
+                )
+            }
+        }
+    }
+
+    private func dismissRecord(_ checkinId: String) async {
+        dismissingId = checkinId
+        defer { dismissingId = nil }
+        if !appState.useOfflineDemoMode {
+            _ = try? await appState.apiClient.dismissFootprint(checkinId: checkinId)
             await loadFootprints()
         }
     }
@@ -294,5 +391,152 @@ public struct FootprintsView: View {
         } else {
             summary = nil
         }
+    }
+}
+
+private struct AddManualFootprintSheet: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    let onAdded: () -> Void
+
+    @State private var query = ""
+    @State private var searchResults: [MKMapItem] = []
+    @State private var isSearching = false
+    @State private var isSaving = false
+    @State private var searchTask: Task<Void, Never>?
+
+    private let brandDark = Color(hex: 0x21796C)
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("搜索去过的城市或景点…", text: $query)
+                        .font(.system(size: 15))
+                        .onChange(of: query) { _, val in
+                            scheduleSearch(val)
+                        }
+                    if isSearching {
+                        ProgressView().scaleEffect(0.75)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(Color(hex: 0xF3F6F4))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 16)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 8) {
+                        ForEach(searchResults, id: \.self) { item in
+                            Button {
+                                Task { await saveItem(item) }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.name ?? query)
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(Color(hex: 0x192D35))
+                                        if let title = item.placemark.title {
+                                            Text(title)
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(Color(hex: 0x63786F))
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    Spacer()
+                                    Text("补录")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(brandDark)
+                                }
+                                .padding(12)
+                                .background(Color.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isSaving)
+                        }
+
+                        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button {
+                                let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                                Task { await saveDirect(city: clean, place: clean, lat: nil, lng: nil) }
+                            } label: {
+                                HStack {
+                                    Image(systemName: "plus.circle.fill")
+                                        .foregroundStyle(brandDark)
+                                    Text("直接补录「\(query.trimmingCharacters(in: .whitespacesAndNewlines))」")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(brandDark)
+                                    Spacer()
+                                }
+                                .padding(12)
+                                .background(Color(hex: 0xEDF3EF))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isSaving)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+            .padding(.top, 8)
+            .navigationTitle("补录我去过的地方")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func scheduleSearch(_ text: String) {
+        searchTask?.cancel()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            searchResults = []
+            isSearching = false
+            return
+        }
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            isSearching = true
+            let req = MKLocalSearch.Request()
+            req.naturalLanguageQuery = trimmed
+            if let resp = try? await MKLocalSearch(request: req).start(), !Task.isCancelled {
+                searchResults = Array(resp.mapItems.prefix(6))
+            }
+            isSearching = false
+        }
+    }
+
+    private func saveItem(_ item: MKMapItem) async {
+        let city = (item.placemark.locality ?? item.placemark.administrativeArea ?? item.name ?? query)
+            .replacingOccurrences(of: "市", with: "")
+        let coord = item.placemark.coordinate
+        await saveDirect(city: city, place: item.name ?? city, lat: coord.latitude, lng: coord.longitude)
+    }
+
+    private func saveDirect(city: String, place: String, lat: Double?, lng: Double?) async {
+        guard !city.isEmpty, !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+        if !appState.useOfflineDemoMode {
+            _ = try? await appState.apiClient.addManualFootprint(
+                cityName: city,
+                placeName: place,
+                latitude: lat,
+                longitude: lng
+            )
+        }
+        onAdded()
+        dismiss()
     }
 }

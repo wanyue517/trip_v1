@@ -20,7 +20,8 @@ public class CheckinRecord {
     private Long planItemId;
     private String placeName;
     private String status; // PENDING_CONFIRMATION, CONFIRMED, REVOKED
-    private String source; // FOREGROUND_GPS, MANUAL
+    private String source; // AUTO_VISIT, MANUAL_ADD, FOREGROUND_GPS, MANUAL
+    private Integer dwellMinutes;
     private Double latitude;
     private Double longitude;
     private Double accuracyM;

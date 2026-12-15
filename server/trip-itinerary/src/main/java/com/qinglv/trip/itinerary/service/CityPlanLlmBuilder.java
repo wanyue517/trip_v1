@@ -42,10 +42,10 @@ public class CityPlanLlmBuilder {
         }
         int dayCount = Math.max(1, stop.getStayNights() == null ? 1 : stop.getStayNights());
         String systemPrompt = "Return strict JSON with keys 'days' and 'hotelZones'. "
-                + "Each day has summary, items[{type(SPOT|FOOD|REST),title,startsAt,durationMin,notes,optional}]. "
+                + "Each day has summary, items[{type(SPOT|REST),title,startsAt,durationMin,notes,optional}]. "
+                + "Plan ONLY geographically coherent sightseeing spots (SPOT) and hub transfers (REST). "
+                + "DO NOT schedule meals/breakfast/lunch/dinner items; users decide when and where to eat freely. "
                 + "Each hotelZone has zoneName, reason, priceRange, transitConvenience, recommended. "
-                + "Factor in arrival hub transfer time on Day 1, prioritize hotel zones with direct metro/transit from arrival hub, "
-                + "and reserve departure buffer before leaving from departure hub on the final day. "
                 + "Never fabricate exact ticket prices or opening hours; mark them as to be verified.";
         String arrivalInfo = arrivalLeg != null && arrivalLeg.getToStation() != null
                 ? arrivalLeg.getToStation() + " (city access ~" + (arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 30) + "m)"
@@ -85,7 +85,8 @@ public class CityPlanLlmBuilder {
                 int seq = 1;
                 for (JsonNode iNode : dNode.path("items")) {
                     String title = iNode.path("title").asText("").trim();
-                    if (title.isEmpty()) {
+                    String itemType = normalizeType(iNode.path("type").asText("SPOT"));
+                    if (title.isEmpty() || "FOOD".equals(itemType)) {
                         continue;
                     }
                     PlanItem it = new PlanItem();
@@ -93,7 +94,7 @@ public class CityPlanLlmBuilder {
                     it.setDayPlanId(day.getId());
                     it.setItemKey("it_" + it.getId());
                     it.setSeq(seq++);
-                    it.setType(normalizeType(iNode.path("type").asText("SPOT")));
+                    it.setType(itemType);
                     it.setTitle(title);
                     it.setPlaceRef(stop.getDisplayName());
                     it.setStartsAt(iNode.path("startsAt").asText("10:00"));
