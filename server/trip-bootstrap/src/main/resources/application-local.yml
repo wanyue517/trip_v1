@@ -1,3 +1,7 @@
+server:
+  port: ${SERVER_PORT:8080}
+  address: ${SERVER_ADDRESS:0.0.0.0}
+
 spring:
   datasource:
     url: jdbc:h2:mem:qinglv_trip;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
@@ -10,4 +14,8 @@ spring:
 
 trip:
   infra:
+    ai-provider: ${AI_PROVIDER:openai}
+    openai-base-url: ${OPENAI_BASE_URL:http://127.0.0.1:18080/v1}
+    openai-api-key: ${OPENAI_API_KEY:sk-local-qwen-dev-2026}
+    openai-model: ${OPENAI_MODEL:qwen4-35b-a3b}
     planning-step-delay-ms: 80
