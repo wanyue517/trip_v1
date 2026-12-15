@@ -41,6 +41,13 @@ public class RouteOptimizerService {
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
+        // Defensive guardrail: never allow a province name (e.g. "山西") to become an ORIGIN node on the map
+        if (originName != null && !originName.isBlank()) {
+            List<KbCityProfile> originAsProvince = cityMasterService.findEnabledByProvince(originName);
+            if (originAsProvince.size() >= 2) {
+                originName = originAsProvince.get(0).getCityName();
+            }
+        }
         List<String> rawMustVisit = intent.getMustVisit() == null ? List.of() : intent.getMustVisit();
         int totalDays = intent.getDays() != null ? intent.getDays() : 5;
         int travelers = intent.getTravelers() != null ? intent.getTravelers() : 1;

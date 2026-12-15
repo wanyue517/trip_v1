@@ -134,10 +134,35 @@ public class IntentParseService {
             JsonNode node = objectMapper.readTree(jsonOpt.get());
 
             if (node.hasNonNull("origin") && !node.path("origin").asText().isBlank()) {
-                String origin = node.path("origin").asText().trim();
-                Optional<PlaceCandidate> resolved = mapGateway.findByNameOrCode(origin);
-                intent.setOrigin(resolved.map(PlaceCandidate::getName).orElse(origin));
-                intent.setOriginCode(resolved.map(PlaceCandidate::getCityCode).orElse(null));
+                String rawOrigin = node.path("origin").asText().trim();
+                boolean isProvince = cityMasterService.findEnabledByProvince(rawOrigin).size() >= 2;
+                if (isProvince) {
+                    // Small LLMs often misclassify "山西五日游" as origin="山西"; never accept a province as origin!
+                    log.info("Rejected province '{}' as origin from LLM; keeping origin unset for GPS/user default", rawOrigin);
+                    if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
+                        intent.setMustVisit(new ArrayList<>(List.of(rawOrigin)));
+                    }
+                } else {
+                    boolean userExplicitlyGaveOrigin = ORIGIN_PATTERN.matcher(text).find()
+                            || text.contains("出发")
+                            || text.contains("去")
+                            || text.contains("到")
+                            || (intent.getOrigin() != null && intent.getOrigin().equals(rawOrigin));
+                    // Guard against small-model hallucinating a destination as origin (e.g., "西安五日游" -> origin="西安")
+                    boolean mentionedAsDestinationOnly = text.contains(rawOrigin + "五日")
+                            || text.contains(rawOrigin + "三日")
+                            || text.contains(rawOrigin + "七日")
+                            || text.contains(rawOrigin + "旅游")
+                            || text.contains(rawOrigin + "自由行")
+                            || text.contains(rawOrigin + "游");
+                    if (userExplicitlyGaveOrigin && !mentionedAsDestinationOnly) {
+                        Optional<PlaceCandidate> resolved = mapGateway.findByNameOrCode(rawOrigin);
+                        if (resolved.isPresent() || cityMasterService.findByName(rawOrigin).isPresent()) {
+                            intent.setOrigin(resolved.map(PlaceCandidate::getName).orElse(rawOrigin));
+                            intent.setOriginCode(resolved.map(PlaceCandidate::getCityCode).orElse(null));
+                        }
+                    }
+                }
             }
             if (node.path("excluded").isArray()) {
                 Set<String> excluded = new LinkedHashSet<>(intent.getExcluded());
