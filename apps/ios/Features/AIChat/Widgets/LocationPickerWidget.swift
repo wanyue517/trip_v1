@@ -12,6 +12,7 @@ public struct LocationPickerWidget: View {
     let onSubmit: ([String: Any], String) -> Void
 
     @State private var searchText = ""
+    @State private var popular: [PlaceCandidate] = []
     @State private var remoteSearchResults: [PlaceCandidate] = []
     @State private var isSearching = false
     @State private var selectedCities: Set<String> = []
@@ -26,20 +27,21 @@ public struct LocationPickerWidget: View {
     )
     @State private var isSubmitted = false
 
-    private let brandDark = Color(hex: 0x21796C)
-    private let brandSoft = Color(hex: 0xEDF3EF)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let brandDark = AppColor.primary
+    private let brandSoft = AppColor.primaryContainer
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     private var displayedCities: [PlaceCandidate] {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return cities }
+        let choices = cities.isEmpty ? popular : cities
+        if trimmed.isEmpty { return choices }
         var seen = Set<String>()
         var merged: [PlaceCandidate] = []
         for item in remoteSearchResults {
             if seen.insert(item.name).inserted { merged.append(item) }
         }
-        for item in cities where item.name.contains(trimmed) || item.province.contains(trimmed) {
+        for item in choices where item.name.contains(trimmed) || item.province.contains(trimmed) {
             if seen.insert(item.name).inserted { merged.append(item) }
         }
         return merged
@@ -94,16 +96,13 @@ public struct LocationPickerWidget: View {
                         .font(.system(size: 15))
                         .foregroundStyle(inkMuted)
 
-                    TextField("输入城市、省份或地区实时搜索", text: $searchText)
+                    TextField("搜索城市或地区", text: $searchText)
                         .font(.system(size: 15))
                         .foregroundStyle(inkPrimary)
                         .submitLabel(.search)
                         .onSubmit {
-                            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if let first = displayedCities.first {
+                            if !isSearching, let first = displayedCities.first {
                                 toggleCity(first)
-                            } else if !q.isEmpty {
-                                selectCustomName(q)
                             }
                         }
                         .task(id: searchText) {
@@ -125,11 +124,11 @@ public struct LocationPickerWidget: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 44)
-                .background(Color(hex: 0xF6F8F7))
+                .background(AppColor.bgPage)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                        .stroke(AppColor.borderSubtle, lineWidth: 1)
                 )
 
                 if allowCurrentLocation {
@@ -157,21 +156,10 @@ public struct LocationPickerWidget: View {
             if !trimmed.isEmpty && !isSubmitted {
                 VStack(spacing: 0) {
                     if displayedCities.isEmpty && !isSearching {
-                        Button {
-                            selectCustomName(trimmed)
-                        } label: {
-                            HStack {
-                                Image(systemName: "plus.circle.fill")
-                                    .foregroundStyle(brandDark)
-                                Text("选择「\(trimmed)」")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(inkPrimary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(height: 44)
-                        }
-                        .buttonStyle(.plain)
+                        Text("未找到城市")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .frame(minHeight: 44)
                     } else {
                         ForEach(displayedCities.prefix(6)) { city in
                             let selected = selectedCities.contains(city.name)
@@ -191,7 +179,7 @@ public struct LocationPickerWidget: View {
                                     }
                                     Spacer()
                                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(selected ? brandDark : Color(hex: 0xC6D2CC))
+                                        .foregroundStyle(selected ? brandDark : AppColor.borderSubtle)
                                 }
                                 .padding(.horizontal, 12)
                                 .frame(height: 48)
@@ -202,11 +190,11 @@ public struct LocationPickerWidget: View {
                         }
                     }
                 }
-                .background(Color(hex: 0xFAFBF9))
+                .background(AppColor.bgPage)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                        .stroke(AppColor.borderSubtle, lineWidth: 1)
                 )
             } else {
                 // Interactive Map + Quick Chips when browsing
@@ -242,10 +230,10 @@ public struct LocationPickerWidget: View {
                                 .foregroundStyle(selected ? .white : inkPrimary)
                                 .padding(.horizontal, 12)
                                 .frame(height: 34)
-                                .background(selected ? brandDark : Color(hex: 0xF6F8F7))
+                                .background(selected ? brandDark : AppColor.bgPage)
                                 .clipShape(Capsule())
                                 .overlay(
-                                    Capsule().stroke(selected ? Color.clear : Color(hex: 0xE3EBE6), lineWidth: 1)
+                                    Capsule().stroke(selected ? Color.clear : AppColor.borderSubtle, lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -274,7 +262,7 @@ public struct LocationPickerWidget: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
-                        .background(selectedCities.isEmpty ? Color(hex: 0xA8BDB6) : brandDark)
+                        .background(selectedCities.isEmpty ? AppColor.controlBorder : brandDark)
                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -286,8 +274,13 @@ public struct LocationPickerWidget: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
+        .task {
+            if cities.isEmpty, !appState.useOfflineDemoMode {
+                popular = (try? await appState.apiClient.searchPlaces(query: "")) ?? []
+            }
+        }
         .task {
             guard field == "origin", allowCurrentLocation, !isSubmitted, detectedOriginCity == nil else { return }
             if let city = await locationManager.detectCurrentCity(), !city.isEmpty {
@@ -304,7 +297,8 @@ public struct LocationPickerWidget: View {
             return
         }
         isSearching = true
-        defer { isSearching = false }
+        remoteSearchResults = []
+        defer { if !Task.isCancelled { isSearching = false } }
         try? await Task.sleep(nanoseconds: 200_000_000)
         guard !Task.isCancelled else { return }
 
@@ -328,7 +322,7 @@ public struct LocationPickerWidget: View {
         if let resp = try? await MKLocalSearch(request: req).start() {
             for (idx, item) in resp.mapItems.prefix(6).enumerated() {
                 let coord = item.placemark.coordinate
-                let rawName = item.placemark.locality ?? item.placemark.subAdministrativeArea ?? item.name ?? q
+                guard let rawName = item.placemark.locality ?? item.placemark.subAdministrativeArea else { continue }
                 let cleanName = rawName.replacingOccurrences(of: "市", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !cleanName.isEmpty, seen.insert(cleanName).inserted else { continue }
                 let prov = item.placemark.administrativeArea ?? "中国"
@@ -346,6 +340,7 @@ public struct LocationPickerWidget: View {
             }
         }
 
+        guard !Task.isCancelled, query == searchText else { return }
         remoteSearchResults = combined
         if let first = combined.first {
             withAnimation {

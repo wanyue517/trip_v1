@@ -32,16 +32,15 @@ public struct TravelModeView: View {
 
     // Recap sheet
     @State private var showRecapSheet = false
-    @State private var tripRecap: TripRecapItem?
 
-    private let brandDark = Color(hex: 0x21796C)
-    private let brandSoft = Color(hex: 0xEDF3EF)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let brandDark = AppColor.secondary
+    private let brandSoft = AppColor.secondaryContainer
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     public init(trip: TripDetail) {
         self._trip = State(initialValue: trip)
-        let firstDest = trip.stops.first(where: { $0.role != "ORIGIN" }) ?? trip.stops.first
+        let firstDest = trip.stops.first(where: { $0.role != "ORIGIN" && $0.role != "RETURN" })
         self._selectedStopKey = State(initialValue: firstDest?.nodeKey ?? "")
         self._hotels = State(initialValue: trip.hotels ?? [])
     }
@@ -51,9 +50,7 @@ public struct TravelModeView: View {
     }
 
     private var currentStop: CityStopItem? {
-        trip.stops.first(where: { $0.nodeKey == selectedStopKey })
-            ?? destinationStops.first
-            ?? trip.stops.first
+        destinationStops.first(where: { $0.nodeKey == selectedStopKey }) ?? destinationStops.first
     }
 
     private var currentCityName: String {
@@ -84,6 +81,22 @@ public struct TravelModeView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 executionHeaderCard
+                if let stop = currentStop {
+                    Map {
+                        Marker(stop.displayName, coordinate: CLLocationCoordinate2D(
+                            latitude: stop.latitude, longitude: stop.longitude
+                        )).tint(AppColor.primary)
+                        if let hotel = defaultHotelForCurrentCity,
+                           let lat = hotel.latitude, let lng = hotel.longitude {
+                            Marker(hotel.hotelName, systemImage: "bed.double.fill",
+                                   coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng))
+                                .tint(AppColor.secondary)
+                        }
+                    }
+                    .id(stop.nodeKey)
+                    .frame(height: 184)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
+                }
 
                 if let banner = statusBanner {
                     HStack(spacing: 8) {
@@ -124,7 +137,7 @@ public struct TravelModeView: View {
                                         .background(active ? brandDark : Color.white)
                                         .clipShape(Capsule())
                                         .overlay(
-                                            Capsule().stroke(active ? Color.clear : Color(hex: 0xE3EBE6), lineWidth: 1)
+                                            Capsule().stroke(active ? Color.clear : AppColor.borderSubtle, lineWidth: 1)
                                         )
                                 }
                                 .buttonStyle(.plain)
@@ -142,7 +155,7 @@ public struct TravelModeView: View {
             .padding(16)
             .padding(.bottom, 48)
         }
-        .background(Color(hex: 0xF6F8F7).ignoresSafeArea())
+        .background(AppColor.bgPage.ignoresSafeArea())
         .navigationTitle("旅行导航")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -162,13 +175,8 @@ public struct TravelModeView: View {
                     }
                     Button {
                         showRecapSheet = true
-                        Task {
-                            if !appState.useOfflineDemoMode {
-                                tripRecap = try? await appState.apiClient.fetchTripRecap(tripId: trip.tripId)
-                            }
-                        }
                     } label: {
-                        Label("行程战报", systemImage: "chart.bar.doc.horizontal")
+                        Label("旅程回顾", systemImage: "chart.bar.doc.horizontal")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -212,8 +220,8 @@ public struct TravelModeView: View {
             NavigationStack {
                 Form {
                     Section("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)") {
-                        TextField("车次/航班号（如 G828 / MU2163）", text: $bookingCarrierNo)
-                        TextField("出发时间（如 08:45）", text: $bookingDepartureTime)
+                        TextField("车次或航班号", text: $bookingCarrierNo)
+                        TextField("出发时间", text: $bookingDepartureTime)
                         TextField("实付票价（元）", text: $bookingActualPrice)
                             .keyboardType(.decimalPad)
                     }
@@ -251,33 +259,7 @@ public struct TravelModeView: View {
             .compactFormSheet(height: 320)
         }
         .sheet(isPresented: $showRecapSheet) {
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let recap = tripRecap {
-                        Text(recap.title)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(inkPrimary)
-                        HStack(spacing: 12) {
-                            recapBox(label: "总天数", value: "\(recap.totalDays)天")
-                            recapBox(label: "累计支出", value: "¥\(Int(recap.totalSpent))")
-                            recapBox(label: "记账笔数", value: "\(recap.expenseCount)笔")
-                        }
-                    } else {
-                        ProgressView("正在整理战报…")
-                            .frame(maxWidth: .infinity, minHeight: 120)
-                    }
-                    Spacer()
-                }
-                .padding(20)
-                .navigationTitle("行程战报")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { showRecapSheet = false }
-                    }
-                }
-            }
-            .compactFormSheet(height: 300)
+            TripRecapSheet(trip: trip)
         }
     }
 
@@ -302,7 +284,7 @@ public struct TravelModeView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(trip.isOngoing ? brandDark : Color(hex: 0x7A8B84))
+                    .background(trip.isOngoing ? brandDark : AppColor.textSecondary)
                     .clipShape(Capsule())
             }
 
@@ -342,7 +324,7 @@ public struct TravelModeView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
     }
 
@@ -358,7 +340,7 @@ public struct TravelModeView: View {
                 .foregroundStyle(active ? .white : inkMuted)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
-                .background(active ? brandDark : Color(hex: 0xF3F6F4))
+                .background(active ? brandDark : AppColor.bgSoft)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -366,9 +348,7 @@ public struct TravelModeView: View {
 
     // MARK: - 1. Departure Hub Navigation Card
     private func departureHubNavCard(leg: TransportLegItem) -> some View {
-        let stationName = leg.fromStation ?? "\(leg.fromName)站"
-        let lat = leg.fromHubLat ?? trip.stops.first?.latitude ?? 34.2658
-        let lng = leg.fromHubLng ?? trip.stops.first?.longitude ?? 108.9541
+        let stationName = leg.fromStation ?? leg.fromName
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -397,37 +377,46 @@ public struct TravelModeView: View {
                 .font(.system(size: 21, weight: .bold))
                 .foregroundStyle(inkPrimary)
 
-            Text("前往 \(leg.toStation ?? leg.toName) · 约\(leg.durationMin ?? 90)分钟\(leg.departureTime != nil ? " · \(leg.departureTime!) 发车" : "")")
+            let details: [String?] = [
+                "前往 \(leg.toStation ?? leg.toName)",
+                leg.durationMin.map { "约\($0)分钟" },
+                leg.departureTime
+            ]
+            Text(details.compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: 13))
                 .foregroundStyle(inkMuted)
 
-            NavigationLink {
-                InAppNavigationView(
-                    destinationName: stationName,
-                    destinationCoordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
-                    subtitle: "\(leg.fromName) → \(leg.toName)"
-                )
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "location.north.line.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("导航前往 \(stationName)")
-                        .font(.system(size: 15, weight: .semibold))
+            if let lat = leg.fromHubLat, let lng = leg.fromHubLng {
+                NavigationLink {
+                    InAppNavigationView(
+                        destinationName: stationName,
+                        destinationCoordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
+                        subtitle: "\(leg.fromName) → \(leg.toName)"
+                    )
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "location.north.line.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("导航前往 \(stationName)")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(brandDark)
+                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 46)
-                .background(brandDark)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .buttonStyle(.plain)
+            } else {
+                Text("位置待补充").font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
             }
-            .buttonStyle(.plain)
         }
         .padding(16)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
     }
 
@@ -466,32 +455,33 @@ public struct TravelModeView: View {
                     }
                 }
 
-                let navLat = hotel.latitude ?? stop.latitude
-                let navLng = hotel.longitude ?? stop.longitude
-
-                NavigationLink {
-                    InAppNavigationView(
-                        destinationName: hotel.hotelName,
-                        destinationCoordinate: CLLocationCoordinate2D(latitude: navLat, longitude: navLng),
-                        subtitle: hotel.address ?? stop.displayName
-                    )
-                    .onAppear {
-                        Task { await markHotelUsed(hotel) }
+                if let navLat = hotel.latitude, let navLng = hotel.longitude {
+                    NavigationLink {
+                        InAppNavigationView(
+                            destinationName: hotel.hotelName,
+                            destinationCoordinate: CLLocationCoordinate2D(latitude: navLat, longitude: navLng),
+                            subtitle: hotel.address ?? stop.displayName
+                        )
+                        .onAppear {
+                            Task { await markHotelUsed(hotel) }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "location.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                            Text("导航回酒店")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(brandDark)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "location.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("导航回酒店")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(brandDark)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .buttonStyle(.plain)
+                } else {
+                    Text("位置待补充").font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
                 }
-                .buttonStyle(.plain)
             } else {
                 Button {
                     showHotelSheet = true
@@ -500,7 +490,7 @@ public struct TravelModeView: View {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 16))
                             .foregroundStyle(brandDark)
-                        Text("录入\(stop.displayName)入住酒店，一键导航回住处")
+                        Text("添加\(stop.displayName)住宿")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(inkPrimary)
                         Spacer()
@@ -509,7 +499,7 @@ public struct TravelModeView: View {
                             .foregroundStyle(inkMuted)
                     }
                     .padding(14)
-                    .background(Color(hex: 0xF3F6F4))
+                    .background(AppColor.bgSoft)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -520,7 +510,7 @@ public struct TravelModeView: View {
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
     }
 
@@ -562,34 +552,38 @@ public struct TravelModeView: View {
                                 }
                             }
                             Spacer()
-                            NavigationLink {
-                                InAppNavigationView(
-                                    destinationName: item.title,
-                                    destinationCoordinate: CLLocationCoordinate2D(
-                                        latitude: item.latitude ?? stop.latitude,
-                                        longitude: item.longitude ?? stop.longitude
-                                    ),
-                                    subtitle: stop.displayName
-                                )
-                            } label: {
-                                Label("导航", systemImage: "location.north.line.fill")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .foregroundStyle(brandDark)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 34)
-                                    .background(brandSoft)
-                                    .clipShape(Capsule())
+                            if let latitude = item.latitude, let longitude = item.longitude {
+                                NavigationLink {
+                                    InAppNavigationView(
+                                        destinationName: item.title,
+                                        destinationCoordinate: CLLocationCoordinate2D(
+                                            latitude: latitude,
+                                            longitude: longitude
+                                        ),
+                                        subtitle: stop.displayName
+                                    )
+                                } label: {
+                                    Label("导航", systemImage: "location.north.line.fill")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .foregroundStyle(brandDark)
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 34)
+                                        .background(brandSoft)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Text("位置待补充").font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
                             }
-                            .buttonStyle(.plain)
                         }
                         .padding(14)
                         .background(Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                                .stroke(AppColor.borderSubtle, lineWidth: 1)
                         )
                     }
                 }
@@ -617,21 +611,10 @@ public struct TravelModeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                    .stroke(AppColor.borderSubtle, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
-    }
-
-    private func recapBox(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.system(size: 12)).foregroundStyle(inkMuted)
-            Text(value).font(.system(size: 18, weight: .bold)).foregroundStyle(inkPrimary)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(hex: 0xF3F6F4))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var stateBadgeText: String {
@@ -743,9 +726,9 @@ private struct CityHotelManagerSheet: View {
     @State private var isSaving = false
     @State private var searchTask: Task<Void, Never>?
 
-    private let brandDark = Color(hex: 0x21796C)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let brandDark = AppColor.secondary
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     var body: some View {
         NavigationStack {
@@ -775,7 +758,7 @@ private struct CityHotelManagerSheet: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 44)
-                .background(Color(hex: 0xF3F6F4))
+                .background(AppColor.bgSoft)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.horizontal, 16)
 
@@ -811,7 +794,7 @@ private struct CityHotelManagerSheet: View {
                                     .padding(12)
                                     .background(Color.white)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppColor.borderSubtle, lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(isSaving)
@@ -838,7 +821,7 @@ private struct CityHotelManagerSheet: View {
                                     Spacer()
                                 }
                                 .padding(12)
-                                .background(Color(hex: 0xEDF3EF))
+                                .background(AppColor.secondaryContainer)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -847,7 +830,7 @@ private struct CityHotelManagerSheet: View {
                         }
 
                         if !hotels.isEmpty {
-                            Text("已记录的酒店（默认导航最近使用）")
+                            Text("我的酒店")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(inkMuted)
                                 .padding(.horizontal, 16)
@@ -871,7 +854,7 @@ private struct CityHotelManagerSheet: View {
                                                             .foregroundStyle(brandDark)
                                                             .padding(.horizontal, 6)
                                                             .padding(.vertical, 2)
-                                                            .background(Color(hex: 0xEDF3EF))
+                                                            .background(AppColor.secondaryContainer)
                                                             .clipShape(Capsule())
                                                     }
                                                 }
@@ -896,7 +879,7 @@ private struct CityHotelManagerSheet: View {
                                     } label: {
                                         Image(systemName: "trash")
                                             .font(.system(size: 14))
-                                            .foregroundStyle(Color(hex: 0xB84A39))
+                                            .foregroundStyle(AppColor.error)
                                             .frame(width: 32, height: 32)
                                     }
                                     .buttonStyle(.plain)
@@ -904,7 +887,7 @@ private struct CityHotelManagerSheet: View {
                                 .padding(12)
                                 .background(Color.white)
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppColor.borderSubtle, lineWidth: 1))
                                 .padding(.horizontal, 16)
                             }
                         }

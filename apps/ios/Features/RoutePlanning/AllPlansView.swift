@@ -3,6 +3,7 @@ import SwiftUI
 public struct AllPlansView: View {
     @Environment(AppState.self) private var appState
     @State private var displayedPlans: [PlanCandidate]
+    @State private var selectedID: String?
     let onSelectDetail: (PlanCandidate) -> Void
     let onConfirmed: (TripDetail) -> Void
 
@@ -19,34 +20,12 @@ public struct AllPlansView: View {
     public var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                if displayedPlans.count >= 2 {
-                    AppCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("方案对比")
-                                .font(AppFont.titleLg)
-                                .foregroundStyle(AppColor.textPrimary)
-
-                            ForEach(displayedPlans) { p in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(p.payload.strategyLabel)
-                                            .font(AppFont.labelLg)
-                                            .foregroundStyle(AppColor.textPrimary)
-                                        Text("\(p.payload.nodes.count)站 · 换乘\(p.payload.transferCount)次 · 约\(p.payload.totalTravelMinutes / 60)h")
-                                            .font(AppFont.bodySm)
-                                            .foregroundStyle(AppColor.textSecondary)
-                                    }
-                                    Spacer()
-                                    Text("¥\(Int(p.payload.budget.totalMin))起")
-                                        .font(AppFont.monoMd)
-                                        .foregroundStyle(AppColor.primary)
-                                }
-                                if p.id != displayedPlans.last?.id { Divider() }
-                            }
-                        }
+                if let current = displayedPlans.first(where: { $0.id == selectedID }) ?? displayedPlans.first {
+                    PlanRouteMap(plan: current).id(current.id)
+                    if displayedPlans.count > 1 {
+                        comparison
                     }
                 }
-
                 ForEach(displayedPlans) { plan in
                     PlanCandidateCardView(
                         plan: plan,
@@ -68,6 +47,37 @@ public struct AllPlansView: View {
         .background(AppColor.bgPage)
         .navigationTitle("全部方案")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var comparison: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text("方案对比").font(AppFont.titleLg)
+            ForEach(displayedPlans) { plan in
+                let selected = plan.id == (selectedID ?? displayedPlans.first?.id)
+                Button {
+                    selectedID = plan.id
+                } label: {
+                    HStack(spacing: AppSpacing.sm) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selected ? AppColor.primary : AppColor.controlBorder)
+                        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                            Text(plan.payload.strategyLabel).font(AppFont.labelLg)
+                            Text("\(plan.payload.totalDays)天 · 换乘\(plan.payload.transferCount)次 · \(plan.payload.totalTravelMinutes)分")
+                                .font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
+                        }
+                        Spacer(minLength: 0)
+                        Text("¥\(Int(plan.payload.budget.totalMin))起")
+                            .font(AppFont.labelLg).foregroundStyle(AppColor.orange)
+                    }
+                    .padding(AppSpacing.md)
+                    .background(selected ? AppColor.primaryContainer : AppColor.surfaceCard,
+                                in: RoundedRectangle(cornerRadius: AppRadius.md))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .foregroundStyle(AppColor.textPrimary)
     }
 
     private func removeNode(planId: String, nodeKey: String) async {

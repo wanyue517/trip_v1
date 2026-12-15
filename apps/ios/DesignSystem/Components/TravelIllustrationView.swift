@@ -1,40 +1,23 @@
 import SwiftUI
 
-/// High-resolution real travel photography bindings bundled in `Assets.xcassets`.
-/// Replaces cartoon/vector illustrations with crisp real-world Chinese destination & lifestyle photos,
-/// while seamlessly layering remote backend/CDN `remoteURL` when provided.
+/// V2.1 artwork is the local fallback for server-provided covers.
 public enum TravelIllustrationScene: String, CaseIterable, Sendable {
-    case jiangnan   // photo_jiangnan (乌镇江南水乡)
-    case nanjing    // photo_nanjing  (南京玄武湖)
-    case suzhou     // photo_suzhou   (苏州拙政园)
-    case shanghai   // photo_shanghai (上海外滩陆家嘴)
-    case xian       // photo_xian     (西安大雁塔)
-    case shanxi     // photo_shanxi   (山西平遥古城)
-    case chengdu    // photo_chengdu  (成都大熊猫)
-    case chongqing  // photo_chongqing (重庆洪崖洞夜景)
-    case coast      // photo_coast    (青岛威海滨海栈桥)
-    case northeast  // photo_northeast (哈尔滨圣索菲亚教堂)
-    case yunnan     // photo_yunnan   (大理洱海苍山)
-    case train      // photo_train    (复兴号高铁)
-    case plane      // photo_plane    (云端直飞)
-    case food       // photo_food     (地道中式美食)
-    case hotel      // photo_hotel    (精品旅行酒店)
-    case journey    // photo_journey  (桂林山水旅途)
-    case museum     // photo_museum   (故宫/人文博物馆)
+    case jiangnan, nanjing, suzhou, shanghai, xian, shanxi, chengdu, chongqing
+    case coast, northeast, yunnan, train, plane, food, hotel, journey, museum, road
 
-    // Backward-compatible semantic aliases
     public static var river: TravelIllustrationScene { .jiangnan }
     public static var city: TravelIllustrationScene { .shanghai }
     public static var mountain: TravelIllustrationScene { .shanxi }
     public static var panda: TravelIllustrationScene { .chengdu }
     public static var flight: TravelIllustrationScene { .plane }
-    public static var road: TravelIllustrationScene { .yunnan }
-
     public var assetName: String {
-        "photo_\(rawValue)"
+        switch self {
+        case .chengdu: return "illus_panda"
+        case .xian, .shanxi, .chongqing, .coast, .northeast, .yunnan: return "illus_journey"
+        default: return "illus_\(rawValue)"
+        }
     }
 
-    /// Resolves the best matching real travel photograph for any city, region, theme, or transport mode.
     public static func resolve(
         themeName: String? = nil,
         routeSummary: String? = nil,
@@ -84,10 +67,11 @@ public enum TravelIllustrationScene: String, CaseIterable, Sendable {
             return .hotel
         }
         if let mode = primaryMode?.uppercased() {
+            if mode == "DRIVE" { return .road }
             if mode == "FLIGHT" { return .plane }
             if mode == "HSR" || mode == "TRAIN" || mode == "RAIL" { return .train }
         }
-        return .jiangnan
+        return .journey
     }
 
     public static func resolveForCity(_ cityName: String) -> TravelIllustrationScene {

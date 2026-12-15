@@ -11,6 +11,7 @@ public struct TripListView: View {
     private var filteredTrips: [TripDetail] {
         appState.trips.filter { trip in
             let matchesState = selectedFilter == "ALL" || trip.state.uppercased() == selectedFilter
+                || (selectedFilter == "ACTIVE" && trip.isOngoing)
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             let matchesQuery = q.isEmpty
                 || trip.title.localizedCaseInsensitiveContains(q)
@@ -32,7 +33,8 @@ public struct TripListView: View {
                         .foregroundStyle(AppColor.textPrimary)
                     Spacer()
                     Button(action: onStartNewAIPlan) {
-                        Text("＋ 新建")
+                        Label("新建", systemImage: "plus")
+                            .frame(minHeight: 44)
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(AppColor.primary)
                             .lineLimit(1)
@@ -75,7 +77,10 @@ public struct TripListView: View {
                     FlowLayout(spacing: 8) {
                         filterChip(code: "ALL", label: "全部", fg: AppColor.primary, bg: AppColor.primaryContainer)
                         filterChip(code: "READY", label: "待出发", fg: AppColor.secondary, bg: AppColor.secondaryContainer)
-                        filterChip(code: "ACTIVE", label: "进行中", fg: AppColor.sunlightOrange, bg: AppColor.warningContainer)
+                        filterChip(code: "ACTIVE", label: "进行中", fg: AppColor.orange, bg: AppColor.warningContainer)
+                        if appState.trips.contains(where: { $0.state.uppercased() == "PAUSED" }) {
+                            filterChip(code: "PAUSED", label: "已暂停", fg: AppColor.warning, bg: AppColor.warningContainer)
+                        }
                         filterChip(code: "COMPLETED", label: "已完成", fg: AppColor.onLavenderContainer, bg: AppColor.lavenderContainer)
                     }
 
@@ -131,12 +136,13 @@ public struct TripListView: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(active ? .white : fg)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
+                .padding(.horizontal, AppSpacing.md)
+                .frame(minHeight: 44)
                 .background(active ? AppColor.primary : bg)
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func illustratedTripCard(trip: TripDetail) -> some View {
@@ -145,10 +151,10 @@ public struct TripListView: View {
             routeSummary: trip.routeSummary,
             primaryMode: trip.legs.first?.mode
         )
-        let statusColor: Color = trip.state == "ACTIVE"
-            ? AppColor.sunlightOrange
+        let statusColor: Color = trip.isOngoing
+            ? AppColor.orange
             : (trip.state == "COMPLETED" ? AppColor.secondary : AppColor.primary)
-        let statusCue: String = trip.state == "ACTIVE"
+        let statusCue: String = trip.state == "PAUSED" ? "已暂停 · 查看行程" : trip.isOngoing
             ? "进行中 · 继续今日行程 ›"
             : (trip.state == "COMPLETED" ? "已完成 · 查看回顾 ›" : "待出发 · 继续准备 ›")
 
@@ -174,7 +180,7 @@ public struct TripListView: View {
                             Text("¥\(Int(minB))起")
                                 .font(.system(size: 13, weight: .semibold))
                                 .monospacedDigit()
-                                .foregroundStyle(AppColor.sunlightOrange)
+                                .foregroundStyle(AppColor.orange)
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
                         }
@@ -214,6 +220,7 @@ public struct TripDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var trip: TripDetail
     @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var showRecapSheet = false
     @State private var showEditSheet = false
     @State private var showEditStopsSheet = false
     @State private var showDeleteConfirm = false
@@ -259,14 +266,14 @@ public struct TripDetailView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             FlowLayout(spacing: 6) {
-                                Text(trip.state == "ACTIVE" ? "进行中" : (trip.state == "COMPLETED" ? "已完成" : "待出发"))
+                                Text(trip.isOngoing ? "进行中" : (trip.state == "COMPLETED" ? "已完成" : (trip.state == "PAUSED" ? "已暂停" : "待出发")))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
-                                    .background(trip.state == "ACTIVE" ? AppColor.secondary : AppColor.primary)
+                                    .background(trip.isOngoing ? AppColor.secondary : AppColor.primary)
                                     .clipShape(Capsule())
 
                                 if let topo = trip.routeTopology, !topo.isEmpty {
@@ -290,7 +297,7 @@ public struct TripDetailView: View {
                     HStack(spacing: 0) {
                         overviewMetric(value: "\(trip.totalDays) 天", label: "总天数")
                         Divider().frame(height: 30)
-                        overviewMetric(value: "\(trip.stops.filter { $0.role != "ORIGIN" }.count) 城", label: "目的地")
+                        overviewMetric(value: "\(trip.stops.filter { $0.role != "ORIGIN" && $0.role != "RETURN" }.count) 城", label: "目的地")
                         Divider().frame(height: 30)
                         overviewMetric(value: trip.budgetMin != nil ? "¥\(Int(trip.budgetMin!))起" : "待估算", label: "参考预算", highlight: true)
                     }
@@ -377,10 +384,12 @@ public struct TripDetailView: View {
                                                             .foregroundStyle(AppColor.textPrimary)
                                                         if stop.role == "ORIGIN" {
                                                             AppTag("出发地", tone: .neutral)
+                                                        } else if stop.role == "RETURN" {
+                                                            AppTag("返程", tone: .lavender)
                                                         } else if stop.source == "ai_recommended" {
                                                             AppTag("顺路推荐", tone: .secondary)
                                                         }
-                                                        if stop.stayNights > 0 {
+                                                        if stop.role != "ORIGIN", stop.role != "RETURN", stop.stayNights > 0 {
                                                             Text("住\(stop.stayNights)晚")
                                                                 .font(AppFont.labelSm)
                                                                 .foregroundStyle(AppColor.primary)
@@ -388,7 +397,7 @@ public struct TripDetailView: View {
                                                                 .fixedSize(horizontal: true, vertical: false)
                                                         }
                                                     }
-                                                    if stop.role != "ORIGIN", let highlights = stop.highlights, !highlights.isEmpty {
+                                                    if stop.role != "ORIGIN" && stop.role != "RETURN", let highlights = stop.highlights, !highlights.isEmpty {
                                                         Text(highlights.joined(separator: " · "))
                                                             .font(AppFont.bodySm)
                                                             .foregroundStyle(AppColor.textSecondary)
@@ -398,7 +407,7 @@ public struct TripDetailView: View {
                                                 .frame(maxWidth: .infinity, alignment: .leading)
 
                                                 // S08 Rule: destination stops show 88×65 right photo; ORIGIN never shows attraction photo
-                                                if stop.role != "ORIGIN" {
+                                                if stop.role != "ORIGIN" && stop.role != "RETURN" {
                                                     TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(stop.displayName))
                                                         .frame(width: 88, height: 65)
                                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -407,7 +416,7 @@ public struct TripDetailView: View {
 
                                             HStack(spacing: 8) {
                                                 Spacer()
-                                                if stop.role != "ORIGIN" {
+                                                if stop.role != "ORIGIN" && stop.role != "RETURN" {
                                                     NavigationLink {
                                                         CityGuideView(trip: trip, stop: stop)
                                                     } label: {
@@ -457,7 +466,7 @@ public struct TripDetailView: View {
                                                 .foregroundStyle(AppColor.textSecondary)
                                                 .lineLimit(1)
                                             Spacer()
-                                            Text("约\(leg.durationMin ?? 90)分")
+                                            Text(leg.durationMin.map { "约\($0)分" } ?? "时间待定")
                                                 .font(AppFont.labelSm)
                                                 .foregroundStyle(AppColor.textTertiary)
                                             if let minP = leg.priceMin {
@@ -493,7 +502,13 @@ public struct TripDetailView: View {
                     .fill(AppColor.borderSubtle)
                     .frame(height: 0.75)
 
-                if trip.isOngoing {
+                if trip.state == "COMPLETED" {
+                    AppButton("旅程回顾", icon: "photo.on.rectangle", fullWidth: true) {
+                        showRecapSheet = true
+                    }
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.vertical, AppSpacing.md)
+                } else if trip.isOngoing {
                     NavigationLink {
                         TravelModeView(trip: trip)
                     } label: {
@@ -508,7 +523,7 @@ public struct TripDetailView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
-                        .background(Color(hex: 0x21796C))
+                        .background(AppColor.secondary)
                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -556,6 +571,9 @@ public struct TripDetailView: View {
         .onChange(of: appState.trips) { _, _ in
             syncTripFromAppState()
         }
+        .sheet(isPresented: $showRecapSheet) {
+            TripRecapSheet(trip: trip)
+        }
         .navigationTitle("行程总览")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -571,6 +589,14 @@ public struct TripDetailView: View {
                         showEditStopsSheet = true
                     } label: {
                         Label("调整城市与顺序", systemImage: "arrow.up.arrow.down")
+                    }
+                    if trip.state == "COMPLETED" {
+                        Button {
+                            Task { await handleStartTripTap() }
+                        } label: {
+                            Label("重新开启", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(isStartingTrip)
                     }
                     if trip.isOngoing {
                         Button {
@@ -658,7 +684,7 @@ public struct TripDetailView: View {
             Text(value)
                 .font(.system(size: 16, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(highlight ? AppColor.sunlightOrange : AppColor.textPrimary)
+                .foregroundStyle(highlight ? AppColor.orange : AppColor.textPrimary)
                 .lineLimit(1)
             Text(label)
                 .font(.system(size: 12, weight: .medium))
@@ -794,7 +820,7 @@ private struct EditTripStopsSheet: View {
                             }
                             Spacer()
                         }
-                        .foregroundStyle(Color(hex: 0x21796C))
+                        .foregroundStyle(AppColor.secondary)
                     }
                     .disabled(isBusy || newCityName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }

@@ -45,7 +45,7 @@ public struct TripPrepView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $selectedTab) {
+            Picker("行程准备", selection: $selectedTab) {
                 ForEach(TripPrepTab.allCases, id: \.self) { tab in
                     Text(tab.title).tag(tab)
                 }
@@ -69,6 +69,7 @@ public struct TripPrepView: View {
                             .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                     }
 
+                    preparationHeader
                     switch selectedTab {
                     case .checklist:
                         checklistSection
@@ -90,13 +91,46 @@ public struct TripPrepView: View {
         }
     }
 
+    private var preparationHeader: some View {
+        HStack(spacing: AppSpacing.md) {
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                switch selectedTab {
+                case .checklist:
+                    let completed = checklist.filter { $0.checked }.count
+                    Text("行前清单").font(AppFont.titleLg)
+                    if !checklist.isEmpty {
+                        Text("已备好 \(completed) / \(checklist.count)")
+                            .font(AppFont.labelMd).foregroundStyle(AppColor.secondary)
+                        ProgressView(value: Double(completed), total: Double(checklist.count))
+                            .tint(AppColor.secondary)
+                            .accessibilityLabel("准备进度")
+                    }
+                case .expenses:
+                    Label("旅行账本", systemImage: "wallet.pass").font(AppFont.titleLg)
+                case .sharing:
+                    Label("同行伙伴", systemImage: "person.2").font(AppFont.titleLg)
+                }
+                Text(trip.routeSummary).font(AppFont.bodySm).lineLimit(2)
+            }
+            .foregroundStyle(AppColor.textPrimary)
+            .padding(.leading, AppSpacing.lg)
+            .padding(.vertical, AppSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            TravelIllustrationView(scene: selectedTab == .checklist ? .train : .journey)
+                .frame(width: 118)
+        }
+        .frame(minHeight: 100)
+        .background(AppColor.primaryContainer)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
+    }
+
     // MARK: - Checklist
     private var checklistSection: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             AppCard(padding: 14, style: .standard) {
                 VStack(spacing: 10) {
                     HStack(spacing: 8) {
-                        TextField("添加物品（如：身份证、充电宝）", text: $newItemTitle)
+                        TextField("添加物品", text: $newItemTitle)
                             .font(AppFont.bodyMd)
                             .padding(10)
                             .background(AppColor.bgSoft)
@@ -108,11 +142,12 @@ public struct TripPrepView: View {
                             Image(systemName: "plus")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(.white)
-                                .frame(width: 40, height: 40)
+                                .frame(width: 44, height: 44)
                                 .background(AppColor.primary)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("添加物品")
                         .disabled(newItemTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
 

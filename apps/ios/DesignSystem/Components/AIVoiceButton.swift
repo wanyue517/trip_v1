@@ -57,7 +57,7 @@ public struct AIVoiceButton: View {
             )
             .onAppear { breathe = true }
 
-            Text(isHolding ? "松开完成" : "按住说话")
+            Text(isHolding ? "聆听中" : "语音")
                 .font(AppFont.labelSm)
                 .foregroundStyle(AppColor.textSecondary)
                 .padding(.horizontal, 12)
@@ -66,5 +66,16 @@ public struct AIVoiceButton: View {
                 .clipShape(Capsule())
                 .shadow(color: AppColor.textPrimary.opacity(0.08), radius: 6, x: 0, y: 2)
         }
+    }
+}
+
+struct VoiceGlow: View {
+    var body: some View {
+        AppVectorIcon(.mic, size: 22)
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+            .background(AppColor.aiGradient01, in: Circle())
+            .shadow(color: AppColor.softLavender.opacity(0.46), radius: 8, y: 3)
+            .accessibilityLabel("语音输入")
     }
 }

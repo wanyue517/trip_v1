@@ -9,59 +9,8 @@ public struct RouteDetailView: View {
     let onConfirmed: (TripDetail) -> Void
 
     @State private var isConfirming = false
-    @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var cityLandmarks: [String: [CityLandmarkItem]] = [:]
     @State private var selectedLandmark: CityLandmarkItem?
-
-    private struct LegSegment: Identifiable {
-        let id: String
-        let mode: String
-        let start: CLLocationCoordinate2D
-        let end: CLLocationCoordinate2D
-        let isReturnArc: Bool
-
-        var pathCoordinates: [CLLocationCoordinate2D] {
-            guard isReturnArc else { return [start, end] }
-            // Offset midpoint perpendicularly so outbound & return legs are clearly distinct arcs on the map
-            let dLat = end.latitude - start.latitude
-            let dLon = end.longitude - start.longitude
-            let midLat = (start.latitude + end.latitude) / 2.0 + dLon * 0.14
-            let midLon = (start.longitude + end.longitude) / 2.0 - dLat * 0.14
-            return [start, CLLocationCoordinate2D(latitude: midLat, longitude: midLon), end]
-        }
-
-        var midpoint: CLLocationCoordinate2D {
-            if isReturnArc {
-                return pathCoordinates[1]
-            }
-            return CLLocationCoordinate2D(
-                latitude: (start.latitude + end.latitude) / 2.0,
-                longitude: (start.longitude + end.longitude) / 2.0
-            )
-        }
-    }
-
-    private var legSegments: [LegSegment] {
-        let nodeByKey = Dictionary(uniqueKeysWithValues: plan.payload.nodes.map { ($0.key, $0) })
-        let legs = plan.payload.legs
-        let isTrueOutAndBack = plan.payload.routeTopology == "OUT_AND_BACK"
-            || (legs.count == 2 && legs[0].fromKey == legs[1].toKey && legs[0].toKey == legs[1].fromKey)
-
-        return Array(legs.enumerated()).compactMap { idx, leg in
-            guard let fromNode = nodeByKey[leg.fromKey], let toNode = nodeByKey[leg.toKey] else { return nil }
-            // Always connect city nodes seamlessly on the intercity overview map so air-to-rail transfers
-            // never split into disconnected lines or drift to erroneous distant POI coordinates.
-            let start = CLLocationCoordinate2D(latitude: fromNode.latitude, longitude: fromNode.longitude)
-            let end = CLLocationCoordinate2D(latitude: toNode.latitude, longitude: toNode.longitude)
-            return LegSegment(
-                id: leg.id,
-                mode: leg.mode,
-                start: start,
-                end: end,
-                isReturnArc: isTrueOutAndBack && idx == 1
-            )
-        }
-    }
 
     public var body: some View {
         ZStack(alignment: .bottom) {
@@ -70,7 +19,7 @@ public struct RouteDetailView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: AppSpacing.lg) {
                     summaryHeaderCard
-                    interactiveRouteMap
+                    PlanRouteMap(plan: plan)
                     cityStopsSection
                     intercityLegsSection
                     budgetCard
@@ -175,7 +124,7 @@ public struct RouteDetailView: View {
             Text(value)
                 .font(.system(size: 16, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(highlight ? AppColor.sunlightOrange : AppColor.textPrimary)
+                .foregroundStyle(highlight ? AppColor.orange : AppColor.textPrimary)
                 .lineLimit(1)
             Text(label)
                 .font(.system(size: 12, weight: .medium))
@@ -186,64 +135,6 @@ public struct RouteDetailView: View {
     }
 
     // MARK: - Map with Per-Leg Transport Mode Styles & Midpoint Icons
-    private var interactiveRouteMap: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("城际路线总览")
-                    .font(AppFont.titleLg)
-                    .foregroundStyle(AppColor.textPrimary)
-                Spacer()
-                HStack(spacing: 8) {
-                    ForEach(Array(Set(plan.payload.legs.map(\.mode))).sorted(), id: \.self) { mode in
-                        TransportModeBadge(mode: mode)
-                    }
-                }
-            }
-
-            Map(position: $cameraPosition) {
-                ForEach(legSegments) { seg in
-                    let style = TransportModeVisual.from(seg.mode)
-                    MapPolyline(coordinates: seg.pathCoordinates)
-                        .stroke(
-                            seg.isReturnArc ? AppColor.secondary : style.color,
-                            style: (style.isDashed || seg.isReturnArc)
-                                ? StrokeStyle(lineWidth: 3.5, dash: [7, 5])
-                                : StrokeStyle(lineWidth: 3.5)
-                        )
-
-                    Annotation("", coordinate: seg.midpoint) {
-                        Image(systemName: style.symbol)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(style.color)
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(.white, lineWidth: 1.5))
-                    }
-                }
-
-                ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                    Annotation(node.name, coordinate: CLLocationCoordinate2D(latitude: node.latitude, longitude: node.longitude)) {
-                        VStack(spacing: 2) {
-                            Text("\(idx + 1). \(node.name)")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(node.source == "ai_recommended" ? AppColor.secondary : AppColor.primary)
-                                .clipShape(Capsule())
-                            Circle()
-                                .fill(node.source == "ai_recommended" ? AppColor.mintTeal : AppColor.skyBlue)
-                                .frame(width: 9, height: 9)
-                        }
-                    }
-                }
-            }
-            .frame(height: 230)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-        }
-    }
-
     // MARK: - City Stops with Rich Landmark Strip
     private var cityStopsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -408,7 +299,7 @@ public struct RouteDetailView: View {
                                 .font(AppFont.labelLg)
                                 .foregroundStyle(AppColor.textPrimary)
                             Spacer()
-                            Text("约 \(leg.durationMinutes ?? 90) 分")
+                            Text(leg.durationMinutes.map { "约 \($0) 分" } ?? "时间待定")
                                 .font(AppFont.labelSm)
                                 .foregroundStyle(AppColor.textSecondary)
                         }

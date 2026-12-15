@@ -16,10 +16,13 @@ public struct AnimatedVoiceRecordingCard: View {
 
     public var body: some View {
         VStack(spacing: 10) {
+            TravelIllustrationView(scene: .plane)
+                .frame(height: 82)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
             if !transcript.isEmpty {
                 Text(transcript)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isCanceling ? Color(hex: 0xB42335) : Color(hex: 0x192D35))
+                    .foregroundStyle(isCanceling ? AppColor.error : AppColor.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12)
@@ -35,8 +38,8 @@ public struct AnimatedVoiceRecordingCard: View {
                         Capsule()
                             .fill(
                                 isCanceling
-                                    ? Color(hex: 0xD94E5A).opacity(0.8)
-                                    : Color(hex: 0x7A78D9).opacity(0.65 + Double(i % 3) * 0.12)
+                                    ? AppColor.error.opacity(0.8)
+                                    : AppColor.onLavenderContainer.opacity(0.65 + Double(i % 3) * 0.12)
                             )
                             .frame(width: 4, height: h)
                     }
@@ -44,15 +47,9 @@ public struct AnimatedVoiceRecordingCard: View {
                 .frame(height: 46)
             }
 
-            VStack(spacing: 3) {
-                Text(isCanceling ? "松开取消录音" : "松开结束录音")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(isCanceling ? Color(hex: 0xB42335) : Color(hex: 0x192D35))
-
-                Text(isCanceling ? "已取消本次语音" : "上滑取消")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isCanceling ? Color(hex: 0xB42335).opacity(0.85) : Color(hex: 0x63786F))
-            }
+            Text(isCanceling ? "取消中" : "我在听")
+                .font(AppFont.labelLg)
+                .foregroundStyle(isCanceling ? AppColor.error : AppColor.onLavenderContainer)
         }
         .padding(.vertical, 18)
         .padding(.horizontal, 16)
@@ -60,8 +57,8 @@ public struct AnimatedVoiceRecordingCard: View {
         .background(
             LinearGradient(
                 colors: isCanceling
-                    ? [Color(hex: 0xFDECEE), Color(hex: 0xFCE2E6)]
-                    : [Color(hex: 0xE7F1FE), Color(hex: 0xF0E9FC), Color(hex: 0xE4F3EA)],
+                    ? [AppColor.errorContainer, AppColor.errorContainer]
+                    : [AppColor.primaryContainer, AppColor.lavenderContainer, AppColor.secondaryContainer],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -69,9 +66,9 @@ public struct AnimatedVoiceRecordingCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(isCanceling ? Color(hex: 0xF1B5BD) : Color.white.opacity(0.85), lineWidth: 1)
+                .stroke(isCanceling ? AppColor.errorContainer : Color.white.opacity(0.85), lineWidth: 1)
         )
-        .shadow(color: Color(hex: 0x192D35).opacity(0.08), radius: 14, x: 0, y: 4)
+        .shadow(color: AppColor.textPrimary.opacity(0.08), radius: 14, x: 0, y: 4)
     }
 }
 
@@ -88,15 +85,15 @@ public struct AiThinkingStatusView: View {
             HStack(spacing: 8) {
                 ZStack {
                     Circle()
-                        .fill(Color(hex: 0xEFEAFD))
+                        .fill(AppColor.lavenderContainer)
                         .frame(width: 28, height: 28)
                     Image(systemName: "sparkle")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color(hex: 0x7A66CC))
+                        .foregroundStyle(AppColor.onLavenderContainer)
                 }
                 Text("轻旅 AI")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0x63786F))
+                    .foregroundStyle(AppColor.textSecondary)
             }
 
             HStack(spacing: 10) {
@@ -106,7 +103,7 @@ public struct AiThinkingStatusView: View {
                         ForEach(0..<3, id: \.self) { idx in
                             let phase = sin(t * 5.0 - Double(idx) * 0.9)
                             Circle()
-                                .fill(Color(hex: 0x7A66CC).opacity(0.45 + 0.5 * max(0, phase)))
+                                .fill(AppColor.onLavenderContainer.opacity(0.45 + 0.5 * max(0, phase)))
                                 .frame(width: 7, height: 7)
                                 .scaleEffect(0.85 + 0.25 * max(0, phase))
                         }
@@ -115,7 +112,7 @@ public struct AiThinkingStatusView: View {
 
                 Text(statusText)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color(hex: 0x3D4C52))
+                    .foregroundStyle(AppColor.textPrimary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -123,7 +120,7 @@ public struct AiThinkingStatusView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                    .stroke(AppColor.borderSubtle, lineWidth: 1)
             )
         }
     }
@@ -135,10 +132,10 @@ public struct AiGeneratingWorkflowCard: View {
     public let message: String
     public let stages: [PlanningStageItem]
 
-    private let brandDark = Color(hex: 0x21796C)
-    private let purpleAccent = Color(hex: 0x7A66CC)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let brandDark = AppColor.primary
+    private let purpleAccent = AppColor.onLavenderContainer
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     private var resolvedRows: [(title: String, state: String)] {
         if !stages.isEmpty {
@@ -166,10 +163,13 @@ public struct AiGeneratingWorkflowCard: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            TravelIllustrationView(scene: .train)
+                .frame(height: 82)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
             HStack(spacing: 10) {
                 ZStack {
                     Circle()
-                        .fill(Color(hex: 0xEFEAFD))
+                        .fill(AppColor.lavenderContainer)
                         .frame(width: 32, height: 32)
                     Image(systemName: "sparkle")
                         .font(.system(size: 14, weight: .bold))
@@ -206,7 +206,7 @@ public struct AiGeneratingWorkflowCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
     }
 
@@ -223,7 +223,7 @@ public struct AiGeneratingWorkflowCard: View {
                 .frame(width: 22, height: 22)
         default:
             Circle()
-                .stroke(Color(hex: 0xCBD6D1), lineWidth: 1.5)
+                .stroke(AppColor.borderSubtle, lineWidth: 1.5)
                 .frame(width: 20, height: 20)
                 .padding(1)
         }
@@ -240,9 +240,9 @@ public struct RouteChoiceCardView: View {
     @State private var selectedId: String?
     @State private var confirmedId: String?
 
-    private let brandDark = Color(hex: 0x21796C)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let brandDark = AppColor.primary
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     public init(region: String, days: Int, combos: [RegionComboOption], onConfirmCombo: @escaping (RegionComboOption) -> Void) {
         self.region = region
@@ -254,12 +254,12 @@ public struct RouteChoiceCardView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("挑一条喜欢的路线")
+            Text(region.isEmpty ? "目的地灵感" : region + " · 目的地灵感")
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(inkPrimary)
 
             VStack(spacing: 10) {
-                ForEach(Array(combos.enumerated()), id: \.element.id) { idx, combo in
+                ForEach(combos) { combo in
                     let isSelected = selectedId == combo.id
                     Button {
                         withAnimation(.easeInOut(duration: 0.15)) {
@@ -267,14 +267,9 @@ public struct RouteChoiceCardView: View {
                         }
                     } label: {
                         HStack(spacing: 12) {
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .fill(idx % 2 == 0 ? Color(hex: 0xE6F1EC) : Color(hex: 0xF5ECE3))
-                                .frame(width: 44, height: 44)
-                                .overlay(
-                                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(idx % 2 == 0 ? brandDark : Color(hex: 0xB45F36))
-                                )
+                            TravelIllustrationView(scene: .resolve(themeName: combo.title, routeSummary: combo.cities.joined()))
+                                .frame(width: 64, height: 68)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
 
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(combo.title)
@@ -300,16 +295,16 @@ public struct RouteChoiceCardView: View {
                                     .foregroundStyle(brandDark)
                             } else {
                                 Circle()
-                                    .stroke(Color(hex: 0xC6D2CC), lineWidth: 1.5)
+                                    .stroke(AppColor.borderSubtle, lineWidth: 1.5)
                                     .frame(width: 21, height: 21)
                             }
                         }
                         .padding(12)
-                        .background(isSelected ? Color(hex: 0xEDF5F1) : Color.white)
+                        .background(isSelected ? AppColor.secondaryContainer : Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(isSelected ? brandDark.opacity(0.55) : Color(hex: 0xE3EBE6), lineWidth: 1.2)
+                                .stroke(isSelected ? brandDark.opacity(0.55) : AppColor.borderSubtle, lineWidth: 1.2)
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
@@ -337,7 +332,7 @@ public struct RouteChoiceCardView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
-                        .background(chosen == nil ? Color(hex: 0xA8BDB6) : brandDark)
+                        .background(chosen == nil ? AppColor.controlBorder : brandDark)
                         .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -349,7 +344,7 @@ public struct RouteChoiceCardView: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
     }
 }
@@ -362,9 +357,9 @@ public struct AiErrorStatusCard: View {
     public let canRetry: Bool
     public let onRetry: () -> Void
 
-    private let brandDark = Color(hex: 0x21796C)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let brandDark = AppColor.primary
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     public init(icon: String, title: String, subtitle: String, canRetry: Bool, onRetry: @escaping () -> Void) {
         self.icon = icon
@@ -376,9 +371,12 @@ public struct AiErrorStatusCard: View {
 
     public var body: some View {
         VStack(spacing: 14) {
+            TravelIllustrationView(scene: .plane)
+                .frame(height: 82)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
             ZStack {
                 Circle()
-                    .fill(Color(hex: 0xEDF3EF))
+                    .fill(AppColor.secondaryContainer)
                     .frame(width: 56, height: 56)
                 Image(systemName: icon)
                     .font(.system(size: 24, weight: .semibold))
@@ -419,7 +417,7 @@ public struct AiErrorStatusCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
     }
 }

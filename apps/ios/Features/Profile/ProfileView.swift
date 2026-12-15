@@ -64,7 +64,7 @@ public struct ProfileView: View {
                 Task { await appState.logout() }
             }
         } message: {
-            Text("退出后需要重新输入账号密码登录。")
+            Text("确定退出当前账号？")
         }
     }
 
@@ -77,7 +77,7 @@ public struct ProfileView: View {
                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
 
                 LinearGradient(
-                    colors: [.clear, AppColor.textPrimary.opacity(0.50)],
+                    colors: [.clear, AppColor.textPrimary.opacity(0.78)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -137,7 +137,7 @@ public struct ProfileView: View {
                 Spacer()
                 Divider().frame(height: 28)
                 Spacer()
-                statCell(value: "\(photoCount)", label: "记忆")
+                statCell(value: "\(photoCount)", label: "照片")
             }
         }
     }
@@ -185,11 +185,11 @@ public struct ProfileView: View {
                     appState.selectedTab = .trips
                 }
                 Divider().padding(.leading, 48)
-                menuRow(icon: "map", title: "旅行足迹地图", trailing: "已点亮 \(appState.footprintSummary?.visitedCityCount ?? 0) 城") {
+                menuRow(icon: "map", title: "旅行足迹", trailing: "已点亮 \(appState.footprintSummary?.visitedCityCount ?? 0) 城") {
                     appState.selectedTab = .footprints
                 }
                 Divider().padding(.leading, 48)
-                menuRow(icon: "slider.horizontal.3", title: "出行偏好设置", trailing: nil) {
+                menuRow(icon: "slider.horizontal.3", title: "出行偏好", trailing: nil) {
                     showPreferenceSheet = true
                 }
                 Divider().padding(.leading, 48)

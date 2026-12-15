@@ -168,7 +168,7 @@ public struct InAppNavigationView: View {
                 if isCalculating {
                     HStack(spacing: 8) {
                         ProgressView().tint(AppColor.skyBlue)
-                        Text("正在计算应用内实时路线…")
+                        Text("正在规划路线…")
                             .font(AppFont.bodySm)
                             .foregroundStyle(AppColor.textSecondary)
                     }
@@ -205,7 +205,7 @@ public struct InAppNavigationView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
         }
-        .navigationTitle("应用内导航")
+        .navigationTitle("前往下一站")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             locationManager.requestSingleLocation()
@@ -243,7 +243,7 @@ public struct InAppNavigationView: View {
                 routeError = "当前交通方式暂无可用路线，可切换交通方式或使用外部地图导航。"
             }
         } catch {
-            routeError = "跨城长距离路线建议使用高铁或点击右上角「外部导航」调起高德/苹果地图。"
+            routeError = "暂无跨城路线"
             cameraPosition = .region(MKCoordinateRegion(
                 center: destinationCoordinate,
                 span: MKCoordinateSpan(latitudeDelta: 0.25, longitudeDelta: 0.25)

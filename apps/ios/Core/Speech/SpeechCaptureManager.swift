@@ -9,16 +9,11 @@ public final class SpeechCaptureManager {
     public var isListening = false
     public var transcript = ""
 
-    private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
-    private let audioQueue = DispatchQueue(label: "com.qinglv.speech.audio", qos: .userInitiated)
-    private let audioEngine = AVAudioEngine()
-    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
-    private var recognitionTask: SFSpeechRecognitionTask?
+    private let audio = SpeechAudioWorker()
     private var activeSessionToken = UUID()
 
     public init() {}
 
-    /// Starts speech recognition immediately without blocking the main thread so hold-to-speak responds in 0ms.
     public func startListening() {
         let token = UUID()
         activeSessionToken = token
@@ -34,9 +29,13 @@ public final class SpeechCaptureManager {
                     guard let self, self.isListening, self.activeSessionToken == token else { return }
                     if authStatus == .authorized {
                         self.startEngineAsync(sessionToken: token)
+                    } else {
+                        self.isListening = false
                     }
                 }
             }
+        } else {
+            isListening = false
         }
     }
 
@@ -54,74 +53,80 @@ public final class SpeechCaptureManager {
     }
 
     private func startEngineAsync(sessionToken: UUID) {
-        guard let speechRecognizer, speechRecognizer.isAvailable else { return }
-        audioQueue.async { [weak self] in
-            guard let self else { return }
-            self.teardownEngineSync()
-
-            do {
-                let audioSession = AVAudioSession.sharedInstance()
-                try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
-                try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
-
-                let request = SFSpeechAudioBufferRecognitionRequest()
-                request.shouldReportPartialResults = true
-
-                let inputNode = self.audioEngine.inputNode
-                let recordingFormat = inputNode.outputFormat(forBus: 0)
-                inputNode.removeTap(onBus: 0)
-                inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
-                    request.append(buffer)
-                }
-
-                self.audioEngine.prepare()
-                try self.audioEngine.start()
-
-                let task = speechRecognizer.recognitionTask(with: request) { [weak self] result, error in
-                    guard let self else { return }
-                    let text = result?.bestTranscription.formattedString
-                    let isFinal = result?.isFinal ?? false
-                    Task { @MainActor in
-                        guard self.activeSessionToken == sessionToken else { return }
-                        if let text {
-                            self.transcript = text
-                        }
-                        if error != nil || isFinal {
-                            self.stopAudioEngineAsync()
-                        }
-                    }
-                }
-
-                Task { @MainActor in
-                    guard self.activeSessionToken == sessionToken, self.isListening else {
-                        self.stopAudioEngineAsync()
-                        return
-                    }
-                    self.recognitionRequest = request
-                    self.recognitionTask = task
-                }
-            } catch {
-                self.teardownEngineSync()
+        audio.start { [weak self] text, finished in
+            Task { @MainActor in
+                guard let self, self.activeSessionToken == sessionToken else { return }
+                if let text { self.transcript = text }
+                if finished { self.stopListening() }
             }
         }
     }
 
     private func stopAudioEngineAsync() {
-        let req = recognitionRequest
-        let task = recognitionTask
-        recognitionRequest = nil
-        recognitionTask = nil
-        audioQueue.async { [weak self] in
-            req?.endAudio()
-            task?.cancel()
-            self?.teardownEngineSync()
+        audio.stop()
+    }
+}
+
+// Only the serial queue touches the speech and audio objects, including lazy initialization.
+private final class SpeechAudioWorker: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "com.qinglv.speech.audio", qos: .userInitiated)
+    private lazy var recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    private var engine: AVAudioEngine?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+
+    func start(update: @escaping @Sendable (String?, Bool) -> Void) {
+        queue.async { [self] in
+            teardown()
+            guard let recognizer, recognizer.isAvailable else {
+                update(nil, true)
+                return
+            }
+            do {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+                try session.setActive(true)
+                let engine = AVAudioEngine()
+                let input = engine.inputNode
+                let format = input.outputFormat(forBus: 0)
+                guard format.channelCount > 0, format.sampleRate > 0 else {
+                    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                    update(nil, true)
+                    return
+                }
+
+                let request = SFSpeechAudioBufferRecognitionRequest()
+                request.shouldReportPartialResults = true
+                input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                    request.append(buffer)
+                }
+                self.engine = engine
+                self.request = request
+                engine.prepare()
+                try engine.start()
+                task = recognizer.recognitionTask(with: request) { result, error in
+                    update(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true)
+                }
+            } catch {
+                teardown()
+                update(nil, true)
+            }
         }
     }
 
-    private nonisolated func teardownEngineSync() {
-        if audioEngine.isRunning {
-            audioEngine.stop()
-            audioEngine.inputNode.removeTap(onBus: 0)
-        }
+    func stop() {
+        queue.async { [self] in teardown() }
+    }
+
+    private func teardown() {
+        guard let engine else { return }
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        task?.cancel()
+        self.engine = nil
+        request = nil
+        task = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }

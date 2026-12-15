@@ -230,8 +230,13 @@ public final class APIClient {
     }
 
     public func searchPlaces(query: String) async throws -> [PlaceCandidate] {
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        return try await request(path: "/api/v1/places/search?q=\(encoded)", method: "GET")
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if term.isEmpty {
+            return try await request(path: "/api/v1/places/popular", method: "GET")
+        }
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+#?"))
+        let encoded = term.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        return try await request(path: "/api/v1/places/search?keyword=\(encoded)", method: "GET")
     }
 
     public func reverseGeocode(latitude: Double, longitude: Double) async throws -> PlaceCandidate {
@@ -777,7 +782,7 @@ public final class APIClient {
                 let subtitle = block.payload["subtitle"]?.stringValue ?? "在地图上点选或下方快捷选择"
                 let multi = block.payload["multiSelect"]?.boolValue ?? false
                 let allowLoc = block.payload["allowCurrentLocation"]?.boolValue ?? false
-                let cities = block.payload["cities"]?.decode([PlaceCandidate].self) ?? DemoCatalog.cities
+                let cities = block.payload["cities"]?.decode([PlaceCandidate].self) ?? []
                 return AgentBlockItem(id: block.blockId, blockType: block.blockType,
                                       content: .locationPicker(field: field, title: title, subtitle: subtitle,
                                                                multiSelect: multi, allowCurrentLocation: allowLoc, cities: cities))

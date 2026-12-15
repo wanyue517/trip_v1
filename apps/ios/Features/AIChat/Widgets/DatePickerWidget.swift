@@ -14,9 +14,9 @@ public struct DatePickerWidget: View {
     @State private var isSubmitted = false
     @State private var submittedLabel = ""
 
-    private let brandDark = Color(hex: 0x21796C)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let brandDark = AppColor.primary
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     private static let apiFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -58,7 +58,7 @@ public struct DatePickerWidget: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(title.isEmpty ? "什么时候出发?" : title)
+            Text(title.isEmpty ? "什么时候出发？" : title)
                 .font(.system(size: 19, weight: .bold))
                 .foregroundStyle(inkPrimary)
 
@@ -81,10 +81,11 @@ public struct DatePickerWidget: View {
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 64)
-                        .background(active ? brandDark : Color(hex: 0xF3F6F4))
+                        .background(active ? brandDark : AppColor.bgSoft)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
                     .disabled(isSubmitted)
                 }
             }
@@ -132,7 +133,7 @@ public struct DatePickerWidget: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .background(Color(hex: 0xF3F6F4))
+            .background(AppColor.bgSoft)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .onTapGesture {
                 if !isSubmitted {
@@ -157,7 +158,7 @@ public struct DatePickerWidget: View {
                                 }
                             }
                     }
-                    Divider().background(Color(hex: 0xE3EBE6))
+                    Divider().background(AppColor.borderSubtle)
                     HStack {
                         Text("选择返程日期")
                             .font(.system(size: 14, weight: .medium))
@@ -168,7 +169,7 @@ public struct DatePickerWidget: View {
                     }
                 }
                 .padding(12)
-                .background(Color(hex: 0xF6F8F7))
+                .background(AppColor.bgPage)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
@@ -189,12 +190,12 @@ public struct DatePickerWidget: View {
                     HStack(spacing: 6) {
                         Image(systemName: "calendar")
                             .font(.system(size: 14, weight: .semibold))
-                        Text(showCalendarPickers ? "收起日历选择" : "打开日历选择")
+                        Text(showCalendarPickers ? "收起日历" : "选择日期")
                             .font(.system(size: 14, weight: .semibold))
                     }
                     .foregroundStyle(brandDark)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 36)
+                    .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
 
@@ -230,7 +231,7 @@ public struct DatePickerWidget: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(brandDark)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 36)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
             }
@@ -240,7 +241,7 @@ public struct DatePickerWidget: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
     }
 }

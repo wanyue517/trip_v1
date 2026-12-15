@@ -38,10 +38,10 @@ public struct AIChatView: View {
         self.onPlanConfirmed = onPlanConfirmed
     }
 
-    private let chatBg = Color(hex: 0xF6F8F7)
-    private let brandDark = Color(hex: 0x21796C)
-    private let inkPrimary = Color(hex: 0x192D35)
-    private let inkMuted = Color(hex: 0x63786F)
+    private let chatBg = AppColor.bgPage
+    private let brandDark = AppColor.primary
+    private let inkPrimary = AppColor.textPrimary
+    private let inkMuted = AppColor.textSecondary
 
     private var hasUserMessages: Bool {
         vm.messages.contains(where: { $0.role == "USER" })
@@ -66,7 +66,7 @@ public struct AIChatView: View {
 
                         // Live AI thinking / workflow status card so user ALWAYS gets immediate feedback
                         if vm.isSending {
-                            AiThinkingStatusView(statusText: "正在理解你的想法并检索目的地…")
+                            AiThinkingStatusView(statusText: "正在规划…")
                                 .id("ai_thinking_indicator")
                         }
                     }
@@ -125,7 +125,7 @@ public struct AIChatView: View {
                     .padding(.vertical, 8)
                     .background(Color.white)
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                    .overlay(Capsule().stroke(AppColor.borderSubtle, lineWidth: 1))
                     .padding(.horizontal, 16)
                 }
 
@@ -154,6 +154,13 @@ public struct AIChatView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+        }
+        .task(id: isHoldingVoice) {
+            guard isHoldingVoice else { return }
+            // A quick tap opens the keyboard without asking for microphone access.
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard isHoldingVoice, !Task.isCancelled else { return }
+            speechManager.startListening()
         }
         .onDisappear {
             if isHoldingVoice {
@@ -213,40 +220,14 @@ public struct AIChatView: View {
         }
     }
 
-    // MARK: - 01-welcome.png Clean AI Welcome Canvas
     private var welcomeCanvas: some View {
-        VStack(spacing: 18) {
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [Color(hex: 0xD9D0FA).opacity(0.7), Color(hex: 0xE7F1FE).opacity(0.2), .clear],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: 56
-                        )
-                    )
-                    .frame(width: 112, height: 112)
-
-                Image(systemName: "sparkles")
-                    .font(.system(size: 36, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0x7A66CC))
-            }
-            .padding(.top, 20)
-
-            VStack(spacing: 8) {
-                Text("轻旅 AI")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0x7A66CC))
-
-                Text("下一站，想去哪？")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(inkPrimary)
-
-                Text("告诉我你的旅行想法，一起找到适合你的路线。")
-                    .font(.system(size: 14))
-                    .foregroundStyle(inkMuted)
-            }
+        VStack(alignment: .leading, spacing: AppSpacing.lg) {
+            TravelIllustrationView(scene: .train)
+                .frame(height: 128)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl))
+            Text("下一站，想去哪？")
+                .font(AppFont.hero)
+                .foregroundStyle(inkPrimary)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text("从一个想法开始")
@@ -257,9 +238,9 @@ public struct AIChatView: View {
                     .padding(.bottom, 10)
 
                 ForEach([
-                    "山西五日游",
+                    "坐高铁去哪里玩五天？",
                     "想去沿海城市旅游，有什么推荐？",
-                    "周末从\(appState.currentCity.isEmpty ? "西安" : appState.currentCity)出发",
+                    appState.currentCity.isEmpty ? "周末想去周边走走" : "周末从\(appState.currentCity)出发",
                     "预算 1500 元，想出去走走"
                 ], id: \.self) { prompt in
                     Divider().padding(.horizontal, 16)
@@ -286,7 +267,7 @@ public struct AIChatView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                    .stroke(AppColor.borderSubtle, lineWidth: 1)
             )
             .padding(.top, 8)
         }
@@ -299,12 +280,12 @@ public struct AIChatView: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(inkPrimary)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .background(Color.white)
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                        .overlay(Circle().stroke(AppColor.borderSubtle, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain).accessibilityLabel("返回")
 
                 Spacer()
 
@@ -315,9 +296,9 @@ public struct AIChatView: View {
                             .foregroundStyle(inkPrimary)
                         Image(systemName: "sparkles")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color(hex: 0x7A66CC))
+                            .foregroundStyle(AppColor.onLavenderContainer)
                     }
-                    Text(appState.currentCity.isEmpty ? "你的专属旅行搭子" : "出发地 · \(appState.currentCity)")
+                    Text(appState.currentCity.isEmpty ? "旅行灵感" : "出发地 · \(appState.currentCity)")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(inkMuted)
                 }
@@ -332,12 +313,12 @@ public struct AIChatView: View {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(inkPrimary)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .background(Color.white)
                             .clipShape(Circle())
-                            .overlay(Circle().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                            .overlay(Circle().stroke(AppColor.borderSubtle, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).accessibilityLabel("历史对话")
 
                     Button(action: {
                         vm.startNewConversation()
@@ -345,12 +326,12 @@ public struct AIChatView: View {
                         Image(systemName: "plus")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(inkPrimary)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .background(Color.white)
                             .clipShape(Circle())
-                            .overlay(Circle().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                            .overlay(Circle().stroke(AppColor.borderSubtle, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).accessibilityLabel("新会话")
                 }
             }
 
@@ -383,7 +364,7 @@ public struct AIChatView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
-                    .background(Color(hex: 0xEDF3EF))
+                    .background(AppColor.secondaryContainer)
                     .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -392,7 +373,7 @@ public struct AIChatView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 10)
-        .background(chatBg.opacity(0.96))
+        .background(AppColor.aiHeroBackground)
     }
 
     @ViewBuilder
@@ -434,7 +415,7 @@ public struct AIChatView: View {
                         .frame(height: 32)
                         .background(Color.white)
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                        .overlay(Capsule().stroke(AppColor.borderSubtle, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }
@@ -451,11 +432,11 @@ public struct AIChatView: View {
                 HStack(spacing: 8) {
                     ZStack {
                         Circle()
-                            .fill(Color(hex: 0xEFEAFD))
+                            .fill(AppColor.lavenderContainer)
                             .frame(width: 28, height: 28)
                         Image(systemName: "sparkle")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color(hex: 0x7A66CC))
+                            .foregroundStyle(AppColor.onLavenderContainer)
                     }
                     Text("轻旅 AI")
                         .font(.system(size: 13, weight: .semibold))
@@ -495,7 +476,7 @@ public struct AIChatView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(hex: 0xEDF3EF))
+            .background(AppColor.secondaryContainer)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
         case .locationPicker(let field, let title, let subtitle, let multiSelect, let allowLoc, let cities):
@@ -603,7 +584,7 @@ public struct AIChatView: View {
         }
     }
 
-    // MARK: - Doubao-Style Pure Immersive Floating Composer (V1 Design Kit)
+    // MARK: - Composer
     // Default: one clean pill (Tap to type / Press-and-hold directly for voice, zero left toggle clutter).
     // Generating: 08-generating.png live status pill.
     // Typing: TextField with right-side switch back to voice mode or #21796C send CTA.
@@ -611,7 +592,7 @@ public struct AIChatView: View {
         Group {
             if vm.isSending {
                 HStack(spacing: 12) {
-                    Text("正在为你规划中…")
+                    Text("规划中…")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(inkMuted)
                         .lineLimit(1)
@@ -632,11 +613,11 @@ public struct AIChatView: View {
                 .frame(height: 52)
                 .background(Color.white)
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color(hex: 0xE3EBE6), lineWidth: 1))
+                .overlay(Capsule().stroke(AppColor.borderSubtle, lineWidth: 1))
                 .shadow(color: inkPrimary.opacity(0.06), radius: 10, x: 0, y: 3)
             } else if isVoiceBarMode && vm.inputText.isEmpty && !isInputFocused {
                 HStack(spacing: 10) {
-                    Text(isHoldingVoice ? (isCancelingVoice ? "松开取消" : "松开发送") : "说说你的旅行想法…")
+                    Text(isHoldingVoice ? (isCancelingVoice ? "取消中" : "聆听中") : "说说你的旅行想法…")
                         .font(.system(size: 15, weight: isHoldingVoice ? .semibold : .medium))
                         .foregroundStyle(isHoldingVoice ? .white : inkMuted)
                         .lineLimit(1)
@@ -655,10 +636,7 @@ public struct AIChatView: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(brandDark)
                         } else {
-                            Image("home_ai_mic")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 40, height: 40)
+                            VoiceGlow()
                                 .allowsHitTesting(false)
                         }
                     }
@@ -669,22 +647,25 @@ public struct AIChatView: View {
                 .background(
                     isHoldingVoice
                         ? AnyShapeStyle(
-                            LinearGradient(
-                                colors: [Color(hex: 0x6F7BF7), Color(hex: 0x21796C)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
+                            AppColor.aiGradient01
                         )
                         : AnyShapeStyle(Color.white)
                 )
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
-                        .stroke(isHoldingVoice ? Color.clear : Color(hex: 0xE3EBE6), lineWidth: 1)
+                        .stroke(isHoldingVoice ? Color.clear : AppColor.borderSubtle, lineWidth: 1)
                 )
                 .shadow(color: inkPrimary.opacity(0.07), radius: 12, x: 0, y: 4)
                 .contentShape(Capsule())
                 .gesture(holdToSpeakGesture(allowTapToSwitchToText: true))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("输入旅行想法")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction {
+                    isVoiceBarMode = false
+                    isInputFocused = true
+                }
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("说说你的旅行想法…", text: $vm.inputText, axis: .vertical)
@@ -704,10 +685,7 @@ public struct AIChatView: View {
                                 isVoiceBarMode = true
                             }
                         } label: {
-                            Image("home_ai_mic")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 38, height: 38)
+                            VoiceGlow()
                         }
                         .buttonStyle(.plain)
                         .padding(.trailing, 6)
@@ -717,11 +695,12 @@ public struct AIChatView: View {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(.white)
-                                .frame(width: 38, height: 38)
+                                .frame(width: 44, height: 44)
                                 .background(brandDark)
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("发送")
                         .disabled(vm.isSending)
                         .padding(.trailing, 6)
                         .padding(.bottom, 6)
@@ -732,7 +711,7 @@ public struct AIChatView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .stroke(Color(hex: 0xE3EBE6), lineWidth: 1)
+                        .stroke(AppColor.borderSubtle, lineWidth: 1)
                 )
                 .shadow(color: inkPrimary.opacity(0.07), radius: 12, x: 0, y: 4)
             }
@@ -752,7 +731,6 @@ public struct AIChatView: View {
                         isHoldingVoice = true
                     }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    speechManager.startListening()
                 }
                 let shouldCancel = value.translation.height < -55
                 if shouldCancel != isCancelingVoice {
@@ -765,7 +743,6 @@ public struct AIChatView: View {
             .onEnded { _ in
                 let elapsed = Date().timeIntervalSince(holdStartedAt ?? Date())
                 let canceled = isCancelingVoice
-                speechManager.stopListening()
                 let captured = speechManager.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
 
                 withAnimation(.easeOut(duration: 0.16)) {
@@ -881,7 +858,16 @@ public struct AIChatView: View {
 
 private struct ConversationHistorySheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
     let conversations: [ConversationItem]
+
+    private var results: [ConversationItem] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return conversations.filter {
+            term.isEmpty || $0.title.localizedCaseInsensitiveContains(term)
+                || ($0.routePreview?.localizedCaseInsensitiveContains(term) ?? false)
+        }
+    }
     let isLoading: Bool
     let activeConversationId: String?
     let onNewChat: () -> Void
@@ -896,12 +882,12 @@ private struct ConversationHistorySheet: View {
                         ProgressView()
                         Spacer()
                     }
-                } else if conversations.isEmpty {
-                    Text("暂无历史对话")
+                } else if results.isEmpty {
+                    Text(query.isEmpty ? "暂无历史对话" : "未找到对话")
                         .font(AppFont.bodyMd)
                         .foregroundStyle(AppColor.textSecondary)
                 } else {
-                    ForEach(conversations) { item in
+                    ForEach(results) { item in
                         Button {
                             onSelect(item)
                         } label: {
@@ -927,6 +913,7 @@ private struct ConversationHistorySheet: View {
                     }
                 }
             }
+            .searchable(text: $query, prompt: "搜索对话")
             .navigationTitle("历史对话")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -973,7 +960,10 @@ private struct PlanCandidateListSection: View {
                 return plan.payload.legs.contains { $0.mode == "FLIGHT" }
             }
             if selectedFilter == "HSR" {
-                return plan.payload.legs.contains { $0.mode == "RAIL" }
+                return plan.payload.legs.contains { ["HSR", "RAIL"].contains($0.mode.uppercased()) }
+            }
+            if selectedFilter == "DRIVE" {
+                return plan.payload.legs.contains { $0.mode.uppercased() == "DRIVE" }
             }
             if selectedFilter == "TRANSFER" {
                 return plan.payload.transferCount > 0 || plan.payload.legs.count > 2
@@ -983,7 +973,7 @@ private struct PlanCandidateListSection: View {
             }
             return false
         }
-        return matched.isEmpty ? plans : matched
+        return matched
     }
 
     private var visiblePlans: [PlanCandidate] {
@@ -1000,19 +990,19 @@ private struct PlanCandidateListSection: View {
                 HStack(spacing: 4) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0x7A66CC))
+                        .foregroundStyle(AppColor.onLavenderContainer)
                     Text("轻旅 AI 为你定制")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0x7A66CC))
+                        .foregroundStyle(AppColor.onLavenderContainer)
                 }
                 Text("\(plans.count) 种出发的可能")
                     .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(Color(hex: 0x192D35))
+                    .foregroundStyle(AppColor.textPrimary)
 
                 if let first = plans.first {
                     Text("\(first.payload.totalDays)天\(first.payload.totalNights)晚 · \(first.payload.routeSummary)")
                         .font(.system(size: 14, weight: .regular))
-                        .foregroundStyle(Color(hex: 0x63786F))
+                        .foregroundStyle(AppColor.textSecondary)
                         .lineLimit(1)
                 }
             }
@@ -1022,13 +1012,13 @@ private struct PlanCandidateListSection: View {
             HStack(alignment: .center) {
                 Text("为你推荐")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color(hex: 0x192D35))
+                    .foregroundStyle(AppColor.textPrimary)
 
                 Spacer()
 
                 if plans.count >= 2 {
                     Button {
-                        onOpenAllPlans(filteredPlans)
+                        onOpenAllPlans(filteredPlans.count >= 2 ? filteredPlans : plans)
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "rectangle.split.2x1")
@@ -1036,7 +1026,7 @@ private struct PlanCandidateListSection: View {
                             Text("对比方案")
                                 .font(.system(size: 14, weight: .semibold))
                         }
-                        .foregroundStyle(Color(hex: 0x21796C))
+                        .foregroundStyle(AppColor.secondary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1056,14 +1046,14 @@ private struct PlanCandidateListSection: View {
                                     .font(.system(size: 13, weight: .semibold))
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
-                                    .foregroundStyle(active ? .white : Color(hex: 0x192D35))
+                                    .foregroundStyle(active ? .white : AppColor.textPrimary)
                                     .padding(.horizontal, 14)
-                                    .frame(height: 36)
-                                    .background(active ? Color(hex: 0x21796C) : Color.white)
+                                    .frame(minHeight: 44)
+                                    .background(active ? AppColor.secondary : Color.white)
                                     .clipShape(Capsule())
                                     .overlay(
                                         Capsule()
-                                            .stroke(active ? Color.clear : Color(hex: 0xE3EBE6), lineWidth: 1)
+                                            .stroke(active ? Color.clear : AppColor.borderSubtle, lineWidth: 1)
                                     )
                             }
                             .buttonStyle(.plain)
@@ -1073,6 +1063,15 @@ private struct PlanCandidateListSection: View {
                 }
             }
 
+            if visiblePlans.isEmpty {
+                ContentUnavailableView {
+                    Label("没有匹配的方案", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    EmptyView()
+                } actions: {
+                    Button("查看全部") { selectedFilter = "ALL" }
+                }
+            }
             ForEach(Array(visiblePlans.enumerated()), id: \.element.id) { idx, plan in
                 let globalIndex = (plans.firstIndex(where: { $0.id == plan.id }) ?? idx) + 1
                 PlanCandidateCardView(
@@ -1122,7 +1121,7 @@ private struct TravelConditionEditSheet: View {
     @State private var travelers: Int = 1
     @State private var budgetText: String = ""
 
-    private let brandDark = Color(hex: 0x21796C)
+    private let brandDark = AppColor.primary
 
     var body: some View {
         NavigationStack {

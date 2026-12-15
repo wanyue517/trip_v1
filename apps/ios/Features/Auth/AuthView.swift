@@ -65,7 +65,7 @@ public struct AuthView: View {
                     // 3. V2.1 Mandatory Below-Banner Editorial Travel Headline
                     VStack(alignment: .leading, spacing: 6) {
                         Text(isRegisterMode ? "激活你的轻旅账号" : "出发，去见更大的世界")
-                            .font(.system(size: 26, weight: .bold))
+                            .font(AppFont.hero)
                             .foregroundStyle(AppColor.textPrimary)
                             .contentShape(Rectangle())
                             .onTapGesture { handleSecretTap() }
@@ -376,7 +376,7 @@ public struct ServerConfigSheet: View {
                         Task { await probeServer() }
                     } label: {
                         HStack {
-                            Text("测试连接并检测 AI / 地图能力")
+                            Text("测试连接")
                             Spacer()
                             if isProbing { ProgressView() }
                         }
