@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Data
@@ -15,7 +16,11 @@ public class KbCityGuideEntry {
     private Long cityId;
     private String cityCode;
     private String cityName;
-    private String category; // SPOT, FOOD, REST, HOTEL_ZONE
+    private String externalId;
+    private String category;       // Legacy: SPOT, FOOD, REST, HOTEL_ZONE
+    private String poiType;        // SCENIC, CULTURE, LANDMARK, PARK, DISTRICT, EXPERIENCE, FOOD_LANDMARK, ANCHOR
+    private String bestTimeSlot;   // MORNING, LUNCH, AFTERNOON, EVENING, DINNER, NIGHT, ANY
+    private BigDecimal baseScore;
     private String title;
     private String summary;
     private String imageUrl;
@@ -26,6 +31,8 @@ public class KbCityGuideEntry {
     private Integer durationMin;
     private Double latitude;
     private Double longitude;
+    private String closedRulesJson;
+    private String lockedFieldsJson;
     private Boolean recommended;
     private Integer sortOrder;
     private String source;

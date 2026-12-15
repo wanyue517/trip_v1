@@ -350,7 +350,7 @@ public struct CityGuideView: View {
                     Text(item.startsAt ?? "待定")
                         .font(AppFont.monoMd)
                         .foregroundStyle(AppColor.primary)
-                    AppTag(typeLabel(item.type), tone: typeTone(item.type))
+                    AppTag(poiTypeDisplayLabel(item), tone: typeTone(item.type))
                     if item.locked {
                         AppTag("已锁定", icon: "lock.fill", tone: .warning)
                     }
@@ -360,6 +360,16 @@ public struct CityGuideView: View {
                         .foregroundStyle(AppColor.textTertiary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
+                }
+
+                if let badges = item.tags, !badges.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(badges.prefix(4)) { badge in
+                                AppTag(badge.label, tone: badgeTone(badge))
+                            }
+                        }
+                    }
                 }
 
                 // V2.1 S21: Left info + Right 88×65 thumbnail for SPOT/FOOD (nil for HOTEL/TRANSPORT)
@@ -522,6 +532,39 @@ public struct CityGuideView: View {
                 }
             }
         }
+    }
+
+    private func poiTypeDisplayLabel(_ item: PlanItem) -> String {
+        if let poiType = item.poiType?.uppercased(), !poiType.isEmpty {
+            switch poiType {
+            case "SCENIC": return "景区"
+            case "CULTURE": return "展馆"
+            case "LANDMARK": return "地标"
+            case "PARK": return "公园"
+            case "DISTRICT": return "街区"
+            case "EXPERIENCE": return "体验"
+            case "FOOD_LANDMARK": return "美食打卡"
+            case "ANCHOR": return item.type.uppercased() == "HOTEL" ? "住宿" : "交通"
+            default: break
+            }
+        }
+        return typeLabel(item.type)
+    }
+
+    private func badgeTone(_ badge: PlanItemTagBadge) -> AppTagTone {
+        if badge.polarity == "NEGATIVE_SOFT" || badge.polarity == "HARD_BLOCK" || badge.color == "rose" {
+            return .warning
+        }
+        if badge.color == "emerald" {
+            return .success
+        }
+        if badge.color == "amber" {
+            return .warning
+        }
+        if badge.color == "sky" {
+            return .primary
+        }
+        return .secondary
     }
 
     private func typeLabel(_ type: String) -> String {

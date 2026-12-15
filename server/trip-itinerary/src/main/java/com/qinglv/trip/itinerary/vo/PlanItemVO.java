@@ -3,6 +3,8 @@ package com.qinglv.trip.itinerary.vo;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 @Builder
 public class PlanItemVO {
@@ -10,6 +12,7 @@ public class PlanItemVO {
     private String itemKey;
     private int seq;
     private String type;
+    private String poiType;
     private String title;
     private String placeRef;
     private String startsAt;
@@ -18,8 +21,18 @@ public class PlanItemVO {
     private String ticketInfo;
     private String openHoursStatus;
     private String notes;
+    private List<TagBadgeVO> tags;
     private Double latitude;
     private Double longitude;
     private boolean locked;
     private boolean optionalItem;
+
+    @Data
+    @Builder
+    public static class TagBadgeVO {
+        private String code;
+        private String label;
+        private String color;
+        private String polarity;
+    }
 }

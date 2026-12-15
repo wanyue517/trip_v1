@@ -14,6 +14,7 @@ public class PlanItem {
     private String itemKey;
     private Integer seq;
     private String type; // SPOT, FOOD, REST, HOTEL
+    private String poiType; // SCENIC, CULTURE, LANDMARK, PARK, DISTRICT, EXPERIENCE, FOOD_LANDMARK, ANCHOR
     private String title;
     private String placeRef;
     private String startsAt;
@@ -22,6 +23,7 @@ public class PlanItem {
     private String ticketInfo;
     private String openHoursStatus;
     private String notes;
+    private String tagsJson; // JSON array of display tag badges: [{"code","label","color","polarity"}]
     private Double latitude;
     private Double longitude;
     private Boolean locked;

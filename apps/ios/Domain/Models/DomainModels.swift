@@ -696,16 +696,14 @@ public extension TripDetail {
     func navigationTarget(for stop: CityStopItem) -> NavigationTarget {
         if stop.role == "ORIGIN",
            let outLeg = legs.first(where: { $0.fromNodeKey == stop.nodeKey }),
-           let hub = outLeg.fromStation, !hub.isEmpty {
-            let lat = outLeg.fromHubLat ?? stop.latitude
-            let lng = outLeg.fromHubLng ?? stop.longitude
+           let hub = outLeg.fromStation, !hub.isEmpty,
+           let lat = outLeg.fromHubLat, let lng = outLeg.fromHubLng {
             let sub = outLeg.fromAccessMin.map { "出发枢纽 · 市内约\($0)分" } ?? "出发枢纽"
             return NavigationTarget(name: hub, subtitle: sub, latitude: lat, longitude: lng)
         }
         if let inLeg = legs.first(where: { $0.toNodeKey == stop.nodeKey }),
-           let hub = inLeg.toStation, !hub.isEmpty {
-            let lat = inLeg.toHubLat ?? stop.latitude
-            let lng = inLeg.toHubLng ?? stop.longitude
+           let hub = inLeg.toStation, !hub.isEmpty,
+           let lat = inLeg.toHubLat, let lng = inLeg.toHubLng {
             let sub = inLeg.toAccessMin.map { "到达枢纽 · 进城约\($0)分" } ?? "到达枢纽"
             return NavigationTarget(name: hub, subtitle: sub, latitude: lat, longitude: lng)
         }
@@ -737,12 +735,21 @@ public struct DayPlan: Codable, Identifiable {
     public var items: [PlanItem]
 }
 
+public struct PlanItemTagBadge: Codable, Hashable, Identifiable {
+    public var id: String { "\(code)_\(label)" }
+    public let code: String
+    public let label: String
+    public let color: String?
+    public let polarity: String?
+}
+
 public struct PlanItem: Codable, Identifiable {
     public var id: String { itemId }
     public let itemId: String
     public let itemKey: String
     public var seq: Int
     public let type: String // SPOT, FOOD, REST, HOTEL
+    public let poiType: String? // SCENIC, CULTURE, LANDMARK, PARK, DISTRICT, EXPERIENCE, FOOD_LANDMARK, ANCHOR
     public let title: String
     public let placeRef: String?
     public let startsAt: String?
@@ -751,10 +758,51 @@ public struct PlanItem: Codable, Identifiable {
     public let ticketInfo: String?
     public let openHoursStatus: String?
     public let notes: String?
+    public let tags: [PlanItemTagBadge]?
     public let latitude: Double?
     public let longitude: Double?
     public var locked: Bool
     public let optionalItem: Bool
+
+    public init(
+        itemId: String,
+        itemKey: String,
+        seq: Int,
+        type: String,
+        poiType: String? = nil,
+        title: String,
+        placeRef: String? = nil,
+        startsAt: String? = nil,
+        endsAt: String? = nil,
+        durationMin: Int,
+        ticketInfo: String? = nil,
+        openHoursStatus: String? = nil,
+        notes: String? = nil,
+        tags: [PlanItemTagBadge]? = nil,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        locked: Bool,
+        optionalItem: Bool
+    ) {
+        self.itemId = itemId
+        self.itemKey = itemKey
+        self.seq = seq
+        self.type = type
+        self.poiType = poiType
+        self.title = title
+        self.placeRef = placeRef
+        self.startsAt = startsAt
+        self.endsAt = endsAt
+        self.durationMin = durationMin
+        self.ticketInfo = ticketInfo
+        self.openHoursStatus = openHoursStatus
+        self.notes = notes
+        self.tags = tags
+        self.latitude = latitude
+        self.longitude = longitude
+        self.locked = locked
+        self.optionalItem = optionalItem
+    }
 }
 
 public struct HotelZone: Codable, Identifiable {

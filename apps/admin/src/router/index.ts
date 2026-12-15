@@ -12,6 +12,8 @@ import IntelligenceView from '@/views/IntelligenceView.vue'
 import FeedbackView from '@/views/FeedbackView.vue'
 import SkillsView from '@/views/SkillsView.vue'
 import AiModelsView from '@/views/AiModelsView.vue'
+import PoisView from '@/views/PoisView.vue'
+import TagsView from '@/views/TagsView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -20,6 +22,8 @@ export const router = createRouter({
     { path: '/', name: 'dashboard', component: DashboardView },
     { path: '/cities', name: 'cities', component: CitiesView },
     { path: '/cities/:id', name: 'city-detail', component: CityDetailView },
+    { path: '/pois', name: 'pois', component: PoisView },
+    { path: '/tags', name: 'tags', component: TagsView },
     { path: '/themes', name: 'themes', component: ThemesView },
     { path: '/banners', name: 'banners', component: BannersView },
     { path: '/kb', name: 'kb', component: KnowledgeBaseView },

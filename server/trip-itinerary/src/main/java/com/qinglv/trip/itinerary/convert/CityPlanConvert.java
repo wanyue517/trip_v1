@@ -1,5 +1,7 @@
 package com.qinglv.trip.itinerary.convert;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.qinglv.trip.common.util.JsonCodec;
 import com.qinglv.trip.itinerary.domain.entity.CityStop;
 import com.qinglv.trip.itinerary.domain.entity.DayPlan;
 import com.qinglv.trip.itinerary.domain.entity.HotelZone;
@@ -8,13 +10,17 @@ import com.qinglv.trip.itinerary.vo.CityGuideVO;
 import com.qinglv.trip.itinerary.vo.DayPlanVO;
 import com.qinglv.trip.itinerary.vo.HotelZoneVO;
 import com.qinglv.trip.itinerary.vo.PlanItemVO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
 
 @Component
+@RequiredArgsConstructor
 public class CityPlanConvert {
+
+    private final JsonCodec jsonCodec;
 
     public CityGuideVO toGuideVO(Long tripId, CityStop stop, List<DayPlan> days,
                                  Map<Long, List<PlanItem>> itemsByDay, List<HotelZone> zones) {
@@ -52,6 +58,7 @@ public class CityPlanConvert {
                 .itemKey(item.getItemKey())
                 .seq(item.getSeq())
                 .type(item.getType())
+                .poiType(item.getPoiType())
                 .title(item.getTitle())
                 .placeRef(item.getPlaceRef())
                 .startsAt(item.getStartsAt())
@@ -60,11 +67,23 @@ public class CityPlanConvert {
                 .ticketInfo(item.getTicketInfo())
                 .openHoursStatus(item.getOpenHoursStatus())
                 .notes(item.getNotes())
+                .tags(parseTags(item.getTagsJson()))
                 .latitude(item.getLatitude())
                 .longitude(item.getLongitude())
                 .locked(Boolean.TRUE.equals(item.getLocked()))
                 .optionalItem(Boolean.TRUE.equals(item.getOptionalItem()))
                 .build();
+    }
+
+    private List<PlanItemVO.TagBadgeVO> parseTags(String tagsJson) {
+        if (tagsJson == null || tagsJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            return jsonCodec.fromJson(tagsJson, new TypeReference<>() {});
+        } catch (Exception ignored) {
+            return List.of();
+        }
     }
 
     public HotelZoneVO toZoneVO(HotelZone zone) {

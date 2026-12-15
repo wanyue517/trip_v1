@@ -13,7 +13,9 @@ import {
   Cpu,
   Bot,
   LogOut,
-  Compass
+  Compass,
+  Landmark,
+  Tags
 } from 'lucide-vue-next'
 import { setAccessToken } from '@/lib/api'
 import Button from '@/components/ui/Button.vue'
@@ -26,6 +28,8 @@ const isPublic = computed(() => Boolean(route.meta.public))
 const navItems = [
   { to: '/', label: '概览', icon: LayoutDashboard },
   { to: '/cities', label: '城市中心', icon: Building2 },
+  { to: '/pois', label: '景点管理', icon: Landmark },
+  { to: '/tags', label: '标签与规则', icon: Tags },
   { to: '/themes', label: '旅程主题', icon: Palette },
   { to: '/banners', label: '首页横幅', icon: ImageIcon },
   { to: '/kb', label: '城市知识库', icon: MapPin },

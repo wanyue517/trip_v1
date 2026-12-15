@@ -191,6 +191,121 @@ export interface AdminThemeRow {
   cityIds: Array<number | string>
 }
 
+export interface TagContextRule {
+  when: Record<string, string[]>
+  scoreDelta: number
+  badge?: string
+}
+
+export interface AdminTagItem {
+  id: string
+  tagCode: string
+  tagName: string
+  category: string
+  scope: 'CITY' | 'POI' | 'BOTH' | string
+  polarity: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE_SOFT' | 'HARD_BLOCK' | string
+  defaultScoreDelta: number
+  decayHalfLifeDays?: number | null
+  badgeColor: string
+  isDynamic: boolean
+  synonyms: string[]
+  contextRules: TagContextRule[]
+  enabled: boolean
+}
+
+export interface PoiClosedRule {
+  weekdays?: number[]
+  months?: number[]
+  excludeHolidays?: boolean
+}
+
+export interface AdminPoiTagRel {
+  tagId: string
+  tagCode: string
+  tagName: string
+  polarity: string
+  badgeColor: string
+  baseWeight?: number | null
+  effectiveWeight?: number | null
+  validFrom?: string | null
+  validUntil?: string | null
+  lastRefreshedAt?: string | null
+  source?: string
+  lockedByAdmin: boolean
+  note?: string | null
+}
+
+export interface AdminPoiItem {
+  id: string
+  cityId?: string | null
+  cityCode?: string
+  cityName: string
+  externalId?: string | null
+  category?: string
+  poiType: string
+  bestTimeSlot: string
+  baseScore: number
+  title: string
+  summary?: string | null
+  imageUrl?: string | null
+  priceRange?: string | null
+  transitConvenience?: string | null
+  ticketInfo?: string | null
+  openHoursStatus?: string | null
+  durationMin?: number
+  latitude?: number | null
+  longitude?: number | null
+  closedRules?: PoiClosedRule | null
+  lockedFields: string[]
+  recommended: boolean
+  sortOrder?: number
+  source?: string
+  enabled: boolean
+  updatedAt?: string | null
+  tags: AdminPoiTagRel[]
+}
+
+export interface PoiImportRowDiff {
+  rowIndex: number
+  action: 'INSERT' | 'UPDATE' | 'SKIP' | 'CONFLICT_SUSPECT' | 'FAILED' | string
+  matchedPoiId?: string | null
+  cityName?: string | null
+  title?: string | null
+  poiType?: string | null
+  changes: string[]
+  lockedSkips: string[]
+  message: string
+}
+
+export interface PoiImportPreview {
+  format: string
+  fileName: string
+  mergeMode: string
+  totalRows: number
+  insertCount: number
+  updateCount: number
+  skipCount: number
+  conflictCount: number
+  failedCount: number
+  rows: PoiImportRowDiff[]
+}
+
+export interface PoiImportBatch {
+  id: string
+  batchNo: string
+  format: string
+  fileName: string
+  mergeMode: string
+  status: string
+  totalRows: number
+  insertedCount: number
+  updatedCount: number
+  skippedCount: number
+  failedCount: number
+  createdAt?: string | null
+  rolledBackAt?: string | null
+}
+
 const TOKEN_KEY = 'trip_admin_token'
 const BASE_URL_KEY = 'trip_admin_base_url'
 const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'https://trip.prixz.fun'
@@ -226,6 +341,32 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
     headers
+  })
+
+  if (res.status === 401) {
+    setAccessToken(null)
+    window.location.hash = '#/login'
+    throw new Error('登录已失效')
+  }
+
+  const json = (await res.json()) as ApiResponse<T>
+  if (!res.ok || json.code !== 0) {
+    throw new Error(json.message || `请求失败 (${res.status})`)
+  }
+  return json.data
+}
+
+async function requestForm<T>(path: string, formData: FormData): Promise<T> {
+  const token = getAccessToken()
+  const headers = new Headers()
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
+    method: 'POST',
+    headers,
+    body: formData
   })
 
   if (res.status === 401) {
@@ -476,5 +617,138 @@ export const adminApi = {
     return request<void>(`/api/v1/admin/ai-models/${id}`, {
       method: 'DELETE'
     })
+  },
+
+  listTags(params?: { scope?: string; polarity?: string; keyword?: string }) {
+    const qs = new URLSearchParams()
+    if (params?.scope) qs.set('scope', params.scope)
+    if (params?.polarity) qs.set('polarity', params.polarity)
+    if (params?.keyword) qs.set('keyword', params.keyword)
+    const s = qs.toString()
+    return request<AdminTagItem[]>(`/api/v1/admin/tags${s ? `?${s}` : ''}`)
+  },
+
+  createTag(payload: Partial<AdminTagItem>) {
+    return request<AdminTagItem>('/api/v1/admin/tags', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  updateTag(id: string, payload: Partial<AdminTagItem>) {
+    return request<AdminTagItem>(`/api/v1/admin/tags/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  deleteTag(id: string) {
+    return request<void>(`/api/v1/admin/tags/${id}`, { method: 'DELETE' })
+  },
+
+  listPois(params?: {
+    cityId?: string
+    poiType?: string
+    tagCode?: string
+    polarity?: string
+    enabled?: string
+    keyword?: string
+  }) {
+    const qs = new URLSearchParams()
+    if (params?.cityId) qs.set('cityId', params.cityId)
+    if (params?.poiType) qs.set('poiType', params.poiType)
+    if (params?.tagCode) qs.set('tagCode', params.tagCode)
+    if (params?.polarity) qs.set('polarity', params.polarity)
+    if (params?.enabled) qs.set('enabled', params.enabled)
+    if (params?.keyword) qs.set('keyword', params.keyword)
+    const s = qs.toString()
+    return request<AdminPoiItem[]>(`/api/v1/admin/pois${s ? `?${s}` : ''}`)
+  },
+
+  createPoi(payload: Record<string, unknown>) {
+    return request<AdminPoiItem>('/api/v1/admin/pois', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  updatePoi(id: string, payload: Record<string, unknown>) {
+    return request<AdminPoiItem>(`/api/v1/admin/pois/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  batchUpdatePoiTags(payload: {
+    poiIds: number[]
+    addTagCodes?: string[]
+    removeTagCodes?: string[]
+    enabled?: boolean
+    lockByAdmin?: boolean
+    validFrom?: string
+    validUntil?: string
+    note?: string
+  }) {
+    return request<{ affected: number }>('/api/v1/admin/pois/batch-tags', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  deletePoi(id: string) {
+    return request<void>(`/api/v1/admin/pois/${id}`, { method: 'DELETE' })
+  },
+
+  previewPoiFile(file: File, mergeMode: 'PATCH' | 'SYNC') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('mergeMode', mergeMode)
+    return requestForm<PoiImportPreview>('/api/v1/admin/pois/import/preview', fd)
+  },
+
+  previewPoiJson(rawJson: string, mergeMode: 'PATCH' | 'SYNC') {
+    return request<PoiImportPreview>(`/api/v1/admin/pois/import/preview-json?mergeMode=${mergeMode}`, {
+      method: 'POST',
+      body: rawJson
+    })
+  },
+
+  commitPoiFile(file: File, mergeMode: 'PATCH' | 'SYNC') {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('mergeMode', mergeMode)
+    return requestForm<PoiImportBatch>('/api/v1/admin/pois/import/commit', fd)
+  },
+
+  commitPoiJson(rawJson: string, mergeMode: 'PATCH' | 'SYNC') {
+    return request<PoiImportBatch>(`/api/v1/admin/pois/import/commit-json?mergeMode=${mergeMode}`, {
+      method: 'POST',
+      body: rawJson
+    })
+  },
+
+  listImportBatches() {
+    return request<PoiImportBatch[]>('/api/v1/admin/pois/import/batches')
+  },
+
+  rollbackImportBatch(batchId: string) {
+    return request<PoiImportBatch>(`/api/v1/admin/pois/import/batches/${batchId}/rollback`, {
+      method: 'POST'
+    })
+  },
+
+  async downloadPoiTemplate() {
+    const token = getAccessToken()
+    const headers = new Headers()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    const res = await fetch(`${getApiBaseUrl()}/api/v1/admin/pois/import/template`, { headers })
+    if (!res.ok) throw new Error('模板下载失败')
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'poi-import-template.xlsx'
+    a.click()
+    URL.revokeObjectURL(url)
   }
 }
