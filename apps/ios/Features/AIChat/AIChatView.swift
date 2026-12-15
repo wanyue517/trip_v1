@@ -19,6 +19,7 @@ public struct AIChatView: View {
 
     @State private var didBootstrapPrompt = false
     @State private var showHistorySheet = false
+    @State private var showConditionEditSheet = false
     @State private var pendingConflictPlan: PlanCandidate?
     @State private var conflictAlertMessage: String?
     @State private var showTripConflictAlert = false
@@ -184,6 +185,16 @@ public struct AIChatView: View {
             )
             .compactFormSheet(height: 420)
         }
+        .sheet(isPresented: $showConditionEditSheet) {
+            TravelConditionEditSheet(
+                defaultOrigin: appState.currentCity.isEmpty ? "西安" : appState.currentCity,
+                routeSummary: vm.routeHeaderSummary
+            ) { prompt in
+                showConditionEditSheet = false
+                Task { await vm.sendUserText(prompt) }
+            }
+            .compactFormSheet(height: 460)
+        }
         .alert("存在冲突的行程", isPresented: $showTripConflictAlert) {
             Button("取消", role: .cancel) {
                 pendingConflictPlan = nil
@@ -343,23 +354,39 @@ public struct AIChatView: View {
                 }
             }
 
-            // Quiet tonal route summary strip
-            if !vm.latestPlans.isEmpty {
-                HStack {
-                    Text(vm.routeHeaderSummary)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(inkPrimary)
-                        .lineLimit(1)
-                    Spacer()
-                    Text(vm.constraintHeaderSummary)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(inkMuted)
-                        .lineLimit(1)
+            // Always-accessible clickable condition bar once conversation starts (`05-edit.png`)
+            if hasUserMessages {
+                Button {
+                    showConditionEditSheet = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "mappin.and.ellipse")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(brandDark)
+                        Text(vm.routeHeaderSummary.isEmpty ? "自定义出行条件" : vm.routeHeaderSummary)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        if !vm.constraintHeaderSummary.isEmpty {
+                            Text(vm.constraintHeaderSummary)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(inkMuted)
+                                .lineLimit(1)
+                        }
+                        Text("修改")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(brandDark)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(brandDark)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color(hex: 0xEDF3EF))
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color(hex: 0xEDF3EF))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
@@ -1079,5 +1106,87 @@ private struct PlanCandidateListSection: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+}
+
+private struct TravelConditionEditSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let defaultOrigin: String
+    let routeSummary: String
+    let onApply: (String) -> Void
+
+    @State private var origin: String = ""
+    @State private var destinations: String = ""
+    @State private var days: Int = 5
+    @State private var travelers: Int = 1
+    @State private var budgetText: String = ""
+
+    private let brandDark = Color(hex: 0x21796C)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("出发与目的地") {
+                    TextField("出发城市（如 西安）", text: $origin)
+                    TextField("想去城市（多个用空格或顿号隔开）", text: $destinations)
+                }
+
+                Section("时间与人数") {
+                    Stepper("游玩天数：\(days) 天", value: $days, in: 1...20)
+                    Stepper("出行人数：\(travelers) 人", value: $travelers, in: 1...12)
+                    TextField("预算上限（元，可选）", text: $budgetText)
+                        .keyboardType(.numberPad)
+                }
+
+                Section {
+                    Button {
+                        applyChanges()
+                    } label: {
+                        Text("更新条件并重新规划")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(brandDark)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                    .listRowBackground(Color.clear)
+                    .buttonStyle(.plain)
+                }
+            }
+            .navigationTitle("调整出行条件")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .onAppear {
+                if origin.isEmpty { origin = defaultOrigin }
+                if destinations.isEmpty && !routeSummary.isEmpty {
+                    let parts = routeSummary.components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces) }
+                    if parts.count >= 2 {
+                        origin = parts.first ?? defaultOrigin
+                        destinations = parts.dropFirst().joined(separator: "、")
+                    }
+                }
+            }
+        }
+    }
+
+    private func applyChanges() {
+        var clauses: [String] = []
+        let cleanOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDest = destinations.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanOrigin.isEmpty { clauses.append("从\(cleanOrigin)出发") }
+        if !cleanDest.isEmpty { clauses.append("去\(cleanDest)") }
+        clauses.append("玩\(days)天")
+        clauses.append("\(travelers)人出行")
+        if let budget = Int(budgetText.trimmingCharacters(in: .whitespacesAndNewlines)), budget > 0 {
+            clauses.append("预算\(budget)元以内")
+        }
+        onApply("修改出行条件：" + clauses.joined(separator: "，") + "，请重新规划")
     }
 }

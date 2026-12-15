@@ -2,8 +2,11 @@ package com.qinglv.trip.planning.skill;
 
 import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
+import com.qinglv.trip.planning.domain.entity.KbTagDict;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.service.CityFeasibilityEvaluator;
 import com.qinglv.trip.planning.service.CityMasterService;
+import com.qinglv.trip.planning.service.CityTagDiscoveryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -47,6 +50,8 @@ public class AgentIntentRouter {
     private final AgentSkillRegistry registry;
     private final ModelGateway modelGateway;
     private final CityMasterService cityMasterService;
+    private final CityTagDiscoveryService cityTagDiscoveryService;
+    private final CityFeasibilityEvaluator cityFeasibilityEvaluator;
 
     public RouteDecision route(AgentSkill.SkillContext ctx) {
         String text = ctx.getLatestUserText() == null ? "" : ctx.getLatestUserText().trim();
@@ -74,6 +79,16 @@ public class AgentIntentRouter {
                         null,
                         merged.getDays() + " 天时间去偏远长途目的地，光往返交通就会占掉大部分时间，建议拉长天数或换高铁直达周边："
                 );
+            }
+        }
+
+        // 3b. Geographic split warning for multi-city selections (e.g. "新疆 + 南京") — non-blocking, user can override!
+        boolean userInsists = text.contains("仍然") || text.contains("坚持") || text.contains("照样")
+                || (hasWidget && Boolean.TRUE.equals(ctx.getWidgetResponse().get("ignoreFeasibilityWarning")));
+        if (!userInsists && merged.getMustVisit() != null && merged.getMustVisit().size() >= 2) {
+            var splitWarn = cityFeasibilityEvaluator.evaluateGeographicSplitWarning(merged.getMustVisit(), merged.getDays());
+            if (splitWarn.isPresent()) {
+                return new RouteDecision("SKILL_FEASIBILITY_CHECK", null, splitWarn.get());
             }
         }
 
@@ -109,8 +124,13 @@ public class AgentIntentRouter {
                 }
             }
 
-            // 4b. Open-ended theme/vibe/coastal discovery (e.g. "我想去沿海城市旅游有什么推荐吗")
+            // 4b. Open-ended dynamic tag & theme discovery (DB kb_tag_dict + synonyms + AI semantic fallback)
             if (merged.getMustVisit() == null || merged.getMustVisit().isEmpty()) {
+                List<KbTagDict> matchedTags = cityTagDiscoveryService.matchTagsBySynonyms(text);
+                if (!matchedTags.isEmpty()) {
+                    String tagLabel = matchedTags.stream().map(KbTagDict::getTagName).limit(2).collect(Collectors.joining("·"));
+                    return new RouteDecision("SKILL_REGION_RECOMMEND", tagLabel, null);
+                }
                 for (Map.Entry<String, List<String>> entry : THEME_DISCOVERY_KEYWORDS.entrySet()) {
                     if (entry.getValue().stream().anyMatch(text::contains)) {
                         return new RouteDecision("SKILL_REGION_RECOMMEND", entry.getKey(), null);

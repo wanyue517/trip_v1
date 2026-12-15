@@ -66,6 +66,7 @@ public class IntentParseService {
     private final MapGateway mapGateway;
     private final ModelGateway modelGateway;
     private final CityMasterService cityMasterService;
+    private final ChineseDateHolidayResolver holidayResolver;
     private final ObjectMapper objectMapper;
 
     public TravelIntent parseAndMerge(TravelIntent previous, String text, Map<String, Object> widgetResponse) {
@@ -79,6 +80,15 @@ public class IntentParseService {
             boolean llmApplied = tryApplyLlmExtraction(intent, text);
             if (!llmApplied || intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
                 applyNaturalLanguage(intent, text);
+            }
+            if (intent.getStartDate() == null || intent.getEndDate() == null) {
+                holidayResolver.resolve(text).ifPresent(range -> {
+                    intent.setStartDate(range.startDate().toString());
+                    intent.setEndDate(range.endDate().toString());
+                    if (intent.getDays() == null || intent.getDays() <= 0) {
+                        intent.setDays(range.days());
+                    }
+                });
             }
         }
 

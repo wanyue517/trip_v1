@@ -6,6 +6,7 @@ import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.domain.model.AgentBlock;
 import com.qinglv.trip.planning.service.CityMasterService;
+import com.qinglv.trip.planning.service.CityTagDiscoveryService;
 import com.qinglv.trip.planning.skill.AgentSkill;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,7 @@ public class RegionRecommendSkill implements AgentSkill {
     private final ModelGateway modelGateway;
     private final ObjectMapper objectMapper;
     private final CityMasterService cityMasterService;
+    private final CityTagDiscoveryService cityTagDiscoveryService;
 
     @Override
     public String skillId() {
@@ -61,11 +63,22 @@ public class RegionRecommendSkill implements AgentSkill {
         String origin = context.getMergedIntent().getOrigin() != null
                 ? context.getMergedIntent().getOrigin() : context.getCurrentCity();
 
-        // DB-First: query actual cities belonging to this province from kb_city_profile first!
+        // DB-First: 1) Province cities from kb_city_profile; 2) Dynamic Tag-Graph hybrid recall; 3) LLM / curated fallback
         List<KbCityProfile> dbCities = cityMasterService.findEnabledByProvince(region);
-        List<Map<String, Object>> combos = !dbCities.isEmpty()
-                ? buildCombosFromDbCities(region, dbCities, days)
-                : tryGenerateCombosViaLlm(region, origin, days, context.getLatestUserText());
+        List<Map<String, Object>> combos;
+        if (!dbCities.isEmpty()) {
+            combos = buildCombosFromDbCities(region, dbCities, days);
+        } else {
+            String queryText = context.getLatestUserText() != null && !context.getLatestUserText().isBlank()
+                    ? context.getLatestUserText() : region;
+            var tagDiscovery = cityTagDiscoveryService.discoverCities(queryText, 8);
+            if (tagDiscovery.hasMatches()) {
+                String tagTitle = String.join("·", tagDiscovery.matchedTagNames());
+                combos = buildCombosFromDbCities(tagTitle, tagDiscovery.rankedCities(), days);
+            } else {
+                combos = tryGenerateCombosViaLlm(region, origin, days, context.getLatestUserText());
+            }
+        }
         if (combos.isEmpty()) {
             combos = defaultCombosForRegion(region, days);
         }

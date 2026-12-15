@@ -1,0 +1,133 @@
+package com.qinglv.trip.planning.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qinglv.trip.planning.domain.entity.KbHolidayCalendar;
+import com.qinglv.trip.planning.mapper.KbHolidayCalendarMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Deterministic Chinese natural-language date & public-holiday range resolver.
+ * Handles expressions such as "未来三天", "下周末", "国庆节", "中秋节", "五一", "春节", "清明", "端午", "元旦".
+ */
+@Service
+@RequiredArgsConstructor
+public class ChineseDateHolidayResolver {
+
+    private static final ZoneId CN_ZONE = ZoneId.of("Asia/Shanghai");
+
+    private static final Map<String, String> HOLIDAY_KEYWORDS = new LinkedHashMap<>();
+    static {
+        HOLIDAY_KEYWORDS.put("国庆", "NATIONAL_DAY");
+        HOLIDAY_KEYWORDS.put("十一", "NATIONAL_DAY");
+        HOLIDAY_KEYWORDS.put("中秋", "MID_AUTUMN");
+        HOLIDAY_KEYWORDS.put("五一", "LABOR_DAY");
+        HOLIDAY_KEYWORDS.put("劳动节", "LABOR_DAY");
+        HOLIDAY_KEYWORDS.put("春节", "SPRING_FESTIVAL");
+        HOLIDAY_KEYWORDS.put("过年", "SPRING_FESTIVAL");
+        HOLIDAY_KEYWORDS.put("清明", "QINGMING");
+        HOLIDAY_KEYWORDS.put("端午", "DRAGON_BOAT");
+        HOLIDAY_KEYWORDS.put("元旦", "NEW_YEAR");
+    }
+
+    private static final Pattern RELATIVE_FUTURE_DAYS = Pattern.compile("(?:未来|接下来|最近|这)([一二两三四五六七八九十\\d]{1,2})[天日]");
+
+    private final KbHolidayCalendarMapper holidayMapper;
+
+    public record ResolvedDateRange(LocalDate startDate, LocalDate endDate, int days, String label) {
+    }
+
+    public Optional<ResolvedDateRange> resolve(String text) {
+        if (text == null || text.isBlank()) {
+            return Optional.empty();
+        }
+        LocalDate today = LocalDate.now(CN_ZONE);
+
+        // 1. Chinese public holidays (pick nearest upcoming occurrence)
+        for (Map.Entry<String, String> entry : HOLIDAY_KEYWORDS.entrySet()) {
+            if (text.contains(entry.getKey())) {
+                Optional<KbHolidayCalendar> upcoming = findUpcomingHoliday(entry.getValue(), today);
+                if (upcoming.isPresent()) {
+                    KbHolidayCalendar h = upcoming.get();
+                    return Optional.of(new ResolvedDateRange(
+                            h.getStartDate(), h.getEndDate(), h.getTotalDays(), h.getHolidayName()
+                    ));
+                }
+            }
+        }
+
+        // 2. Relative "未来N天 / 接下来N天"
+        Matcher m = RELATIVE_FUTURE_DAYS.matcher(text);
+        if (m.find()) {
+            int n = parseCnNumber(m.group(1));
+            if (n >= 1 && n <= 30) {
+                LocalDate start = today.plusDays(1);
+                LocalDate end = start.plusDays(n - 1L);
+                return Optional.of(new ResolvedDateRange(start, end, n, "未来" + n + "天"));
+            }
+        }
+
+        // 3. Weekend expressions ("下周末" / "本周末" / "这周末" / "周末")
+        if (text.contains("下周末")) {
+            LocalDate thisSat = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            LocalDate nextSat = thisSat.plusWeeks(1);
+            return Optional.of(new ResolvedDateRange(nextSat, nextSat.plusDays(1), 2, "下周末"));
+        }
+        if (text.contains("本周末") || text.contains("这周末") || text.contains("周末")) {
+            LocalDate sat = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            return Optional.of(new ResolvedDateRange(sat, sat.plusDays(1), 2, "本周末"));
+        }
+
+        // 4. Tomorrow / day after tomorrow
+        if (text.contains("明天")) {
+            LocalDate start = today.plusDays(1);
+            return Optional.of(new ResolvedDateRange(start, start.plusDays(2), 3, "明天出发"));
+        }
+        if (text.contains("后天")) {
+            LocalDate start = today.plusDays(2);
+            return Optional.of(new ResolvedDateRange(start, start.plusDays(2), 3, "后天出发"));
+        }
+
+        return Optional.empty();
+    }
+
+    private Optional<KbHolidayCalendar> findUpcomingHoliday(String holidayCode, LocalDate today) {
+        List<KbHolidayCalendar> list = holidayMapper.selectList(new LambdaQueryWrapper<KbHolidayCalendar>()
+                .eq(KbHolidayCalendar::getHolidayCode, holidayCode)
+                .ge(KbHolidayCalendar::getEndDate, today)
+                .orderByAsc(KbHolidayCalendar::getStartDate));
+        return list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
+    }
+
+    private int parseCnNumber(String token) {
+        if (token == null || token.isBlank()) return 0;
+        try {
+            return Integer.parseInt(token);
+        } catch (NumberFormatException ignored) {
+        }
+        return switch (token) {
+            case "一" -> 1;
+            case "二", "两" -> 2;
+            case "三" -> 3;
+            case "四" -> 4;
+            case "五" -> 5;
+            case "六" -> 6;
+            case "七" -> 7;
+            case "八" -> 8;
+            case "九" -> 9;
+            case "十" -> 10;
+            default -> 0;
+        };
+    }
+}

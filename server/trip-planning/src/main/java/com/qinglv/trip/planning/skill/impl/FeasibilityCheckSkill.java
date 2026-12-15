@@ -51,6 +51,7 @@ public class FeasibilityCheckSkill implements AgentSkill {
                         .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
                         .blockType("FOLLOWUP_SUGGESTIONS")
                         .payload(Map.of("suggestions", List.of(
+                                Map.of("label", "仍然这样规划", "prompt", "我确定都想去，仍然按当前城市规划"),
                                 Map.of("label", "拉长到 6 天", "prompt", "把游玩天数拉长到6天重新规划"),
                                 Map.of("label", "改去高铁2小时周边", "prompt", "改去从出发地高铁2小时内可达的周边城市玩2天")
                         )))
