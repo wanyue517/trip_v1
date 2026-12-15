@@ -90,6 +90,29 @@ public final class TabularPoiRowMapper {
                 row.setClosedRules(new PoiContextScoringEngine.ClosedRule(weekdays, List.of(), true));
             }
         }
+
+        // Support simplified heat-list columns in Excel/CSV: trendTier / heatIndex / trendNote
+        String trendTierRaw = get(cells, headers, "trendtier", "热度档位", "热力档位");
+        Double heatIndex = parseDouble(get(cells, headers, "heatindex", "热度指数"));
+        String trendNote = get(cells, headers, "trendnote", "热点原因", "爆火原因");
+        com.qinglv.trip.itinerary.service.scoring.TrendTier tier =
+                com.qinglv.trip.itinerary.service.scoring.TrendTier.parse(trendTierRaw);
+        if (tier == com.qinglv.trip.itinerary.service.scoring.TrendTier.NORMAL) {
+            removeTags.add("VIRAL_CHECKIN");
+        } else {
+            BigDecimal weight = tier != null
+                    ? tier.weightDecimal()
+                    : (heatIndex != null && heatIndex > 0
+                            ? com.qinglv.trip.itinerary.service.scoring.TrendTier.weightFromHeatIndex(heatIndex)
+                            : null);
+            if (weight != null && weight.doubleValue() > 0) {
+                PoiImportRow.TagSpec viral = new PoiImportRow.TagSpec();
+                viral.setCode("VIRAL_CHECKIN");
+                viral.setWeight(weight);
+                viral.setNote(trendNote);
+                addTags.add(viral);
+            }
+        }
         return row;
     }
 

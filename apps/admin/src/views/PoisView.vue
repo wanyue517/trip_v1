@@ -338,6 +338,16 @@ async function applyBatchTag(mode: 'add' | 'remove') {
   await loadPois()
 }
 
+async function onQuickTrendChange(item: AdminPoiItem, tier: string) {
+  try {
+    const updated = await adminApi.setPoiTrendTier(item.id, { trendTier: tier })
+    const idx = pois.value.findIndex((p) => p.id === item.id)
+    if (idx >= 0) pois.value[idx] = updated
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : '更新热度档位失败'
+  }
+}
+
 // Import Logic
 async function openImport() {
   previewData.value = null
@@ -476,6 +486,7 @@ onMounted(async () => {
               <th class="w-8 px-3 py-3"></th>
               <th class="px-3 py-3">景点 / 城市</th>
               <th class="px-3 py-3">分类 / 时段</th>
+              <th class="px-3 py-3">热度档位</th>
               <th class="px-3 py-3">标签与状态</th>
               <th class="px-3 py-3">闭馆规则</th>
               <th class="px-3 py-3">来源</th>
@@ -500,6 +511,28 @@ onMounted(async () => {
               <td class="px-3 py-3 text-xs">
                 <Badge variant="outline">{{ poiTypeLabel(p.poiType) }}</Badge>
                 <div class="mt-1 text-muted-foreground">{{ p.bestTimeSlot }}</div>
+              </td>
+              <td class="px-3 py-3 text-xs">
+                <select
+                  :value="p.trendTier || 'NORMAL'"
+                  class="h-7 rounded border bg-background px-1.5 text-xs"
+                  :class="
+                    p.trendTier === 'S'
+                      ? 'border-rose-400 text-rose-700 font-semibold'
+                      : p.trendTier === 'A'
+                        ? 'border-amber-400 text-amber-700 font-medium'
+                        : ''
+                  "
+                  @change="onQuickTrendChange(p, ($event.target as HTMLSelectElement).value)"
+                >
+                  <option value="NORMAL">普通</option>
+                  <option value="B">小众升温</option>
+                  <option value="A">近期热门</option>
+                  <option value="S">现象爆火</option>
+                </select>
+                <div v-if="p.effectiveViralScore && p.effectiveViralScore > 0" class="mt-0.5 font-mono text-[11px] text-amber-600">
+                  有效 +{{ p.effectiveViralScore }}
+                </div>
               </td>
               <td class="px-3 py-3">
                 <div class="flex flex-wrap gap-1">

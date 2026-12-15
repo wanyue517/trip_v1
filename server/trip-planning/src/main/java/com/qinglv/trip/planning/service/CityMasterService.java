@@ -55,6 +55,12 @@ public class CityMasterService {
         return findByName(cityName).map(KbCityProfile::getId).orElse(null);
     }
 
+    public List<KbCityProfile> listAllEnabled() {
+        return cityProfileMapper.selectList(new LambdaQueryWrapper<KbCityProfile>()
+                .eq(KbCityProfile::getEnabled, true)
+                .orderByDesc(KbCityProfile::getPopularScore));
+    }
+
     public List<KbCityProfile> findEnabledByProvince(String province) {
         if (province == null || province.isBlank()) {
             return List.of();

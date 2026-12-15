@@ -94,6 +94,15 @@ public class JsonPoiImportParser implements PoiImportParser {
                     }
                 }
                 row.setRemoveTags(removeTags);
+
+                // Support simplified external heat-list fields: trendTier (S/A/B/NORMAL), heatIndex (0..100), trendNote
+                applyTrendShortcut(
+                        textOrNull(n, "trendTier"),
+                        doubleOrNull(n, "heatIndex"),
+                        textOrNull(n, "trendNote"),
+                        addTags,
+                        removeTags
+                );
                 rows.add(row);
             }
             return rows;
@@ -145,5 +154,28 @@ public class JsonPoiImportParser implements PoiImportParser {
         JsonNode v = n.path(field);
         if (v.isMissingNode() || v.isNull()) return null;
         return v.asBoolean();
+    }
+
+    private void applyTrendShortcut(String trendTierRaw, Double heatIndex, String trendNote,
+                                    List<PoiImportRow.TagSpec> addTags, List<String> removeTags) {
+        com.qinglv.trip.itinerary.service.scoring.TrendTier tier =
+                com.qinglv.trip.itinerary.service.scoring.TrendTier.parse(trendTierRaw);
+        if (tier == com.qinglv.trip.itinerary.service.scoring.TrendTier.NORMAL) {
+            removeTags.add("VIRAL_CHECKIN");
+            return;
+        }
+        BigDecimal computedWeight = null;
+        if (tier != null) {
+            computedWeight = tier.weightDecimal();
+        } else if (heatIndex != null && heatIndex > 0) {
+            computedWeight = com.qinglv.trip.itinerary.service.scoring.TrendTier.weightFromHeatIndex(heatIndex);
+        }
+        if (computedWeight != null && computedWeight.doubleValue() > 0) {
+            PoiImportRow.TagSpec viral = new PoiImportRow.TagSpec();
+            viral.setCode("VIRAL_CHECKIN");
+            viral.setWeight(computedWeight);
+            viral.setNote(trendNote);
+            addTags.add(viral);
+        }
     }
 }

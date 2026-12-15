@@ -35,6 +35,8 @@ public class AdminPoiVO {
     private Integer sortOrder;
     private String source;
     private boolean enabled;
+    private String trendTier;          // NORMAL, B, A, S (computed from active VIRAL_CHECKIN decayed weight)
+    private BigDecimal effectiveViralScore;
     private String updatedAt;
     private List<PoiTagRelVO> tags;
 

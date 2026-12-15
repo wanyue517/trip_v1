@@ -72,6 +72,15 @@ public class AdminPoiController {
         return R.ok(Map.of("affected", adminPoiService.batchUpdateTags(request)));
     }
 
+    @PostMapping("/{id}/trend-tier")
+    public R<AdminPoiVO> setTrendTier(@PathVariable("id") Long id, @RequestBody Map<String, Object> body) {
+        SecurityContextHelper.requireCurrentUserId();
+        String tier = body.get("trendTier") != null ? String.valueOf(body.get("trendTier")) : null;
+        Double heatIndex = body.get("heatIndex") instanceof Number n ? n.doubleValue() : null;
+        String note = body.get("note") != null ? String.valueOf(body.get("note")) : null;
+        return R.ok(adminPoiService.setTrendTier(id, tier, heatIndex, note));
+    }
+
     @DeleteMapping("/{id}")
     public R<Void> deletePoi(@PathVariable("id") Long id) {
         SecurityContextHelper.requireCurrentUserId();

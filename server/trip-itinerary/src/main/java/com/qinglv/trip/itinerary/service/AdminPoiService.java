@@ -204,6 +204,59 @@ public class AdminPoiService {
     }
 
     @Transactional
+    public AdminPoiVO setTrendTier(Long poiId, String trendTierRaw, Double heatIndex, String note) {
+        KbCityGuideEntry poi = guideMapper.selectById(poiId);
+        if (poi == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "景点不存在");
+        }
+        KbTagDict viralTag = tagDictMapper.selectOne(new LambdaQueryWrapper<KbTagDict>()
+                .eq(KbTagDict::getTagCode, "VIRAL_CHECKIN")
+                .last("LIMIT 1"));
+        if (viralTag == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "未找到 VIRAL_CHECKIN 标签定义");
+        }
+        com.qinglv.trip.itinerary.service.scoring.TrendTier tier =
+                com.qinglv.trip.itinerary.service.scoring.TrendTier.parse(trendTierRaw);
+        if (tier == com.qinglv.trip.itinerary.service.scoring.TrendTier.NORMAL
+                || (tier == null && (heatIndex == null || heatIndex <= 0))) {
+            poiTagRelMapper.delete(new LambdaQueryWrapper<KbPoiTagRel>()
+                    .eq(KbPoiTagRel::getPoiId, poiId)
+                    .eq(KbPoiTagRel::getTagId, viralTag.getId()));
+            return getPoi(poiId);
+        }
+
+        BigDecimal weight = tier != null
+                ? tier.weightDecimal()
+                : com.qinglv.trip.itinerary.service.scoring.TrendTier.weightFromHeatIndex(heatIndex);
+        Instant now = Instant.now();
+        KbPoiTagRel existing = poiTagRelMapper.selectOne(new LambdaQueryWrapper<KbPoiTagRel>()
+                .eq(KbPoiTagRel::getPoiId, poiId)
+                .eq(KbPoiTagRel::getTagId, viralTag.getId()));
+        if (existing != null) {
+            existing.setBaseWeight(weight);
+            existing.setLastRefreshedAt(now);
+            if (note != null) existing.setNote(note.trim());
+            existing.setSource("ADMIN");
+            existing.setUpdatedAt(now);
+            poiTagRelMapper.updateById(existing);
+        } else {
+            KbPoiTagRel rel = new KbPoiTagRel();
+            rel.setId(IdGenerator.nextId());
+            rel.setPoiId(poiId);
+            rel.setTagId(viralTag.getId());
+            rel.setBaseWeight(weight);
+            rel.setLastRefreshedAt(now);
+            rel.setSource("ADMIN");
+            rel.setLockedByAdmin(false);
+            rel.setNote(note != null ? note.trim() : null);
+            rel.setCreatedAt(now);
+            rel.setUpdatedAt(now);
+            poiTagRelMapper.insert(rel);
+        }
+        return getPoi(poiId);
+    }
+
+    @Transactional
     public void deletePoi(Long id) {
         poiTagRelMapper.delete(new LambdaQueryWrapper<KbPoiTagRel>().eq(KbPoiTagRel::getPoiId, id));
         guideMapper.deleteById(id);
@@ -329,6 +382,12 @@ public class AdminPoiService {
                     .build());
         }
 
+        double viralEffective = tagVOs.stream()
+                .filter(t -> "VIRAL_CHECKIN".equalsIgnoreCase(t.getTagCode()))
+                .mapToDouble(t -> t.getEffectiveWeight() != null ? t.getEffectiveWeight().doubleValue() : 0.0)
+                .max()
+                .orElse(0.0);
+
         return AdminPoiVO.builder()
                 .id(String.valueOf(e.getId()))
                 .cityId(e.getCityId() != null ? String.valueOf(e.getCityId()) : null)
@@ -355,6 +414,8 @@ public class AdminPoiService {
                 .sortOrder(e.getSortOrder())
                 .source(e.getSource())
                 .enabled(Boolean.TRUE.equals(e.getEnabled()))
+                .trendTier(com.qinglv.trip.itinerary.service.scoring.TrendTier.inferTierFromWeight(viralEffective))
+                .effectiveViralScore(BigDecimal.valueOf(viralEffective))
                 .updatedAt(e.getUpdatedAt() != null ? e.getUpdatedAt().toString() : null)
                 .tags(tagVOs)
                 .build();

@@ -49,6 +49,8 @@ public class RouteOptimizerService {
     private final HeldKarpMultiModalSolver multiModalSolver;
     private final ParetoRoutePruner paretoPruner;
     private final List<RouteObjectiveStrategy> objectiveStrategies;
+    private final CityDynamicHeatService cityDynamicHeatService;
+    private final CorridorCityDiscoveryService corridorDiscoveryService;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
@@ -413,25 +415,46 @@ public class RouteOptimizerService {
     }
 
     /**
-     * Dynamically constructs 2-3 differentiated multi-city combinations from DB kb_city_profile rows
-     * belonging to a province (zero hardcoded province-to-city lists!).
+     * Dual-Track Dynamic Province Decomposition over kb_city_profile:
+     * - Track 1 (Classic): Top static popular cities
+     * - Track 2 (Viral / Hidden-Gem Exploration): Ranked by Bottom-Up POI-to-City Pull + dynamic city heat
+     *   (so obscure cities with viral landmarks like 临汾·小西天 automatically surface!)
+     * - Track 3 (Nearest Geographic Progression): Smooth nearest-first progression from origin
      */
     private List<List<String>> buildDynamicProvinceCombos(String originName, List<KbCityProfile> dbCities, int totalDays) {
         int cityBudget = totalDays <= 3 ? 2 : (totalDays <= 5 ? 3 : Math.min(4, dbCities.size()));
         List<String> byPopularity = dbCities.stream().map(KbCityProfile::getCityName).toList();
         List<List<String>> combos = new ArrayList<>();
 
-        // Combo 1: Top popular cities in the province
+        // Track 1: Classic popular cities
         combos.add(byPopularity.subList(0, Math.min(cityBudget, byPopularity.size())));
 
-        // Combo 2: Nearest-first geographic progression from origin (if different)
+        // Track 2: Viral / Hidden-Gem Exploration Track (POI-to-City Pull boosted)
+        Map<Long, CityDynamicHeatService.CityHeatScore> heatMap = cityDynamicHeatService.evaluateCities(dbCities);
+        boolean anyViralPull = heatMap.values().stream().anyMatch(CityDynamicHeatService.CityHeatScore::hasViralPull);
+        if (anyViralPull) {
+            List<String> byExplorationHeat = dbCities.stream()
+                    .sorted(Comparator.comparingDouble((KbCityProfile c) -> {
+                        CityDynamicHeatService.CityHeatScore h = heatMap.get(c.getId());
+                        if (h == null) return 0.0;
+                        return h.staticBase() + h.poiPullBoost() * 1.8 + h.cityDynamicBoost() * 1.5;
+                    }).reversed())
+                    .map(KbCityProfile::getCityName)
+                    .toList();
+            List<String> viralCombo = byExplorationHeat.subList(0, Math.min(cityBudget, byExplorationHeat.size()));
+            if (combos.stream().noneMatch(c -> new LinkedHashSet<>(c).equals(new LinkedHashSet<>(viralCombo)))) {
+                combos.add(viralCombo);
+            }
+        }
+
+        // Track 3: Nearest-first geographic progression from origin
         List<String> geoAll = optimizeCityOrder(originName, byPopularity, false);
         List<String> nearCombo = geoAll.subList(0, Math.min(cityBudget, geoAll.size()));
-        if (!new LinkedHashSet<>(nearCombo).equals(new LinkedHashSet<>(combos.get(0)))) {
+        if (combos.stream().noneMatch(c -> new LinkedHashSet<>(c).equals(new LinkedHashSet<>(nearCombo)))) {
             combos.add(nearCombo);
         }
 
-        // Combo 3: Alternative slice excluding the #1 city (useful when #1 city has active renovation advisory!)
+        // Track 4: Advisory-safe alternative excluding the #1 city (e.g. when #1 city is under renovation)
         if (byPopularity.size() >= 3) {
             List<String> alt = byPopularity.subList(1, Math.min(1 + Math.min(3, cityBudget), byPopularity.size()));
             if (combos.stream().noneMatch(c -> new LinkedHashSet<>(c).equals(new LinkedHashSet<>(alt)))) {
@@ -521,11 +544,25 @@ public class RouteOptimizerService {
         excludedSet.addAll(mustVisit);
 
         Map<String, PlaceCandidate> found = new LinkedHashMap<>();
+
+        // 1. Geometric Corridor Ellipse + Dynamic Viral Heat Discovery (surfaces trending corridor cities like Zibo!)
+        if (!mustVisit.isEmpty()) {
+            String lastDest = mustVisit.get(mustVisit.size() - 1);
+            List<CorridorCityDiscoveryService.CorridorCandidate> corridorCities =
+                    corridorDiscoveryService.discoverCorridorCities(origin, lastDest, excludedSet, limit);
+            for (CorridorCityDiscoveryService.CorridorCandidate cc : corridorCities) {
+                if (found.size() < limit) {
+                    found.putIfAbsent(cc.city().getCityName(), cc.toPlaceCandidate());
+                }
+            }
+        }
+
+        // 2. Supplement from MapGateway if corridor discovery returned fewer than limit
         List<String> chain = new ArrayList<>();
         chain.add(origin);
         chain.addAll(mustVisit);
 
-        for (int i = 0; i < chain.size() - 1; i++) {
+        for (int i = 0; i < chain.size() - 1 && found.size() < limit; i++) {
             List<PlaceCandidate> candidates = mapGateway.findEnRouteCandidates(chain.get(i), chain.get(i + 1), excluded);
             for (PlaceCandidate c : candidates) {
                 if (!excludedSet.contains(c.getName()) && found.size() < limit) {
@@ -534,7 +571,7 @@ public class RouteOptimizerService {
             }
         }
 
-        // Geographic corridor fallback: if gateway returned fewer than limit, discover nearby/corridor cities
+        // 3. Final fallback if DB & gateway still have fewer than limit
         if (found.size() < limit && !mustVisit.isEmpty()) {
             String lastDest = mustVisit.get(mustVisit.size() - 1);
             List<String> corridorHints = corridorFallbackCities(origin, lastDest);

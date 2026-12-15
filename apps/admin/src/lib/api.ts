@@ -261,6 +261,8 @@ export interface AdminPoiItem {
   sortOrder?: number
   source?: string
   enabled: boolean
+  trendTier?: 'NORMAL' | 'B' | 'A' | 'S' | string
+  effectiveViralScore?: number
   updatedAt?: string | null
   tags: AdminPoiTagRel[]
 }
@@ -697,6 +699,13 @@ export const adminApi = {
 
   deletePoi(id: string) {
     return request<void>(`/api/v1/admin/pois/${id}`, { method: 'DELETE' })
+  },
+
+  setPoiTrendTier(id: string, payload: { trendTier: string; note?: string }) {
+    return request<AdminPoiItem>(`/api/v1/admin/pois/${id}/trend-tier`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
   },
 
   previewPoiFile(file: File, mergeMode: 'PATCH' | 'SYNC') {
