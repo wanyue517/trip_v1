@@ -75,10 +75,14 @@ public struct AIChatView: View {
                 }
                 .background(Color.clear)
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: vm.messages.count) { _, _ in
-                    if let lastId = vm.messages.last?.id {
+                .onChange(of: vm.messages.last?.id) { _, _ in
+                    if let last = vm.messages.last {
+                        let hasPlans = last.blocks.contains {
+                            if case .planCandidateList = $0.content { return true }
+                            return false
+                        }
                         withAnimation(.easeOut(duration: 0.25)) {
-                            proxy.scrollTo(lastId, anchor: .bottom)
+                            proxy.scrollTo(last.id, anchor: hasPlans ? .top : .bottom)
                         }
                     }
                 }
@@ -223,54 +227,36 @@ public struct AIChatView: View {
     private var welcomeCanvas: some View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
             TravelIllustrationView(scene: .train)
-                .frame(height: 128)
+                .frame(height: 140)
                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl))
-            Text("下一站，想去哪？")
-                .font(AppFont.hero)
-                .foregroundStyle(inkPrimary)
-
-            VStack(alignment: .leading, spacing: 0) {
-                Text("从一个想法开始")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(inkPrimary)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 10)
-
-                ForEach([
-                    "坐高铁去哪里玩五天？",
-                    "想去沿海城市旅游，有什么推荐？",
-                    appState.currentCity.isEmpty ? "周末想去周边走走" : "周末从\(appState.currentCity)出发",
-                    "预算 1500 元，想出去走走"
-                ], id: \.self) { prompt in
-                    Divider().padding(.horizontal, 16)
-                    Button {
-                        Task { await vm.sendUserText(prompt) }
-                    } label: {
-                        HStack {
-                            Text(prompt)
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(inkPrimary)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(inkMuted)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 50)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
+            Text("这次，想怎么出发？").font(AppFont.headlineLg)
+            VStack(spacing: AppSpacing.sm) {
+                invitation(.train, "坐高铁去哪里玩五天？", AppColor.primary)
+                invitation(.pin, appState.currentCity.isEmpty ? "周末去周边走走" : "周末从\(appState.currentCity)出发", AppColor.secondary)
+                invitation(.camera, "想去海边慢慢逛", AppColor.onLavenderContainer)
+                invitation(.wallet, "预算 1500 元，想出去走走", AppColor.orange)
             }
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(AppColor.borderSubtle, lineWidth: 1)
-            )
-            .padding(.top, 8)
         }
+        .foregroundStyle(inkPrimary)
+    }
+
+    private func invitation(_ icon: AppIconName, _ prompt: String, _ color: Color) -> some View {
+        Button { Task { await vm.sendUserText(prompt) } } label: {
+            HStack(spacing: AppSpacing.md) {
+                AppVectorIcon(icon, size: 20)
+                    .foregroundStyle(color)
+                    .frame(width: 36, height: 36)
+                    .background(color.opacity(0.09), in: Circle())
+                Text(prompt).font(AppFont.bodyMd).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(AppFont.labelMd).foregroundStyle(inkMuted)
+            }
+            .padding(AppSpacing.md)
+            .background(AppColor.surfaceCard, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+            .overlay(RoundedRectangle(cornerRadius: AppRadius.lg).stroke(AppColor.borderSubtle))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var headerBar: some View {
@@ -291,7 +277,7 @@ public struct AIChatView: View {
 
                 VStack(spacing: 2) {
                     HStack(spacing: 4) {
-                        Text("轻旅 AI 规划")
+                        Text("轻旅 AI")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(inkPrimary)
                         Image(systemName: "sparkles")
@@ -299,7 +285,8 @@ public struct AIChatView: View {
                             .foregroundStyle(AppColor.onLavenderContainer)
                     }
                     Text(appState.currentCity.isEmpty ? "旅行灵感" : "出发地 · \(appState.currentCity)")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(AppFont.caption)
+                        .lineLimit(1)
                         .foregroundStyle(inkMuted)
                 }
 
@@ -386,8 +373,8 @@ public struct AIChatView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .background(brandDark)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(AppColor.aiGradient01)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
             }
         } else {
             let isLatestAssistant = vm.messages.last?.id == msg.id
@@ -412,7 +399,7 @@ public struct AIChatView: View {
                         }
                         .foregroundStyle(inkMuted)
                         .padding(.horizontal, 12)
-                        .frame(height: 32)
+                        .frame(minHeight: 44)
                         .background(Color.white)
                         .clipShape(Capsule())
                         .overlay(Capsule().stroke(AppColor.borderSubtle, lineWidth: 1))
@@ -575,7 +562,7 @@ public struct AIChatView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(AppColor.onLavenderContainer)
                     .padding(.horizontal, 12)
-                    .frame(height: 36)
+                    .frame(minHeight: 44)
                     .background(AppColor.lavenderContainer)
                     .clipShape(Capsule())
                 }
@@ -942,38 +929,42 @@ private struct PlanCandidateListSection: View {
 
     private let filters: [(code: String, label: String)] = [
         ("ALL", "不限"),
-        ("ULTRA_BUDGET", "极致省钱"),
-        ("FLIGHT", "优先飞机"),
-        ("HSR", "优先高铁"),
+        ("MIXED_MODAL", "多种交通"),
+        ("ULTRA_BUDGET", "省预算"),
+        ("FLIGHT", "飞机"),
+        ("HSR", "高铁"),
+        ("RAIL", "铁路"),
+        ("TRAIN", "火车"),
+        ("BUS", "大巴"),
         ("OVERNIGHT_SLEEPER", "火车卧铺"),
         ("DRIVE", "自驾"),
-        ("TRANSFER", "接受中转"),
+        ("TRANSFER", "中转"),
         ("MULTI_CITY", "顺路多玩")
     ]
 
-    private var filteredPlans: [PlanCandidate] {
-        guard selectedFilter != "ALL" else { return plans }
-        let matched = plans.filter { plan in
-            let tags = plan.payload.filterTags ?? []
-            if tags.contains(selectedFilter) { return true }
-            if selectedFilter == "FLIGHT" {
-                return plan.payload.legs.contains { $0.mode == "FLIGHT" }
-            }
-            if selectedFilter == "HSR" {
-                return plan.payload.legs.contains { ["HSR", "RAIL"].contains($0.mode.uppercased()) }
-            }
-            if selectedFilter == "DRIVE" {
-                return plan.payload.legs.contains { $0.mode.uppercased() == "DRIVE" }
-            }
-            if selectedFilter == "TRANSFER" {
-                return plan.payload.transferCount > 0 || plan.payload.legs.count > 2
-            }
-            if selectedFilter == "MULTI_CITY" {
-                return plan.payload.recommendedExtraCityCount > 0
-            }
-            return false
+    private func matches(_ plan: PlanCandidate, filter: String) -> Bool {
+        if filter == "ALL" || plan.payload.filterTags?.contains(filter) == true { return true }
+        let modes = Set(plan.payload.legs.map { $0.mode.uppercased() })
+        switch filter {
+        case "MIXED_MODAL": return modes.count > 1
+        case "BUS": return !modes.isDisjoint(with: ["BUS", "COACH"])
+        case "TRAIN": return !modes.isDisjoint(with: ["TRAIN", "SLEEPER"])
+        case "DRIVE": return !modes.isDisjoint(with: ["DRIVE", "CAR"])
+        case "HSR", "FLIGHT", "RAIL": return modes.contains(filter)
+        case "TRANSFER": return plan.payload.transferCount > 0
+        case "MULTI_CITY": return plan.payload.recommendedExtraCityCount > 0
+        default: return false
         }
-        return matched
+    }
+
+    private var availableFilters: [(code: String, label: String)] {
+        filters.filter { item in
+            item.code == selectedFilter || plans.contains { matches($0, filter: item.code) }
+        }
+    }
+
+    private var filteredPlans: [PlanCandidate] {
+        plans.filter { matches($0, filter: selectedFilter) }
     }
 
     private var visiblePlans: [PlanCandidate] {
@@ -985,58 +976,30 @@ private struct PlanCandidateListSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 09-results.png Hero Section Title
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(AppColor.onLavenderContainer)
-                    Text("轻旅 AI 为你定制")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(AppColor.onLavenderContainer)
-                }
-                Text("\(plans.count) 种出发的可能")
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(AppColor.textPrimary)
-
-                if let first = plans.first {
-                    Text("\(first.payload.totalDays)天\(first.payload.totalNights)晚 · \(first.payload.routeSummary)")
-                        .font(.system(size: 14, weight: .regular))
-                        .foregroundStyle(AppColor.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.top, 2)
-
-            // Subheader: 为你推荐 + 对比方案
-            HStack(alignment: .center) {
-                Text("为你推荐")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(AppColor.textPrimary)
-
-                Spacer()
-
+            HStack(spacing: AppSpacing.sm) {
+                AppVectorIcon(.spark).foregroundStyle(AppColor.onLavenderContainer)
+                Text("旅行方案").font(AppFont.headlineMd).foregroundStyle(AppColor.textPrimary)
+                Text("\(plans.count)").font(AppFont.labelLg).foregroundStyle(AppColor.textSecondary)
+                Spacer(minLength: 0)
                 if plans.count >= 2 {
                     Button {
                         onOpenAllPlans(filteredPlans.count >= 2 ? filteredPlans : plans)
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "rectangle.split.2x1")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("对比方案")
-                                .font(.system(size: 14, weight: .semibold))
-                        }
-                        .foregroundStyle(AppColor.secondary)
+                        Label("对比", systemImage: "rectangle.split.2x1")
+                            .font(AppFont.labelMd)
+                            .padding(.horizontal, AppSpacing.md)
+                            .frame(minHeight: 44)
+                            .foregroundStyle(AppColor.primary)
+                            .background(AppColor.primaryContainer, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
 
-            // Horizontal Scrollable Capsule Filters (`09-results.png`)
-            if plans.count >= 2 {
+            if plans.count >= 2 && availableFilters.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(filters, id: \.code) { item in
+                        ForEach(availableFilters, id: \.code) { item in
                             let active = selectedFilter == item.code
                             Button {
                                 selectedFilter = item.code
@@ -1057,6 +1020,7 @@ private struct PlanCandidateListSection: View {
                                     )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(active ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 2)

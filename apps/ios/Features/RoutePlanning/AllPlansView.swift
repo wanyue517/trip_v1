@@ -29,6 +29,7 @@ public struct AllPlansView: View {
                 ForEach(displayedPlans) { plan in
                     PlanCandidateCardView(
                         plan: plan,
+                        planIndex: displayedPlans.firstIndex(where: { $0.id == plan.id }).map { $0 + 1 },
                         onTapDetail: { onSelectDetail(plan) },
                         onRemoveNode: { nodeKey in
                             Task { await removeNode(planId: plan.planId, nodeKey: nodeKey) }
@@ -62,7 +63,7 @@ public struct AllPlansView: View {
                             .foregroundStyle(selected ? AppColor.primary : AppColor.controlBorder)
                         VStack(alignment: .leading, spacing: AppSpacing.xs) {
                             Text(plan.payload.strategyLabel).font(AppFont.labelLg)
-                            Text("\(plan.payload.totalDays)天 · 换乘\(plan.payload.transferCount)次 · \(plan.payload.totalTravelMinutes)分")
+                            Text("\(plan.payload.totalDays)天 · 换乘\(plan.payload.transferCount)次 · \(RouteDuration.label(plan.payload.totalTravelMinutes) ?? "时间待定")")
                                 .font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
                         }
                         Spacer(minLength: 0)

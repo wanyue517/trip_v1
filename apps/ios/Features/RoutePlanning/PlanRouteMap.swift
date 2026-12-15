@@ -86,8 +86,11 @@ struct PlanRouteMap: View {
             NavigationStack {
                 VStack(spacing: AppSpacing.sm) {
                     routeMap
-                    CurvedCityRouteFlow(planNodes: plan.payload.nodes)
-                        .padding(AppSpacing.md)
+                    ScrollView {
+                        CurvedCityRouteFlow(planNodes: plan.payload.nodes, legs: plan.payload.legs)
+                            .padding(AppSpacing.md)
+                    }
+                    .frame(maxHeight: 240)
                 }
                 .navigationTitle("路线地图")
                 .navigationBarTitleDisplayMode(.inline)

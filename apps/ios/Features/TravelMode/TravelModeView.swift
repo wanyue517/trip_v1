@@ -352,7 +352,7 @@ public struct TravelModeView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("出发站导航", systemImage: leg.mode == "FLIGHT" ? "airplane.departure" : "tram.fill")
+                Label("出发导航", systemImage: TransportModeVisual.from(leg.mode).symbol)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(brandDark)
                 Spacer()

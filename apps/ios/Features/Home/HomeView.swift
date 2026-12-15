@@ -3,6 +3,8 @@ import SwiftUI
 public struct HomeView: View {
     @Environment(AppState.self) private var appState
     @State private var showCityPicker = false
+    @State private var draft = ""
+    @FocusState private var composing: Bool
     @State private var banners: [HomeBannerItem] = []
 
     let onOpenChat: (String?) -> Void
@@ -43,26 +45,34 @@ public struct HomeView: View {
                 }
 
                 inspiration
-                Text("下一站，想去哪？").font(AppFont.hero)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: AppSpacing.sm) {
-                        idea("周末高铁", .train, "周末想坐高铁去周边玩两天")
-                        idea("自驾漫游", .car, "想规划一条风景好的四天自驾环线")
-                        idea("美食之旅", .food, "想去尝尝当地特色美食")
-                        idea("亲子时光", .camera, "带孩子去哪里度假好？")
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    Text("下一站，想去哪？").font(AppFont.headlineLg)
+                    HStack(alignment: .top, spacing: AppSpacing.sm) {
+                        idea("周末高铁", .train, AppColor.primary, AppColor.primaryContainer, "周末想坐高铁去周边玩两天")
+                        idea("自驾漫游", .car, AppColor.secondary, AppColor.secondaryContainer, "想规划一条风景好的四天自驾环线")
+                        idea("美食之旅", .food, AppColor.orange, AppColor.orangeContainer, "想去尝尝当地特色美食")
+                        idea("亲子时光", .camera, AppColor.onLavenderContainer, AppColor.lavenderContainer, "带孩子去哪里度假好？")
                     }
                 }
                 Button { onOpenChat(nil) } label: {
-                    HStack {
+                    HStack(spacing: AppSpacing.md) {
                         AppVectorIcon(.spark, size: 24)
-                        Text("轻旅 AI").font(AppFont.titleLg)
-                        Spacer()
-                        Text("规划旅行").font(AppFont.labelMd)
-                        Image(systemName: "arrow.right")
+                            .frame(width: 44, height: 44)
+                            .background(AppColor.surfaceCard, in: Circle())
+                        Text("轻旅 AI").font(AppFont.headlineMd)
+                        Spacer(minLength: 0)
+                        HStack(spacing: AppSpacing.xs) {
+                            Text("规划旅行").font(AppFont.labelMd)
+                            Image(systemName: "arrow.up.right").font(AppFont.labelSm)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, AppSpacing.md)
+                        .frame(minHeight: 44)
+                        .background(AppColor.aiGradient01, in: Capsule())
                     }
                     .padding(AppSpacing.lg)
                     .foregroundStyle(AppColor.onLavenderContainer)
-                    .background(AppColor.aiHeroBackground, in: RoundedRectangle(cornerRadius: AppRadius.lg))
+                    .background(AppColor.aiHeroBackground, in: RoundedRectangle(cornerRadius: AppRadius.xl))
                 }
                 if let trip = activeTrip {
                     Button { onOpenTrip(trip) } label: {
@@ -109,22 +119,9 @@ public struct HomeView: View {
         .foregroundStyle(AppColor.textPrimary)
         .buttonStyle(.plain)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button { onOpenChat(nil) } label: {
-                HStack {
-                    Text("说说你的旅行想法…").font(AppFont.bodyMd).foregroundStyle(AppColor.textSecondary)
-                    Spacer()
-                    VoiceGlow()
-                }
-                .padding(.leading, AppSpacing.lg)
-                .padding(6)
-                .background(AppColor.surfaceCard, in: Capsule())
-                .overlay(Capsule().stroke(AppColor.borderSubtle))
-            }
-            .accessibilityLabel("打开轻旅 AI")
-            .padding(.horizontal, AppSpacing.pageMargin)
-            .padding(.vertical, AppSpacing.sm)
-            .background(AppColor.bgPage)
+            composer
         }
+        .scrollDismissesKeyboard(.interactively)
         .task {
             if let remote = try? await appState.apiClient.fetchHomeBanners(), !remote.isEmpty {
                 banners = remote
@@ -150,7 +147,7 @@ public struct HomeView: View {
                 ForEach(banners) { banner in poster(banner) }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
-            .frame(height: 152)
+            .frame(height: 168)
         } else {
             poster(banners.first)
         }
@@ -162,43 +159,82 @@ public struct HomeView: View {
                 scene: .jiangnan,
                 remoteURL: banner?.imageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
             )
-            .frame(height: 152)
+            .frame(height: 168)
             .overlay(alignment: .topLeading) {
                 Text("精选灵感").font(AppFont.labelSm)
                     .padding(.horizontal, AppSpacing.md).padding(.vertical, AppSpacing.xs)
                     .background(AppColor.surfaceCard, in: Capsule()).padding(AppSpacing.md)
             }
             .overlay(alignment: .bottomLeading) {
-                if let banner {
-                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                        Text(banner.title).font(AppFont.titleLg).lineLimit(2)
-                        if let subtitle = banner.subtitle, !subtitle.isEmpty {
-                            Text(subtitle).font(AppFont.bodySm).lineLimit(1)
-                        }
+                VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                    Text(banner?.title ?? "去看看，路上的风景").font(AppFont.headlineMd).lineLimit(2)
+                    if let subtitle = banner?.subtitle, !subtitle.isEmpty {
+                        Text(subtitle).font(AppFont.bodySm).lineLimit(1)
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, AppSpacing.lg)
-                    .padding(.top, AppSpacing.xl)
-                    .padding(.bottom, banners.count > 1 ? 32 : AppSpacing.md)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(LinearGradient(colors: [.clear, AppColor.textPrimary.opacity(0.84), AppColor.textPrimary.opacity(0.9)], startPoint: .top, endPoint: .bottom))
                 }
+                .foregroundStyle(.white)
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.top, AppSpacing.xl)
+                .padding(.bottom, banners.count > 1 ? 32 : AppSpacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [.clear, AppColor.textPrimary.opacity(0.84), AppColor.textPrimary.opacity(0.9)], startPoint: .top, endPoint: .bottom))
             }
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl))
             .contentShape(Rectangle())
         }
     }
 
-    private func idea(_ title: String, _ icon: AppIconName, _ prompt: String) -> some View {
+    private func idea(_ title: String, _ icon: AppIconName, _ tint: Color, _ fill: Color, _ prompt: String) -> some View {
         Button { onOpenChat(prompt) } label: {
-            HStack(spacing: AppSpacing.xs) {
-                AppVectorIcon(icon, size: 18).foregroundStyle(AppColor.primary)
-                Text(title).font(AppFont.labelMd)
+            VStack(spacing: AppSpacing.sm) {
+                AppVectorIcon(icon, size: 24)
+                    .foregroundStyle(tint)
+                    .frame(width: 48, height: 48)
+                    .background(fill, in: Circle())
+                Text(title).font(AppFont.labelSm).lineLimit(1).minimumScaleFactor(0.9)
             }
-            .padding(.horizontal, AppSpacing.md).frame(minHeight: 44)
-            .background(AppColor.surfaceCard, in: Capsule())
-            .overlay(Capsule().stroke(AppColor.borderSubtle))
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
+    }
+
+    private var composer: some View {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: AppSpacing.sm) {
+            TextField("想去哪里，玩几天？", text: $draft)
+                .font(AppFont.bodyMd)
+                .foregroundStyle(AppColor.textPrimary)
+                .focused($composing)
+                .submitLabel(.send)
+                .onSubmit { if !empty { submitIdea() } }
+            Button(action: submitIdea) {
+                if empty {
+                    VoiceGlow()
+                } else {
+                    Image(systemName: "arrow.up")
+                        .font(AppFont.titleLg)
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(AppColor.aiGradient01, in: Circle())
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(empty ? "打开语音会话" : "发送")
+        }
+        .padding(.leading, AppSpacing.lg)
+        .padding(6)
+        .background(AppColor.surfaceCard, in: Capsule())
+        .overlay(Capsule().stroke(composing ? AppColor.primary : AppColor.borderSubtle))
+        .padding(.horizontal, AppSpacing.pageMargin)
+        .padding(.vertical, AppSpacing.sm)
+        .background(AppColor.bgPage)
+    }
+
+    private func submitIdea() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        composing = false
+        draft = ""
+        onOpenChat(text.isEmpty ? nil : text)
     }
 
     private func metric(_ title: String, _ value: Int?, _ color: Color) -> some View {

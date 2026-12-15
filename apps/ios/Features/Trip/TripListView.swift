@@ -370,7 +370,9 @@ public struct TripDetailView: View {
                             let nodeStyle: RouteNodeStyle = stop.role == "ORIGIN"
                                 ? .origin
                                 : (stop.source == "ai_recommended" ? .recommended : .destination)
-                            let nextLeg = trip.legs.first(where: { $0.fromNodeKey == stop.nodeKey })
+                            let nextLeg = isLast ? nil : trip.legs.first {
+                                $0.fromNodeKey == stop.nodeKey && $0.toNodeKey == trip.stops[idx + 1].nodeKey
+                            }
 
                             RouteTimelineRow(style: nodeStyle, isFirst: isFirst, isLast: isLast, dashedBelow: nextLeg != nil) {
                                 VStack(alignment: .leading, spacing: 8) {
@@ -458,23 +460,21 @@ public struct TripDetailView: View {
                                 if let leg = nextLeg, !isLast {
                                     VStack(alignment: .leading, spacing: 4) {
                                         HStack(spacing: 6) {
-                                            Image(systemName: leg.mode == "FLIGHT" ? "airplane" : "tram.fill")
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .foregroundStyle(AppColor.primary)
-                                            Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
-                                                .font(AppFont.labelSm)
-                                                .foregroundStyle(AppColor.textSecondary)
-                                                .lineLimit(1)
+                                            TransportModeBadge(mode: leg.mode)
+                                            if let time = RouteDuration.label(leg.durationMin) {
+                                                Text(time).font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
+                                            }
                                             Spacer()
-                                            Text(leg.durationMin.map { "约\($0)分" } ?? "时间待定")
-                                                .font(AppFont.labelSm)
-                                                .foregroundStyle(AppColor.textTertiary)
                                             if let minP = leg.priceMin {
                                                 Text("¥\(Int(minP))起")
                                                     .font(AppFont.labelSm)
                                                     .foregroundStyle(AppColor.primary)
                                             }
                                         }
+                                        Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
+                                            .font(AppFont.labelSm)
+                                            .foregroundStyle(AppColor.textPrimary)
+                                            .fixedSize(horizontal: false, vertical: true)
                                         if let note = leg.hubNote, !note.isEmpty {
                                             Text(note)
                                                 .font(.system(size: 11))

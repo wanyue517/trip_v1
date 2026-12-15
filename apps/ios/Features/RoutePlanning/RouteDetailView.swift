@@ -94,7 +94,7 @@ public struct RouteDetailView: View {
                 HStack(spacing: 0) {
                     metricCell(value: "\(plan.payload.totalDays)天\(plan.payload.totalNights)晚", label: "行程天数")
                     Divider().frame(height: 32)
-                    metricCell(value: "约\(max(1, plan.payload.totalTravelMinutes / 60))h", label: "城际在途")
+                    metricCell(value: RouteDuration.label(plan.payload.totalTravelMinutes) ?? "—", label: "全程交通")
                     Divider().frame(height: 32)
                     metricCell(value: "¥\(Int(plan.payload.budget.totalMin))起", label: "参考预算", highlight: true)
                 }
@@ -106,7 +106,7 @@ public struct RouteDetailView: View {
                         .stroke(AppColor.borderSubtle, lineWidth: 1)
                 )
 
-                CurvedCityRouteFlow(planNodes: plan.payload.nodes)
+                CurvedCityRouteFlow(planNodes: plan.payload.nodes, legs: plan.payload.legs)
                     .padding(.vertical, 4)
                     .padding(.horizontal, 8)
                     .background(Color.white)
@@ -299,7 +299,7 @@ public struct RouteDetailView: View {
                                 .font(AppFont.labelLg)
                                 .foregroundStyle(AppColor.textPrimary)
                             Spacer()
-                            Text(leg.durationMinutes.map { "约 \($0) 分" } ?? "时间待定")
+                            Text(RouteDuration.label(leg.durationMinutes) ?? "时间待定")
                                 .font(AppFont.labelSm)
                                 .foregroundStyle(AppColor.textSecondary)
                         }

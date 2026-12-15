@@ -2,17 +2,15 @@ import SwiftUI
 
 public struct PlanCandidateCardView: View {
     let plan: PlanCandidate
+    private let route: RoutePresentation
     let planIndex: Int?
     let onTapDetail: () -> Void
     let onRemoveNode: ((String) -> Void)?
     let onAdjustPlan: (() -> Void)?
     let onSelectPlan: () -> Void
 
-    private let brandDark = AppColor.primary
-    private let brandSoft = AppColor.primaryContainer
-    private let inkPrimary = AppColor.textPrimary
-    private let inkMuted = AppColor.textSecondary
-    private let priceColor = AppColor.orange
+    @Environment(AppState.self) private var appState
+    @State private var showsStations = false
 
     public init(
         plan: PlanCandidate,
@@ -23,6 +21,7 @@ public struct PlanCandidateCardView: View {
         onSelectPlan: @escaping () -> Void
     ) {
         self.plan = plan
+        self.route = RoutePresentation(nodes: plan.payload.nodes, legs: plan.payload.legs)
         self.planIndex = planIndex
         self.onTapDetail = onTapDetail
         self.onRemoveNode = onRemoveNode
@@ -35,22 +34,7 @@ public struct PlanCandidateCardView: View {
     }
 
     private var primaryMode: String? {
-        plan.payload.legs.first?.mode
-    }
-
-    private var modeDisplayText: String {
-        let modes = Set(plan.payload.legs.map { $0.mode.uppercased() })
-        if modes.contains("FLIGHT") && (modes.contains("RAIL") || modes.contains("TRAIN")) {
-            return "空铁联运"
-        }
-        switch primaryMode?.uppercased() {
-        case "FLIGHT": return "飞机"
-        case "DRIVE": return "自驾出行"
-        case "TRAIN": return "火车"
-        case "HSR": return "高铁"
-        case "RAIL": return "铁路"
-        default: return "旅行路线"
-        }
+        route.segments.first.flatMap { $0?.mode }
     }
 
     private var formattedIndex: String {
@@ -69,163 +53,141 @@ public struct PlanCandidateCardView: View {
         switch primaryMode?.uppercased() {
         case "RAIL", "HSR", "TRAIN": return .train
         case "FLIGHT": return .plane
-        case "DRIVE": return .road
+        case "DRIVE", "CAR", "BUS", "COACH": return .road
         default: return .resolve(themeName: plan.payload.themeName, routeSummary: plan.payload.routeSummary)
         }
     }
 
-    private var travelTime: String {
-        let minutes = plan.payload.totalTravelMinutes
-        guard minutes > 0 else { return "时间待定" }
-        let hours = minutes / 60
-        let rest = minutes % 60
-        if hours == 0 { return "\(rest)分" }
-        return rest == 0 ? "\(hours)小时" : "\(hours)时\(rest)分"
+    private var orderedLegs: [PlanLeg] {
+        route.segments.compactMap { $0 }
     }
 
-    private var formattedPrice: String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        let amount = Int(plan.payload.budget.totalMin)
-        return formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
+    private var budgetLabel: String {
+        let budget = plan.payload.budget
+        let scope = budget.scope == "PER_PERSON" ? "人均" : (budget.scope == "TOTAL" ? "全团" : "")
+        return scope + (budget.complete ? "预估" : "部分费用")
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TravelIllustrationView(
                 scene: scene,
-                remoteURL: plan.payload.themeIllustrationUrl.flatMap { URL(string: $0) }
+                remoteURL: plan.payload.themeIllustrationUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
             )
             .frame(height: isHeroCard ? 96 : 82)
-
-            VStack(alignment: .leading, spacing: 14) {
-                // Eyebrow + Recommended badge
-                HStack(alignment: .center, spacing: 8) {
-                    Text("\(formattedIndex) · \(modeDisplayText)")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(brandDark)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 4)
-
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: AppSpacing.xs) {
+                    if isHeroCard { AppVectorIcon(.spark, size: 15) }
+                    Text(formattedIndex)
+                    if !plan.payload.strategyLabel.isEmpty && plan.payload.strategyLabel != cardHeadline {
+                        Text(plan.payload.strategyLabel).lineLimit(1)
+                    }
+                }
+                .font(AppFont.labelSm)
+                .foregroundStyle(isHeroCard ? AppColor.onLavenderContainer : AppColor.textPrimary)
+                .padding(.horizontal, AppSpacing.md)
+                .padding(.vertical, AppSpacing.sm)
+                .background(AppColor.surfaceCard, in: Capsule())
+                .padding(AppSpacing.md)
+            }
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                HStack(alignment: .top, spacing: AppSpacing.sm) {
+                    Text(cardHeadline)
+                        .font(AppFont.headlineMd)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                     if isHeroCard {
-                        Text("推荐方案")
-                            .font(.system(size: 12, weight: .semibold))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(brandDark)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(brandSoft)
-                            .clipShape(Capsule())
-                    } else if let topo = plan.payload.routeTopology {
-                        RouteTopologyBadge(topology: topo, label: plan.payload.topologyLabel)
+                        AppTag("推荐", tone: .secondary)
+                    } else if let topology = plan.payload.routeTopology {
+                        RouteTopologyBadge(topology: topology, label: plan.payload.topologyLabel)
                     }
                 }
-
-                // Bold Theme Title
-                Text(cardHeadline)
-                    .font(.system(size: isHeroCard ? 22 : 20, weight: .bold))
-                    .foregroundStyle(inkPrimary)
-                    .lineLimit(2)
-
-                // Route Visualization (`09-results.png` & `10-expanded.png`)
-                CurvedCityRouteFlow(planNodes: plan.payload.nodes)
-
-                // Metrics (`09-results.png` 3-tile grid on hero; clean 1-line summary on compact)
-                if isHeroCard {
-                    HStack(spacing: 8) {
-                        miniMetric(label: "旅行时长", value: "\(plan.payload.totalDays)天\(plan.payload.totalNights)晚")
-                        miniMetric(label: "交通耗时", value: travelTime)
-                        miniMetric(label: "出行方式", value: modeDisplayText)
+                FlowLayout(spacing: AppSpacing.md) {
+                    Label("\(plan.payload.totalDays)天\(plan.payload.totalNights)晚", systemImage: "calendar")
+                    if let time = RouteDuration.label(plan.payload.totalTravelMinutes) {
+                        Label("全程约\(time)", systemImage: "clock")
                     }
-                } else {
-                    Text("\(plan.payload.totalDays)天\(plan.payload.totalNights)晚 · 交通 \(travelTime)")
-                        .font(.system(size: 14, weight: .regular))
-                        .foregroundStyle(inkMuted)
-                        .lineLimit(1)
                 }
+                .font(AppFont.labelSm)
+                .foregroundStyle(AppColor.textSecondary)
 
+                CurvedCityRouteFlow(route: route)
+                    .padding(.vertical, AppSpacing.sm)
+                if !orderedLegs.isEmpty {
+                    stationDetails
+                }
                 Divider()
-                    .background(AppColor.borderSubtle)
-
                 HStack(alignment: .firstTextBaseline) {
-                    Text("¥\(formattedPrice)起")
+                    Text(budgetLabel).font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
+                    Spacer(minLength: AppSpacing.xs)
+                    Text("¥\(Int(plan.payload.budget.totalMin).formatted())起")
                         .font(AppFont.priceLg)
-                        .foregroundStyle(priceColor)
-                        .minimumScaleFactor(0.8)
-                    Spacer()
-                    Text("预估费用").font(AppFont.labelSm).foregroundStyle(inkMuted)
+                        .foregroundStyle(AppColor.orange)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
-
                 HStack(spacing: AppSpacing.sm) {
                     Button(action: onTapDetail) {
                         Text("详情")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(brandDark)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 8)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
+                            .background(AppColor.primaryContainer, in: RoundedRectangle(cornerRadius: AppRadius.md))
                     }
-                    .buttonStyle(.plain)
-
                     if let onAdjustPlan {
                         Button(action: onAdjustPlan) {
                             Text("调整")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(brandDark)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 8)
                                 .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
+                                .background(AppColor.lavenderContainer, in: RoundedRectangle(cornerRadius: AppRadius.md))
                         }
-                        .buttonStyle(.plain)
+                        .foregroundStyle(AppColor.onLavenderContainer)
                     }
-
                     Button(action: onSelectPlan) {
-                        Text("选定")
-                            .font(.system(size: 14, weight: .semibold))
+                        Text("选定").frame(maxWidth: .infinity, minHeight: 44)
+                            .background(AppColor.primary, in: RoundedRectangle(cornerRadius: AppRadius.md))
                             .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 18)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(AppColor.primary)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
+                .font(AppFont.labelLg)
+                .foregroundStyle(AppColor.primary)
+                .buttonStyle(.plain)
             }
-            .padding(16)
+            .padding(AppSpacing.lg)
         }
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(AppColor.borderSubtle, lineWidth: 1)
-        )
+        .background(AppColor.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl))
+        .overlay(RoundedRectangle(cornerRadius: AppRadius.xl).stroke(AppColor.borderSubtle))
     }
 
-    private func miniMetric(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(inkMuted)
-                .lineLimit(1)
-            Text(value)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(inkPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+    private var stationDetails: some View {
+        DisclosureGroup(isExpanded: $showsStations) {
+            VStack(spacing: AppSpacing.md) {
+                ForEach(orderedLegs) { leg in
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        HStack {
+                            TransportModeBadge(mode: leg.mode)
+                            Spacer()
+                            if let time = RouteDuration.label(leg.durationMinutes) {
+                                Text(time).font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
+                            }
+                        }
+                        Text("\(leg.fromName) → \(leg.toName)")
+                            .font(AppFont.labelMd).foregroundStyle(AppColor.textPrimary)
+                        if let stations = RoutePresentation.stationPair(for: leg) {
+                            Text(stations)
+                                .font(AppFont.bodySm).foregroundStyle(AppColor.textSecondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.vertical, AppSpacing.sm)
+        } label: {
+            Label("分段交通", systemImage: "list.bullet")
+                .font(AppFont.labelMd)
+                .foregroundStyle(AppColor.primary)
+                .frame(minHeight: 44)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppColor.bgSoft)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, AppSpacing.md)
+        .background(AppColor.bgPage, in: RoundedRectangle(cornerRadius: AppRadius.md))
     }
 }

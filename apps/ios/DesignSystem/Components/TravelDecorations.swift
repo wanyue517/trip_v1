@@ -354,17 +354,21 @@ public struct TransportModeVisual {
     public let isDashed: Bool
 
     public static func from(_ mode: String) -> TransportModeVisual {
-        switch mode.uppercased() {
+        switch mode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
+        case "HSR":
+            return .init(label: "高铁", symbol: "tram.fill", color: AppColor.primary, isDashed: false)
+        case "RAIL":
+            return .init(label: "铁路", symbol: "tram.fill", color: AppColor.primary, isDashed: false)
         case "FLIGHT":
-            return TransportModeVisual(label: "飞机", symbol: "airplane", color: AppColor.skyBlue, isDashed: true)
+            return .init(label: "飞机", symbol: "airplane", color: AppColor.onLavenderContainer, isDashed: true)
         case "TRAIN", "SLEEPER":
-            return TransportModeVisual(label: "火车", symbol: "train.side.front.car", color: AppColor.warning, isDashed: true)
+            return .init(label: "火车", symbol: "train.side.front.car", color: AppColor.warning, isDashed: true)
         case "BUS", "COACH":
-            return TransportModeVisual(label: "大巴", symbol: "bus.fill", color: AppColor.sunlightOrange, isDashed: false)
+            return .init(label: "大巴", symbol: "bus.fill", color: AppColor.orange, isDashed: false)
         case "DRIVE", "CAR":
-            return TransportModeVisual(label: "自驾", symbol: "car.fill", color: AppColor.mintTeal, isDashed: false)
+            return .init(label: "自驾", symbol: "car.fill", color: AppColor.secondary, isDashed: false)
         default:
-            return TransportModeVisual(label: "高铁", symbol: "tram.fill", color: AppColor.primary, isDashed: false)
+            return .init(label: "待定", symbol: "questionmark.circle", color: AppColor.textSecondary, isDashed: true)
         }
     }
 }
