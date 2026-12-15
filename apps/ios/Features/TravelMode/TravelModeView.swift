@@ -543,7 +543,7 @@ public struct TravelModeView: View {
             }
 
             if let guide = cityGuide, !guide.days.isEmpty {
-                let items = guide.days.flatMap(\.items).filter { $0.category.uppercased() != "FOOD" }
+                let items = guide.days.flatMap(\.items).filter { $0.type.uppercased() != "FOOD" }
                 if items.isEmpty {
                     emptyAttractionRow(stop: stop)
                 } else {
