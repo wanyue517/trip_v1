@@ -29,6 +29,10 @@ public class Trip {
     private String themeIllustrationUrl;
     private String themeColorHex;
     private String routeTopology;
+    private Instant startedAt;
+    private Instant endedAt;
+    private Long activeStopId;
+    private String activePhase; // NOT_STARTED, DEPARTING, IN_TRANSIT, ARRIVED_CITY, RETURNING, COMPLETED
     private String idempotencyKey;
     private Instant createdAt;
     private Instant updatedAt;

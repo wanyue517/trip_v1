@@ -269,13 +269,103 @@ public final class AppState {
         }
     }
 
-    public func confirmTrip(from plan: PlanCandidate, customTitle: String? = nil) async -> TripDetail {
+    public func upsertTripInMemory(_ updated: TripDetail) {
+        if let idx = trips.firstIndex(where: { $0.tripId == updated.tripId }) {
+            trips[idx] = updated
+        } else {
+            trips.insert(updated, at: 0)
+        }
+        if updated.isOngoing || latestConfirmedTrip?.tripId == updated.tripId {
+            latestConfirmedTrip = updated
+        }
+    }
+
+    public func checkTripConflict(startDate: String?, endDate: String?, excludeTripId: String? = nil) async -> TripConflictItem? {
+        if !useOfflineDemoMode {
+            if let remote = try? await apiClient.checkTripConflict(startDate: startDate, endDate: endDate, excludeTripId: excludeTripId) {
+                return remote
+            }
+        }
+        // Local fallback check
+        if let active = trips.first(where: { $0.isOngoing && $0.tripId != excludeTripId }) {
+            return TripConflictItem(
+                hasConflict: true,
+                conflictType: "ACTIVE_TRIP",
+                conflictTripId: active.tripId,
+                conflictTripTitle: active.title,
+                conflictTripState: active.state,
+                conflictStartDate: active.startDate,
+                conflictEndDate: active.endDate,
+                message: "当前有正在进行的行程「\(active.title)」，是否切换为新行程？（原行程将暂停保留）"
+            )
+        }
+        return nil
+    }
+
+    public func startTrip(tripId: String, replaceActive: Bool = true) async throws -> TripDetail {
+        if !useOfflineDemoMode {
+            let updated = try await apiClient.startTrip(tripId: tripId, replaceActive: replaceActive)
+            await refreshTrips()
+            upsertTripInMemory(updated)
+            return updated
+        }
+        guard let existing = trips.first(where: { $0.tripId == tripId }) else {
+            throw NSError(domain: "TripApp", code: 404, userInfo: [NSLocalizedDescriptionKey: "行程不存在"])
+        }
+        let updated = TripDetail(
+            tripId: existing.tripId,
+            title: existing.title,
+            state: "ACTIVE",
+            currentVersion: existing.currentVersion,
+            startDate: existing.startDate,
+            endDate: existing.endDate,
+            totalDays: existing.totalDays,
+            budgetMin: existing.budgetMin,
+            budgetMax: existing.budgetMax,
+            routeSummary: existing.routeSummary,
+            themeName: existing.themeName,
+            themeIllustrationUrl: existing.themeIllustrationUrl,
+            themeColorHex: existing.themeColorHex,
+            routeTopology: existing.routeTopology,
+            startedAt: ISO8601DateFormatter().string(from: Date()),
+            endedAt: nil,
+            activeStopId: existing.activeStopId,
+            activePhase: "DEPARTING",
+            stops: existing.stops,
+            legs: existing.legs,
+            hotels: existing.hotels
+        )
+        upsertTripInMemory(updated)
+        return updated
+    }
+
+    public func pauseTrip(tripId: String) async throws -> TripDetail {
+        let updated = try await apiClient.pauseTrip(tripId: tripId)
+        upsertTripInMemory(updated)
+        return updated
+    }
+
+    public func finishTrip(tripId: String) async throws -> TripDetail {
+        let updated = try await apiClient.finishTrip(tripId: tripId)
+        upsertTripInMemory(updated)
+        return updated
+    }
+
+    public func updateTripExecution(tripId: String, activePhase: String?, activeStopId: String?) async throws -> TripDetail {
+        let updated = try await apiClient.updateTripExecution(tripId: tripId, activePhase: activePhase, activeStopId: activeStopId)
+        upsertTripInMemory(updated)
+        return updated
+    }
+
+    public func confirmTrip(from plan: PlanCandidate, customTitle: String? = nil, replaceActiveTrip: Bool = false) async -> TripDetail {
         if !useOfflineDemoMode {
             do {
                 try await ensureAuthenticated()
-                let remote = try await apiClient.createTrip(planId: plan.planId, title: customTitle)
-                trips.insert(remote, at: 0)
-                latestConfirmedTrip = remote
+                let remote = try await apiClient.createTrip(planId: plan.planId, title: customTitle, replaceActiveTrip: replaceActiveTrip)
+                if replaceActiveTrip {
+                    await refreshTrips()
+                }
+                upsertTripInMemory(remote)
                 connectionError = nil
                 return remote
             } catch {

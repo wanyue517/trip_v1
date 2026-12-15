@@ -24,7 +24,12 @@ public class TripDetailVO {
     private String themeIllustrationUrl;
     private String themeColorHex;
     private String routeTopology;
+    private Instant startedAt;
+    private Instant endedAt;
+    private String activeStopId;
+    private String activePhase;
     private List<CityStopVO> stops;
     private List<TransportLegVO> legs;
+    private List<TripCityHotelVO> hotels;
     private Instant updatedAt;
 }

@@ -448,8 +448,17 @@ public struct TripDetail: Codable, Identifiable, Hashable {
     public let themeIllustrationUrl: String?
     public let themeColorHex: String?
     public let routeTopology: String?
+    public let startedAt: String?
+    public let endedAt: String?
+    public let activeStopId: String?
+    public let activePhase: String?
     public let stops: [CityStopItem]
     public let legs: [TransportLegItem]
+    public let hotels: [TripCityHotelItem]?
+
+    public var isOngoing: Bool {
+        state == "ACTIVE" || state == "IN_PROGRESS"
+    }
 
     public init(
         tripId: String,
@@ -466,8 +475,13 @@ public struct TripDetail: Codable, Identifiable, Hashable {
         themeIllustrationUrl: String? = nil,
         themeColorHex: String? = nil,
         routeTopology: String? = nil,
+        startedAt: String? = nil,
+        endedAt: String? = nil,
+        activeStopId: String? = nil,
+        activePhase: String? = nil,
         stops: [CityStopItem],
-        legs: [TransportLegItem]
+        legs: [TransportLegItem],
+        hotels: [TripCityHotelItem]? = nil
     ) {
         self.tripId = tripId
         self.title = title
@@ -483,17 +497,53 @@ public struct TripDetail: Codable, Identifiable, Hashable {
         self.themeIllustrationUrl = themeIllustrationUrl
         self.themeColorHex = themeColorHex
         self.routeTopology = routeTopology
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.activeStopId = activeStopId
+        self.activePhase = activePhase
         self.stops = stops
         self.legs = legs
+        self.hotels = hotels
     }
 
     public static func == (lhs: TripDetail, rhs: TripDetail) -> Bool {
-        lhs.tripId == rhs.tripId && lhs.currentVersion == rhs.currentVersion
+        lhs.tripId == rhs.tripId
+            && lhs.currentVersion == rhs.currentVersion
+            && lhs.state == rhs.state
+            && lhs.activePhase == rhs.activePhase
+            && (lhs.hotels?.count ?? 0) == (rhs.hotels?.count ?? 0)
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(tripId)
     }
+}
+
+public struct TripCityHotelItem: Codable, Identifiable, Hashable {
+    public var id: String { hotelId }
+    public let hotelId: String
+    public let tripId: String?
+    public let cityStopId: String?
+    public let cityName: String
+    public let hotelName: String
+    public let address: String?
+    public let latitude: Double?
+    public let longitude: Double?
+    public let checkInDate: String?
+    public let checkOutDate: String?
+    public let isDefault: Bool
+    public let lastUsedAt: String?
+}
+
+public struct TripConflictItem: Codable {
+    public let hasConflict: Bool
+    public let conflictType: String
+    public let conflictTripId: String?
+    public let conflictTripTitle: String?
+    public let conflictTripState: String?
+    public let conflictStartDate: String?
+    public let conflictEndDate: String?
+    public let message: String?
 }
 
 public struct CityStopItem: Codable, Identifiable {

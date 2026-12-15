@@ -5,8 +5,10 @@ import com.qinglv.trip.common.util.JsonCodec;
 import com.qinglv.trip.itinerary.domain.entity.CityStop;
 import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
 import com.qinglv.trip.itinerary.domain.entity.Trip;
+import com.qinglv.trip.itinerary.domain.entity.TripCityHotel;
 import com.qinglv.trip.itinerary.vo.CityStopVO;
 import com.qinglv.trip.itinerary.vo.TransportLegVO;
+import com.qinglv.trip.itinerary.vo.TripCityHotelVO;
 import com.qinglv.trip.itinerary.vo.TripDetailVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,8 +24,15 @@ public class TripConvert {
     private final JsonCodec jsonCodec;
 
     public TripDetailVO toDetailVO(Trip trip, List<CityStop> stops, List<TransportLeg> legs) {
+        return toDetailVO(trip, stops, legs, Collections.emptyList());
+    }
+
+    public TripDetailVO toDetailVO(Trip trip, List<CityStop> stops, List<TransportLeg> legs, List<TripCityHotel> hotels) {
         List<CityStopVO> stopVOs = stops.stream().map(this::toStopVO).toList();
         List<TransportLegVO> legVOs = legs.stream().map(this::toLegVO).toList();
+        List<TripCityHotelVO> hotelVOs = hotels == null
+                ? Collections.emptyList()
+                : hotels.stream().map(this::toHotelVO).toList();
         String routeSummary = stopVOs.stream().map(CityStopVO::getDisplayName).collect(Collectors.joining(" → "));
 
         return TripDetailVO.builder()
@@ -41,9 +50,31 @@ public class TripConvert {
                 .themeIllustrationUrl(trip.getThemeIllustrationUrl())
                 .themeColorHex(trip.getThemeColorHex())
                 .routeTopology(trip.getRouteTopology())
+                .startedAt(trip.getStartedAt())
+                .endedAt(trip.getEndedAt())
+                .activeStopId(trip.getActiveStopId() == null ? null : String.valueOf(trip.getActiveStopId()))
+                .activePhase(trip.getActivePhase() == null ? "NOT_STARTED" : trip.getActivePhase())
                 .stops(stopVOs)
                 .legs(legVOs)
+                .hotels(hotelVOs)
                 .updatedAt(trip.getUpdatedAt())
+                .build();
+    }
+
+    public TripCityHotelVO toHotelVO(TripCityHotel h) {
+        return TripCityHotelVO.builder()
+                .hotelId(String.valueOf(h.getId()))
+                .tripId(h.getTripId() == null ? null : String.valueOf(h.getTripId()))
+                .cityStopId(h.getCityStopId() == null ? null : String.valueOf(h.getCityStopId()))
+                .cityName(h.getCityName())
+                .hotelName(h.getHotelName())
+                .address(h.getAddress())
+                .latitude(h.getLatitude() == null ? null : h.getLatitude().doubleValue())
+                .longitude(h.getLongitude() == null ? null : h.getLongitude().doubleValue())
+                .checkInDate(h.getCheckInDate() == null ? null : h.getCheckInDate().toString())
+                .checkOutDate(h.getCheckOutDate() == null ? null : h.getCheckOutDate().toString())
+                .isDefault(Boolean.TRUE.equals(h.getIsDefault()))
+                .lastUsedAt(h.getLastUsedAt())
                 .build();
     }
 

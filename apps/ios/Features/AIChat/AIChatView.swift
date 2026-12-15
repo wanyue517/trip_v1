@@ -19,6 +19,9 @@ public struct AIChatView: View {
 
     @State private var didBootstrapPrompt = false
     @State private var showHistorySheet = false
+    @State private var pendingConflictPlan: PlanCandidate?
+    @State private var conflictAlertMessage: String?
+    @State private var showTripConflictAlert = false
 
     public init(
         appState: AppState,
@@ -180,6 +183,22 @@ public struct AIChatView: View {
                 }
             )
             .compactFormSheet(height: 420)
+        }
+        .alert("存在冲突的行程", isPresented: $showTripConflictAlert) {
+            Button("取消", role: .cancel) {
+                pendingConflictPlan = nil
+            }
+            Button("切换为新行程") {
+                if let plan = pendingConflictPlan {
+                    pendingConflictPlan = nil
+                    Task {
+                        let trip = await appState.confirmTrip(from: plan, replaceActiveTrip: true)
+                        onPlanConfirmed(trip)
+                    }
+                }
+            }
+        } message: {
+            Text(conflictAlertMessage ?? "当前已有进行中的行程，确认切换后原行程将自动暂停保留。")
         }
     }
 
@@ -493,8 +512,15 @@ public struct AIChatView: View {
                 },
                 onSelectPlan: { plan in
                     Task {
-                        let trip = await appState.confirmTrip(from: plan)
-                        onPlanConfirmed(trip)
+                        if let conflict = await appState.checkTripConflict(startDate: plan.payload.startDate, endDate: plan.payload.endDate),
+                           conflict.hasConflict {
+                            pendingConflictPlan = plan
+                            conflictAlertMessage = conflict.message
+                            showTripConflictAlert = true
+                        } else {
+                            let trip = await appState.confirmTrip(from: plan)
+                            onPlanConfirmed(trip)
+                        }
                     }
                 }
             )

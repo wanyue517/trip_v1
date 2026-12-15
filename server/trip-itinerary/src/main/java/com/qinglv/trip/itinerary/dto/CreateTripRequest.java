@@ -8,4 +8,5 @@ public class CreateTripRequest {
     @NotBlank(message = "请选择一个候选方案")
     private String planId;
     private String title;
+    private Boolean replaceActiveTrip;
 }

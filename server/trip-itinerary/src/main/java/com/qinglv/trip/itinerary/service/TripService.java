@@ -13,6 +13,7 @@ import com.qinglv.trip.itinerary.domain.entity.HotelZone;
 import com.qinglv.trip.itinerary.domain.entity.PlanItem;
 import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
 import com.qinglv.trip.itinerary.domain.entity.Trip;
+import com.qinglv.trip.itinerary.domain.entity.TripCityHotel;
 import com.qinglv.trip.itinerary.domain.entity.TripVersion;
 import com.qinglv.trip.itinerary.dto.CreateTripRequest;
 import com.qinglv.trip.itinerary.dto.UpdateTripRequest;
@@ -21,6 +22,7 @@ import com.qinglv.trip.itinerary.mapper.DayPlanMapper;
 import com.qinglv.trip.itinerary.mapper.HotelZoneMapper;
 import com.qinglv.trip.itinerary.mapper.PlanItemMapper;
 import com.qinglv.trip.itinerary.mapper.TransportLegMapper;
+import com.qinglv.trip.itinerary.mapper.TripCityHotelMapper;
 import com.qinglv.trip.itinerary.mapper.TripMapper;
 import com.qinglv.trip.itinerary.mapper.TripVersionMapper;
 import com.qinglv.trip.itinerary.vo.TripDetailVO;
@@ -50,6 +52,7 @@ public class TripService {
     private final DayPlanMapper dayPlanMapper;
     private final PlanItemMapper planItemMapper;
     private final HotelZoneMapper hotelZoneMapper;
+    private final TripCityHotelMapper tripCityHotelMapper;
     private final PlanningJobService planningJobService;
     private final TripConvert tripConvert;
     private final JsonCodec jsonCodec;
@@ -72,6 +75,18 @@ public class TripService {
         PlanPayload payload = plan.getPayload();
         Instant now = Instant.now();
 
+        // If user confirmed replacing active trip, pause any currently ACTIVE trip atomically
+        if (Boolean.TRUE.equals(request.getReplaceActiveTrip())) {
+            List<Trip> activeTrips = tripMapper.selectList(new LambdaQueryWrapper<Trip>()
+                    .eq(Trip::getOwnerId, ownerId)
+                    .in(Trip::getState, List.of("ACTIVE", "IN_PROGRESS")));
+            for (Trip active : activeTrips) {
+                active.setState("PAUSED");
+                active.setUpdatedAt(now);
+                tripMapper.updateById(active);
+            }
+        }
+
         Trip trip = new Trip();
         trip.setId(IdGenerator.nextId());
         trip.setOwnerId(ownerId);
@@ -79,6 +94,7 @@ public class TripService {
                 ? request.getTitle().trim()
                 : payload.getTitle());
         trip.setState("READY");
+        trip.setActivePhase("NOT_STARTED");
         trip.setTimezone("Asia/Shanghai");
         trip.setCurrentVersion(1);
         trip.setStartDate(payload.getStartDate() != null ? LocalDate.parse(payload.getStartDate()) : null);
@@ -240,7 +256,11 @@ public class TripService {
                 .orderByAsc(CityStop::getSeq));
         List<TransportLeg> legs = transportLegMapper.selectList(new LambdaQueryWrapper<TransportLeg>()
                 .eq(TransportLeg::getTripVersionId, ver.getId()));
-        return tripConvert.toDetailVO(trip, stops, legs);
+        List<TripCityHotel> hotels = tripCityHotelMapper.selectList(new LambdaQueryWrapper<TripCityHotel>()
+                .eq(TripCityHotel::getOwnerId, trip.getOwnerId())
+                .eq(TripCityHotel::getTripId, trip.getId())
+                .orderByDesc(TripCityHotel::getLastUsedAt));
+        return tripConvert.toDetailVO(trip, stops, legs, hotels);
     }
 
     private Trip requireOwnedTrip(Long ownerId, Long tripId) {

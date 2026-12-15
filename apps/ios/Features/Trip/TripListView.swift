@@ -215,7 +215,12 @@ public struct TripDetailView: View {
     @State private var trip: TripDetail
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var showEditSheet = false
+    @State private var showEditStopsSheet = false
     @State private var showDeleteConfirm = false
+    @State private var navigateToTravelMode = false
+    @State private var isStartingTrip = false
+    @State private var showStartConflictAlert = false
+    @State private var startConflictMessage: String?
 
     public init(trip: TripDetail) {
         self._trip = State(initialValue: trip)
@@ -482,35 +487,74 @@ public struct TripDetailView: View {
                 .padding(.bottom, 104)
             }
 
-            // S08 Mandatory Fixed BottomActionBar ("开启旅行模式" / "继续今日行程")
+            // S08 Mandatory Fixed BottomActionBar ("开启旅行" / "进入旅行导航")
             VStack(spacing: 0) {
                 Rectangle()
                     .fill(AppColor.borderSubtle)
                     .frame(height: 0.75)
 
-                NavigationLink {
-                    TravelModeView(trip: trip)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "figure.walk.motion")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text(trip.state == "ACTIVE" ? "继续今日行程" : "开启旅行模式")
-                            .font(.system(size: 16, weight: .semibold))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                if trip.isOngoing {
+                    NavigationLink {
+                        TravelModeView(trip: trip)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "location.north.line.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("进入旅行导航")
+                                .font(.system(size: 16, weight: .semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(Color(hex: 0x21796C))
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                     }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(AppColor.aiGradient01)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.top, 10)
+                    .padding(.bottom, 12)
+                    .background(.ultraThinMaterial)
+                } else {
+                    Button {
+                        Task { await handleStartTripTap() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isStartingTrip {
+                                ProgressView().tint(.white).scaleEffect(0.85)
+                            } else {
+                                Image(systemName: "figure.walk.motion")
+                                    .font(.system(size: 16, weight: .semibold))
+                            }
+                            Text(trip.state == "PAUSED" ? "恢复旅行" : "开启旅行")
+                                .font(.system(size: 16, weight: .semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(AppColor.aiGradient01)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isStartingTrip)
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.top, 10)
+                    .padding(.bottom, 12)
+                    .background(.ultraThinMaterial)
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-                .background(.ultraThinMaterial)
             }
+        }
+        .navigationDestination(isPresented: $navigateToTravelMode) {
+            TravelModeView(trip: trip)
+        }
+        .onAppear {
+            syncTripFromAppState()
+        }
+        .onChange(of: appState.trips) { _, _ in
+            syncTripFromAppState()
         }
         .navigationTitle("行程总览")
         .navigationBarTitleDisplayMode(.inline)
@@ -521,7 +565,23 @@ public struct TripDetailView: View {
                     Button {
                         showEditSheet = true
                     } label: {
-                        Label("编辑行程", systemImage: "pencil")
+                        Label("编辑名称与日期", systemImage: "pencil")
+                    }
+                    Button {
+                        showEditStopsSheet = true
+                    } label: {
+                        Label("调整城市与顺序", systemImage: "arrow.up.arrow.down")
+                    }
+                    if trip.isOngoing {
+                        Button {
+                            Task {
+                                if let updated = try? await appState.pauseTrip(tripId: trip.tripId) {
+                                    trip = updated
+                                }
+                            }
+                        } label: {
+                            Label("暂停行程", systemImage: "pause.circle")
+                        }
                     }
                     Button(role: .destructive) {
                         showDeleteConfirm = true
@@ -540,6 +600,21 @@ public struct TripDetailView: View {
             }
             .compactFormSheet(height: 340, expandable: false)
         }
+        .sheet(isPresented: $showEditStopsSheet) {
+            EditTripStopsSheet(trip: trip) { updated in
+                trip = updated
+                appState.upsertTripInMemory(updated)
+            }
+            .compactFormSheet(height: 480)
+        }
+        .alert("切换进行中的行程", isPresented: $showStartConflictAlert) {
+            Button("取消", role: .cancel) {}
+            Button("切换并开启") {
+                Task { await startAndEnterTravelMode(replaceActive: true) }
+            }
+        } message: {
+            Text(startConflictMessage ?? "当前已有进行中的行程，开启新行程将自动暂停原行程。")
+        }
         .alert("删除该行程？", isPresented: $showDeleteConfirm) {
             Button("取消", role: .cancel) {}
             Button("删除", role: .destructive) {
@@ -548,6 +623,33 @@ public struct TripDetailView: View {
                     dismiss()
                 }
             }
+        }
+    }
+
+    private func syncTripFromAppState() {
+        if let latest = appState.trips.first(where: { $0.tripId == trip.tripId }) {
+            trip = latest
+        }
+    }
+
+    private func handleStartTripTap() async {
+        isStartingTrip = true
+        defer { isStartingTrip = false }
+        if let conflict = await appState.checkTripConflict(startDate: trip.startDate, endDate: trip.endDate, excludeTripId: trip.tripId),
+           conflict.hasConflict {
+            startConflictMessage = conflict.message
+            showStartConflictAlert = true
+            return
+        }
+        await startAndEnterTravelMode(replaceActive: false)
+    }
+
+    private func startAndEnterTravelMode(replaceActive: Bool) async {
+        isStartingTrip = true
+        defer { isStartingTrip = false }
+        if let updated = try? await appState.startTrip(tripId: trip.tripId, replaceActive: replaceActive) {
+            trip = updated
+            navigateToTravelMode = true
         }
     }
 
@@ -647,6 +749,131 @@ private struct EditTripSheet: View {
             dismiss()
         } catch {
             errorMsg = error.localizedDescription
+        }
+    }
+}
+
+private struct EditTripStopsSheet: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    let trip: TripDetail
+    let onUpdated: (TripDetail) -> Void
+
+    @State private var stops: [CityStopItem]
+    @State private var newCityName = ""
+    @State private var newCityNights = 2
+    @State private var isBusy = false
+    @State private var errorMsg: String?
+
+    init(trip: TripDetail, onUpdated: @escaping (TripDetail) -> Void) {
+        self.trip = trip
+        self.onUpdated = onUpdated
+        self._stops = State(initialValue: trip.stops.sorted(by: { $0.seq < $1.seq }))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("添加途经城市") {
+                    HStack(spacing: 8) {
+                        TextField("输入城市名（如 苏州 / 大理）", text: $newCityName)
+                        Stepper("\(newCityNights)晚", value: $newCityNights, in: 1...10)
+                            .fixedSize()
+                    }
+                    Button {
+                        Task { await addCity() }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if isBusy {
+                                ProgressView().scaleEffect(0.8)
+                            } else {
+                                Text("添加到行程")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            Spacer()
+                        }
+                        .foregroundStyle(Color(hex: 0x21796C))
+                    }
+                    .disabled(isBusy || newCityName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                Section("当前路线顺序（拖拽调整 / 左滑删除）") {
+                    ForEach(stops) { stop in
+                        HStack {
+                            Text(stop.displayName)
+                                .font(.system(size: 15, weight: .semibold))
+                            Spacer()
+                            Text(stop.role == "ORIGIN" ? "出发地" : (stop.role == "RETURN" ? "返程" : "住\(stop.stayNights)晚"))
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .onMove { from, to in
+                        stops.move(fromOffsets: from, toOffset: to)
+                        Task { await persistOrder() }
+                    }
+                    .onDelete { offsets in
+                        let targets = offsets.map { stops[$0] }
+                        for t in targets where t.role != "ORIGIN" {
+                            Task { await deleteCity(t.nodeKey) }
+                        }
+                    }
+                }
+
+                if let errorMsg {
+                    Text(errorMsg)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.red)
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("调整城市与顺序")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func addCity() async {
+        let city = newCityName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !city.isEmpty, !isBusy else { return }
+        isBusy = true
+        errorMsg = nil
+        defer { isBusy = false }
+        do {
+            let updated = try await appState.apiClient.addTripStop(tripId: trip.tripId, cityName: city, stayNights: newCityNights)
+            stops = updated.stops.sorted(by: { $0.seq < $1.seq })
+            newCityName = ""
+            onUpdated(updated)
+        } catch {
+            errorMsg = error.localizedDescription
+        }
+    }
+
+    private func deleteCity(_ nodeKey: String) async {
+        guard !isBusy else { return }
+        isBusy = true
+        errorMsg = nil
+        defer { isBusy = false }
+        do {
+            let updated = try await appState.apiClient.removeTripStop(tripId: trip.tripId, nodeKey: nodeKey)
+            stops = updated.stops.sorted(by: { $0.seq < $1.seq })
+            onUpdated(updated)
+        } catch {
+            errorMsg = error.localizedDescription
+        }
+    }
+
+    private func persistOrder() async {
+        let keys = stops.map(\.nodeKey)
+        if let updated = try? await appState.apiClient.reorderTripStops(tripId: trip.tripId, nodeKeys: keys) {
+            stops = updated.stops.sorted(by: { $0.seq < $1.seq })
+            onUpdated(updated)
         }
     }
 }

@@ -279,8 +279,17 @@ public final class APIClient {
         try await request(path: "/api/v1/plans/\(planId)/remove-node", method: "POST", body: ["nodeKey": nodeKey])
     }
 
-    public func createTrip(planId: String, title: String?) async throws -> TripDetail {
-        var body: [String: Any] = ["planId": planId]
+    public func checkTripConflict(startDate: String?, endDate: String?, excludeTripId: String? = nil) async throws -> TripConflictItem {
+        var parts: [String] = []
+        if let startDate, !startDate.isEmpty { parts.append("startDate=\(startDate)") }
+        if let endDate, !endDate.isEmpty { parts.append("endDate=\(endDate)") }
+        if let excludeTripId, !excludeTripId.isEmpty { parts.append("excludeTripId=\(excludeTripId)") }
+        let query = parts.isEmpty ? "" : "?" + parts.joined(separator: "&")
+        return try await request(path: "/api/v1/trips/conflict-check\(query)", method: "GET")
+    }
+
+    public func createTrip(planId: String, title: String?, replaceActiveTrip: Bool = false) async throws -> TripDetail {
+        var body: [String: Any] = ["planId": planId, "replaceActiveTrip": replaceActiveTrip]
         if let title { body["title"] = title }
         return try await request(
             path: "/api/v1/trips",
@@ -288,6 +297,82 @@ public final class APIClient {
             body: body,
             extraHeaders: ["Idempotency-Key": "ios_\(planId)_\(Int(Date().timeIntervalSince1970))"]
         )
+    }
+
+    public func getTrip(tripId: String) async throws -> TripDetail {
+        try await request(path: "/api/v1/trips/\(tripId)", method: "GET")
+    }
+
+    public func startTrip(tripId: String, replaceActive: Bool = false) async throws -> TripDetail {
+        try await request(path: "/api/v1/trips/\(tripId)/start?replaceActive=\(replaceActive ? "true" : "false")", method: "POST")
+    }
+
+    public func pauseTrip(tripId: String) async throws -> TripDetail {
+        try await request(path: "/api/v1/trips/\(tripId)/pause", method: "POST")
+    }
+
+    public func finishTrip(tripId: String) async throws -> TripDetail {
+        try await request(path: "/api/v1/trips/\(tripId)/finish", method: "POST")
+    }
+
+    public func updateTripExecution(tripId: String, activePhase: String?, activeStopId: String?) async throws -> TripDetail {
+        var body: [String: Any] = [:]
+        if let activePhase { body["activePhase"] = activePhase }
+        if let activeStopId { body["activeStopId"] = activeStopId }
+        return try await request(path: "/api/v1/trips/\(tripId)/execution", method: "PATCH", body: body)
+    }
+
+    public func reorderTripStops(tripId: String, nodeKeys: [String]) async throws -> TripDetail {
+        try await request(path: "/api/v1/trips/\(tripId)/stops/reorder", method: "PUT", body: ["nodeKeys": nodeKeys])
+    }
+
+    public func addTripStop(tripId: String, cityName: String, province: String? = nil, stayNights: Int = 2, latitude: Double? = nil, longitude: Double? = nil) async throws -> TripDetail {
+        var body: [String: Any] = ["cityName": cityName, "stayNights": stayNights]
+        if let province { body["province"] = province }
+        if let latitude { body["latitude"] = latitude }
+        if let longitude { body["longitude"] = longitude }
+        return try await request(path: "/api/v1/trips/\(tripId)/stops", method: "POST", body: body)
+    }
+
+    public func removeTripStop(tripId: String, nodeKey: String) async throws -> TripDetail {
+        try await request(path: "/api/v1/trips/\(tripId)/stops/\(nodeKey)", method: "DELETE")
+    }
+
+    public func listTripHotels(tripId: String, cityName: String? = nil) async throws -> [TripCityHotelItem] {
+        var path = "/api/v1/trips/\(tripId)/hotels"
+        if let cityName, !cityName.isEmpty,
+           let encoded = cityName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            path += "?cityName=\(encoded)"
+        }
+        return try await request(path: path, method: "GET")
+    }
+
+    public func addTripHotel(
+        tripId: String,
+        cityName: String,
+        hotelName: String,
+        address: String? = nil,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        setDefault: Bool = true
+    ) async throws -> TripCityHotelItem {
+        var body: [String: Any] = [
+            "cityName": cityName,
+            "hotelName": hotelName,
+            "setDefault": setDefault
+        ]
+        if let address, !address.isEmpty { body["address"] = address }
+        if let latitude { body["latitude"] = latitude }
+        if let longitude { body["longitude"] = longitude }
+        return try await request(path: "/api/v1/trips/\(tripId)/hotels", method: "POST", body: body)
+    }
+
+    public func markTripHotelUsed(tripId: String, hotelId: String) async throws -> TripCityHotelItem {
+        try await request(path: "/api/v1/trips/\(tripId)/hotels/\(hotelId)/use", method: "POST")
+    }
+
+    public func deleteTripHotel(tripId: String, hotelId: String) async throws {
+        try await requestVoid(path: "/api/v1/trips/\(tripId)/hotels/\(hotelId)", method: "DELETE")
     }
 
     public func listTrips() async throws -> [TripDetail] {
