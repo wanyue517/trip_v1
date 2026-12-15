@@ -57,8 +57,11 @@ public class PlaceLandmarkController {
             return R.ok(out);
         }
 
-        // Live MapGateway POI fallback when DB has no entries for this city yet
+        // Live MapGateway POI fallback + write-through backfill (AMAP_AUTO) when DB has no entries for this city yet
         List<PlaceCandidate> live = mapGateway.searchPlaces(cleanCity + "景点");
+        if (!live.isEmpty()) {
+            knowledgeBaseService.backfillFromLivePois(null, cleanCity, null, null, live);
+        }
         List<CityLandmarkVO> fallback = new ArrayList<>();
         int idx = 1;
         for (PlaceCandidate p : live.stream().limit(6).toList()) {

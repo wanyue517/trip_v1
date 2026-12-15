@@ -38,12 +38,13 @@ public class CityDynamicHeatService {
             double staticBase,
             double cityDynamicBoost,
             double poiPullBoost,
+            double viralPoiBoost,
             double totalScore,
             String topViralPoiTitle,
             String topViralNote
     ) {
         public boolean hasViralPull() {
-            return poiPullBoost >= 10.0 || cityDynamicBoost >= 10.0;
+            return viralPoiBoost >= 10.0 || cityDynamicBoost >= 10.0;
         }
     }
 
@@ -87,7 +88,7 @@ public class CityDynamicHeatService {
                     .stream()
                     .collect(Collectors.groupingBy(CityPoiHeatMapper.PoiHeatRow::getPoiId));
 
-            record PoiPull(String title, String note, double pullScore, boolean isViral) {}
+            record PoiPull(String title, String note, double pullScore, double viralScore, boolean isViral) {}
             List<PoiPull> poiPulls = new ArrayList<>();
 
             for (List<CityPoiHeatMapper.PoiHeatRow> poiRows : rowsByPoi.values()) {
@@ -98,6 +99,7 @@ public class CityDynamicHeatService {
 
                 double base = poiRows.get(0).getBaseScore() != null ? poiRows.get(0).getBaseScore().doubleValue() : 60.0;
                 double tagPull = 0.0;
+                double viralScore = 0.0;
                 boolean isViral = false;
                 String viralNote = null;
 
@@ -106,40 +108,46 @@ public class CityDynamicHeatService {
                             ? row.getRelWeight().doubleValue()
                             : (row.getDefaultWeight() != null ? row.getDefaultWeight().doubleValue() : 0.0);
                     double effective = applyDecay(w, row.getDecayHalfLifeDays(), row.getLastRefreshedAt(), now);
-                    if ("VIRAL_CHECKIN".equalsIgnoreCase(row.getTagCode()) || "FOOD_CHECKIN".equalsIgnoreCase(row.getTagCode())) {
-                        if (effective >= 8.0) {
+                    if ("VIRAL_CHECKIN".equalsIgnoreCase(row.getTagCode())) {
+                        if (effective >= 10.0) {
                             isViral = true;
+                            viralScore += effective;
                             if (row.getNote() != null && !row.getNote().isBlank()) {
                                 viralNote = row.getNote();
                             }
                         }
                         tagPull += effective;
+                    } else if ("FOOD_CHECKIN".equalsIgnoreCase(row.getTagCode())) {
+                        tagPull += effective * 0.25;
                     } else if ("MUST_VISIT".equalsIgnoreCase(row.getTagCode()) || "GRADE_5A".equalsIgnoreCase(row.getTagCode())) {
-                        tagPull += effective * 0.45;
+                        tagPull += effective * 0.35;
                     }
                 }
-                double overflow = Math.max(0.0, (base - 75.0) * 0.6) + tagPull;
+                double overflow = Math.max(0.0, (base - 80.0) * 0.5) + tagPull;
                 if (overflow > 2.0) {
-                    poiPulls.add(new PoiPull(title, viralNote, overflow, isViral));
+                    poiPulls.add(new PoiPull(title, viralNote, overflow, viralScore, isViral));
                 }
             }
 
             poiPulls.sort(Comparator.comparingDouble(PoiPull::pullScore).reversed());
             double poiPullBoost = 0.0;
+            double viralPoiBoost = 0.0;
             String topTitle = null;
             String topNote = null;
             for (int i = 0; i < Math.min(2, poiPulls.size()); i++) {
                 PoiPull p = poiPulls.get(i);
                 poiPullBoost += (i == 0 ? p.pullScore() : p.pullScore() * 0.45);
-                if (i == 0 && (p.isViral() || p.pullScore() >= 15.0)) {
+                viralPoiBoost += (i == 0 ? p.viralScore() : p.viralScore() * 0.45);
+                if (topTitle == null && p.isViral()) {
                     topTitle = p.title();
                     topNote = p.note();
                 }
             }
             poiPullBoost = Math.min(40.0, poiPullBoost);
+            viralPoiBoost = Math.min(45.0, viralPoiBoost);
 
             double total = staticBase + cityDynamicBoost + poiPullBoost;
-            result.put(city.getId(), new CityHeatScore(city, staticBase, cityDynamicBoost, poiPullBoost, total, topTitle, topNote));
+            result.put(city.getId(), new CityHeatScore(city, staticBase, cityDynamicBoost, poiPullBoost, viralPoiBoost, total, topTitle, topNote));
         }
 
         return result;

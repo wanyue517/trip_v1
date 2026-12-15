@@ -437,7 +437,7 @@ public class RouteOptimizerService {
                     .sorted(Comparator.comparingDouble((KbCityProfile c) -> {
                         CityDynamicHeatService.CityHeatScore h = heatMap.get(c.getId());
                         if (h == null) return 0.0;
-                        return h.staticBase() + h.poiPullBoost() * 1.8 + h.cityDynamicBoost() * 1.5;
+                        return h.staticBase() * 0.45 + h.viralPoiBoost() * 2.5 + h.cityDynamicBoost() * 1.5 + h.poiPullBoost() * 0.5;
                     }).reversed())
                     .map(KbCityProfile::getCityName)
                     .toList();

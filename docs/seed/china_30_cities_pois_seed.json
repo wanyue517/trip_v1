@@ -1,0 +1,4160 @@
+{
+  "schemaVersion": "1.0",
+  "mergeMode": "PATCH",
+  "items": [
+    {
+      "externalId": "SEED_V22_0001",
+      "cityName": "西安",
+      "title": "秦始皇帝陵博物院(兵马俑)",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 92,
+      "durationMin": 210,
+      "latitude": 34.3841,
+      "longitude": 109.2785,
+      "ticketInfo": "¥120 需预约",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "世界第八大奇迹，震撼秦军军阵",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0002",
+      "cityName": "西安",
+      "title": "陕西历史博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 90,
+      "durationMin": 150,
+      "latitude": 34.2241,
+      "longitude": 108.9547,
+      "ticketInfo": "免费需提前预约",
+      "openHoursStatus": "09:00-17:30",
+      "summary": "周秦汉唐珍宝云集的华夏宝库",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0003",
+      "cityName": "西安",
+      "title": "西安城墙(永宁门)",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 86,
+      "durationMin": 120,
+      "latitude": 34.2517,
+      "longitude": 108.947,
+      "ticketInfo": "¥54",
+      "openHoursStatus": "08:00-22:00",
+      "summary": "傍晚登城骑行赏古都日落与华灯",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0004",
+      "cityName": "西安",
+      "title": "大唐不夜城",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 85,
+      "durationMin": 120,
+      "latitude": 34.2124,
+      "longitude": 108.9642,
+      "ticketInfo": "免费开放",
+      "openHoursStatus": "全天(19:00亮灯)",
+      "summary": "盛唐实景演艺与璀璨夜游步行街",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0005",
+      "cityName": "西安",
+      "title": "洒金桥美食街",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 80,
+      "durationMin": 90,
+      "latitude": 34.2673,
+      "longitude": 108.9348,
+      "ticketInfo": "免费",
+      "openHoursStatus": "07:00-22:30",
+      "summary": "本地人常去的泡馍胡辣汤与甑糕老街",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "地道碳水早餐夜市"
+    },
+    {
+      "externalId": "SEED_V22_0006",
+      "cityName": "西安",
+      "title": "大雁塔北广场",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 34.2219,
+      "longitude": 108.9642,
+      "ticketInfo": "广场免费/登塔另购",
+      "openHoursStatus": "08:30-18:00",
+      "summary": "玄奘译经古塔与亚洲音乐喷泉",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0007",
+      "cityName": "北京",
+      "title": "故宫博物院",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 96,
+      "durationMin": 240,
+      "latitude": 39.9163,
+      "longitude": 116.3972,
+      "ticketInfo": "¥60 需提前7天预约",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "明清皇家宫殿建筑群巅峰之作",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0008",
+      "cityName": "北京",
+      "title": "中国国家博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 91,
+      "durationMin": 180,
+      "latitude": 39.9055,
+      "longitude": 116.4017,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "后母戊鼎与中华五千年通史大展",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0009",
+      "cityName": "北京",
+      "title": "八达岭长城",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 92,
+      "durationMin": 210,
+      "latitude": 40.3598,
+      "longitude": 116.0169,
+      "ticketInfo": "¥40",
+      "openHoursStatus": "06:30-16:30",
+      "summary": "万里长城最具代表性的雄伟关隘",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0010",
+      "cityName": "北京",
+      "title": "颐和园",
+      "poiType": "PARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 90,
+      "durationMin": 180,
+      "latitude": 39.9999,
+      "longitude": 116.2755,
+      "ticketInfo": "¥30",
+      "openHoursStatus": "06:30-19:00",
+      "summary": "昆明湖与万寿山组成的皇家园林典范",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0011",
+      "cityName": "北京",
+      "title": "什刹海与南锣鼓巷",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 80,
+      "durationMin": 120,
+      "latitude": 39.9394,
+      "longitude": 116.391,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "胡同水岸日落与老北京夜色",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "OVER_COMMERCIAL"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0012",
+      "cityName": "北京",
+      "title": "牛街清真美食街",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "LUNCH",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 39.8842,
+      "longitude": 116.3636,
+      "ticketInfo": "免费",
+      "openHoursStatus": "08:00-21:30",
+      "summary": "聚宝源涮肉、年糕与地道京味小吃",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0013",
+      "cityName": "上海",
+      "title": "外滩万国建筑博览群",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 93,
+      "durationMin": 120,
+      "latitude": 31.2397,
+      "longitude": 121.4905,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天(19:00亮灯)",
+      "summary": "黄浦江两岸经典历史建筑与陆家嘴夜景",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0014",
+      "cityName": "上海",
+      "title": "上海博物馆(东馆)",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 89,
+      "durationMin": 150,
+      "latitude": 31.2244,
+      "longitude": 121.5444,
+      "ticketInfo": "免费免预约",
+      "openHoursStatus": "10:00-18:00",
+      "summary": "青铜陶瓷书画顶级古代艺术馆",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "MUST_VISIT"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          2
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0015",
+      "cityName": "上海",
+      "title": "武康路与安福路街区",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 84,
+      "durationMin": 120,
+      "latitude": 31.2063,
+      "longitude": 121.4375,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "梧桐洋房咖啡馆与海派 Citywalk 精华",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "梧桐洋房Citywalk"
+    },
+    {
+      "externalId": "SEED_V22_0016",
+      "cityName": "上海",
+      "title": "豫园与城隍庙",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 83,
+      "durationMin": 120,
+      "latitude": 31.2272,
+      "longitude": 121.4921,
+      "ticketInfo": "¥40",
+      "openHoursStatus": "09:00-16:30(夜景外围免费)",
+      "summary": "明代江南古典园林与九曲桥灯火",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0017",
+      "cityName": "上海",
+      "title": "黄河路与云南南路美食",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 79,
+      "durationMin": 90,
+      "latitude": 31.2336,
+      "longitude": 121.4712,
+      "ticketInfo": "免费",
+      "openHoursStatus": "10:00-22:30",
+      "summary": "生煎排骨年糕与老上海本帮风味",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0018",
+      "cityName": "成都",
+      "title": "成都大熊猫繁育研究基地",
+      "poiType": "PARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 94,
+      "durationMin": 180,
+      "latitude": 30.7376,
+      "longitude": 104.1449,
+      "ticketInfo": "¥55 需预约",
+      "openHoursStatus": "07:30-17:00",
+      "summary": "上午看顶流大熊猫花花干饭最活跃",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "大熊猫花花高人气"
+    },
+    {
+      "externalId": "SEED_V22_0019",
+      "cityName": "成都",
+      "title": "三星堆博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 93,
+      "durationMin": 180,
+      "latitude": 30.9968,
+      "longitude": 104.2055,
+      "ticketInfo": "¥72 需提前预约",
+      "openHoursStatus": "08:30-18:00",
+      "summary": "震撼古蜀青铜神树与黄金面具新馆",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "古蜀青铜新馆必去"
+    },
+    {
+      "externalId": "SEED_V22_0020",
+      "cityName": "成都",
+      "title": "武侯祠与锦里",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 85,
+      "durationMin": 150,
+      "latitude": 30.6462,
+      "longitude": 104.048,
+      "ticketInfo": "武侯祠¥50/锦里免费",
+      "openHoursStatus": "09:00-18:00",
+      "summary": "红墙竹影三国圣地与傍晚锦里红灯笼",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0021",
+      "cityName": "成都",
+      "title": "人民公园鹤鸣茶社",
+      "poiType": "PARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 84,
+      "durationMin": 120,
+      "latitude": 30.6584,
+      "longitude": 104.0566,
+      "ticketInfo": "公园免费",
+      "openHoursStatus": "07:00-22:00",
+      "summary": "喝盖碗茶采耳体验地道成都慢生活",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0022",
+      "cityName": "成都",
+      "title": "太古里与春熙路",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 82,
+      "durationMin": 120,
+      "latitude": 30.6525,
+      "longitude": 104.0827,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "古寺大慈寺与潮流裸眼3D街区交融",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0023",
+      "cityName": "成都",
+      "title": "奎星楼街美食打卡",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 81,
+      "durationMin": 90,
+      "latitude": 30.6673,
+      "longitude": 104.0574,
+      "ticketInfo": "免费",
+      "openHoursStatus": "11:00-23:00",
+      "summary": "串串香冒菜糖油果子一站式夜宵街",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0024",
+      "cityName": "重庆",
+      "title": "洪崖洞民俗风貌区",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 90,
+      "durationMin": 90,
+      "latitude": 29.5625,
+      "longitude": 106.5789,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天(19:30亮灯)",
+      "summary": "嘉陵江畔千与千寻吊脚楼璀璨夜景",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0025",
+      "cityName": "重庆",
+      "title": "李子坝轻轨穿楼观景台",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 83,
+      "durationMin": 60,
+      "latitude": 29.5553,
+      "longitude": 106.5364,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "8D魔幻山城代表性轨道穿楼奇观",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0026",
+      "cityName": "重庆",
+      "title": "长江索道",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 85,
+      "durationMin": 60,
+      "latitude": 29.5579,
+      "longitude": 106.5858,
+      "ticketInfo": "单程¥20/往返¥30",
+      "openHoursStatus": "08:00-22:00",
+      "summary": "凌空横跨长江俯瞰两江交汇日落夜景",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0027",
+      "cityName": "重庆",
+      "title": "重庆中国三峡博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 84,
+      "durationMin": 150,
+      "latitude": 29.5637,
+      "longitude": 106.5504,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "了解巴渝历史与三峡壮丽工程的室内大馆",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0028",
+      "cityName": "重庆",
+      "title": "八一好吃街与山城老火锅",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 29.5567,
+      "longitude": 106.5768,
+      "ticketInfo": "免费",
+      "openHoursStatus": "10:00-23:30",
+      "summary": "解放碑核心区地道牛油老火锅与冰粉酸辣粉",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0029",
+      "cityName": "南京",
+      "title": "南京博物院",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 93,
+      "durationMin": 180,
+      "latitude": 32.041,
+      "longitude": 118.8247,
+      "ticketInfo": "免费需提前预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "中国三大博物馆之一，民国馆极具穿越感",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0030",
+      "cityName": "南京",
+      "title": "钟山风景区(中山陵+明孝陵)",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 92,
+      "durationMin": 240,
+      "latitude": 32.0642,
+      "longitude": 118.8482,
+      "ticketInfo": "中山陵免费/明孝陵¥70",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "梧桐大道石象路与紫金山秋色绝美",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "AUTUMN_FOLIAGE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0031",
+      "cityName": "南京",
+      "title": "夫子庙秦淮风光带",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 86,
+      "durationMin": 120,
+      "latitude": 32.0209,
+      "longitude": 118.7892,
+      "ticketInfo": "街区免费/游船另购",
+      "openHoursStatus": "全天开放",
+      "summary": "十里秦淮画舫夜游与江南贡院灯火",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0032",
+      "cityName": "南京",
+      "title": "玄武湖公园与鸡鸣寺",
+      "poiType": "PARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 85,
+      "durationMin": 150,
+      "latitude": 32.0715,
+      "longitude": 118.798,
+      "ticketInfo": "玄武湖免费/鸡鸣寺¥10",
+      "openHoursStatus": "全天开放",
+      "summary": "春季樱花大道与城墙湖光山色",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "BLOOM_SPRING"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0033",
+      "cityName": "南京",
+      "title": "科巷与老门东小吃",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 83,
+      "durationMin": 90,
+      "latitude": 32.0128,
+      "longitude": 118.7876,
+      "ticketInfo": "免费",
+      "openHoursStatus": "09:00-22:30",
+      "summary": "鸭血粉丝汤、盐水鸭与梅花糕宝藏美食街",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0034",
+      "cityName": "苏州",
+      "title": "拙政园",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 93,
+      "durationMin": 150,
+      "latitude": 31.3243,
+      "longitude": 120.6291,
+      "ticketInfo": "¥70-80 需预约",
+      "openHoursStatus": "07:30-17:30",
+      "summary": "中国四大名园之首，移步换景江南园林巅峰",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0035",
+      "cityName": "苏州",
+      "title": "苏州博物馆(本馆)",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 91,
+      "durationMin": 120,
+      "latitude": 31.3237,
+      "longitude": 120.6275,
+      "ticketInfo": "免费需提前7天预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "贝聿铭大师封笔之作，几何光影与片石假山",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0036",
+      "cityName": "苏州",
+      "title": "平江历史街区",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 86,
+      "durationMin": 120,
+      "latitude": 31.3156,
+      "longitude": 120.6335,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "摇橹船评弹与白墙黛瓦小桥流水",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0037",
+      "cityName": "苏州",
+      "title": "金鸡湖与东方之门夜景",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 31.3175,
+      "longitude": 120.6806,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "现代苏州摩登湖畔日落与灯光音乐喷泉",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0038",
+      "cityName": "苏州",
+      "title": "观前街与山塘街苏帮菜",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 81,
+      "durationMin": 90,
+      "latitude": 31.3183,
+      "longitude": 120.6054,
+      "ticketInfo": "免费",
+      "openHoursStatus": "10:00-22:00",
+      "summary": "松鼠鳜鱼蟹黄面与海棠糕地道苏味",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0039",
+      "cityName": "杭州",
+      "title": "西湖风景名胜区",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 96,
+      "durationMin": 210,
+      "latitude": 30.2431,
+      "longitude": 120.1502,
+      "ticketInfo": "免费开放",
+      "openHoursStatus": "全天开放",
+      "summary": "断桥残雪苏堤春晓与雷峰夕照",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0040",
+      "cityName": "杭州",
+      "title": "灵隐寺与飞来峰",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 90,
+      "durationMin": 180,
+      "latitude": 30.2408,
+      "longitude": 120.1014,
+      "ticketInfo": "飞来峰¥45+香花券¥30",
+      "openHoursStatus": "07:00-18:00",
+      "summary": "千年禅宗古刹与五代宋元摩崖造像",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0041",
+      "cityName": "杭州",
+      "title": "浙江省博物馆(之江馆)",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 86,
+      "durationMin": 150,
+      "latitude": 30.1494,
+      "longitude": 120.0956,
+      "ticketInfo": "免费免预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "富春山居图与良渚玉琮等十大镇馆之宝",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0042",
+      "cityName": "杭州",
+      "title": "西溪国家湿地公园",
+      "poiType": "PARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 84,
+      "durationMin": 150,
+      "latitude": 30.2683,
+      "longitude": 120.065,
+      "ticketInfo": "¥80",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "摇橹船穿行芦苇水网体验城市绿肺",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "AUTUMN_FOLIAGE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0043",
+      "cityName": "杭州",
+      "title": "武林夜市与河坊街杭帮菜",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 80,
+      "durationMin": 90,
+      "latitude": 30.2712,
+      "longitude": 120.1628,
+      "ticketInfo": "免费",
+      "openHoursStatus": "17:00-23:00",
+      "summary": "片儿川葱包桧龙井虾仁烟火夜宵",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0044",
+      "cityName": "太原",
+      "title": "晋祠博物馆",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 91,
+      "durationMin": 180,
+      "latitude": 37.7086,
+      "longitude": 112.4418,
+      "ticketInfo": "¥80",
+      "openHoursStatus": "08:30-17:30",
+      "summary": "中国现存最早皇家祭祀园林，宋代彩塑鱼沼飞梁",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0045",
+      "cityName": "太原",
+      "title": "山西博物院",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 89,
+      "durationMin": 150,
+      "latitude": 37.8655,
+      "longitude": 112.5301,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "晋侯鸟尊领衔，读懂地上文物看山西",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0046",
+      "cityName": "太原",
+      "title": "双塔寺(永祚寺)",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 80,
+      "durationMin": 90,
+      "latitude": 37.8482,
+      "longitude": 112.5936,
+      "ticketInfo": "¥30",
+      "openHoursStatus": "08:30-17:30",
+      "summary": "太原城市地标明代砖塔与百年牡丹",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "BLOOM_SPRING"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0047",
+      "cityName": "太原",
+      "title": "钟楼街历史街区",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 82,
+      "durationMin": 100,
+      "latitude": 37.8648,
+      "longitude": 112.5673,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "民国风情老街与老鼠窟元宵老字号",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0048",
+      "cityName": "太原",
+      "title": "食品街山西面食与过油肉",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 80,
+      "durationMin": 90,
+      "latitude": 37.8675,
+      "longitude": 112.5656,
+      "ticketInfo": "免费",
+      "openHoursStatus": "09:00-22:30",
+      "summary": "刀削面莜面栲栳栳头脑与老陈醋冰淇淋",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0049",
+      "cityName": "平遥",
+      "title": "平遥古城墙与日昇昌票号",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 91,
+      "durationMin": 210,
+      "latitude": 37.2022,
+      "longitude": 112.1818,
+      "ticketInfo": "通票¥125",
+      "openHoursStatus": "08:00-18:00",
+      "summary": "保存最完整的明清县城与中国现代银行鼻祖",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0050",
+      "cityName": "平遥",
+      "title": "又见平遥大型情境体验剧",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 88,
+      "durationMin": 100,
+      "latitude": 37.1973,
+      "longitude": 112.1642,
+      "ticketInfo": "¥238",
+      "openHoursStatus": "14:00 / 19:00场",
+      "summary": "行走式沉浸演艺再现晋商镖局传奇",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0051",
+      "cityName": "平遥",
+      "title": "双林寺彩塑艺术馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 87,
+      "durationMin": 120,
+      "latitude": 37.167,
+      "longitude": 112.126,
+      "ticketInfo": "¥35",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "东方彩塑艺术宝库，千余尊宋元明彩塑震撼人心",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "黑神话古建彩塑巡礼"
+    },
+    {
+      "externalId": "SEED_V22_0052",
+      "cityName": "平遥",
+      "title": "镇国寺万佛殿",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 84,
+      "durationMin": 90,
+      "latitude": 37.283,
+      "longitude": 112.268,
+      "ticketInfo": "¥25",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "五代木构建筑珍品，距今千余年",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0053",
+      "cityName": "平遥",
+      "title": "南大街平遥牛肉与碗托",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 79,
+      "durationMin": 80,
+      "latitude": 37.1995,
+      "longitude": 112.1802,
+      "ticketInfo": "免费",
+      "openHoursStatus": "09:00-22:00",
+      "summary": "冠云牛肉烤姥姥与手工沙棘汁",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0054",
+      "cityName": "大同",
+      "title": "云冈石窟",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 95,
+      "durationMin": 210,
+      "latitude": 40.1095,
+      "longitude": 113.1332,
+      "ticketInfo": "¥120",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "北魏皇家开凿的世界文化遗产石窟艺术巅峰",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0055",
+      "cityName": "大同",
+      "title": "悬空寺",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 92,
+      "durationMin": 150,
+      "latitude": 39.6596,
+      "longitude": 113.7082,
+      "ticketInfo": "入园¥15+登临¥100",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "镶嵌在恒山绝壁上的千年木构奇迹",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "黑神话取景地绝壁古建"
+    },
+    {
+      "externalId": "SEED_V22_0056",
+      "cityName": "大同",
+      "title": "华严寺与善化寺",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 89,
+      "durationMin": 150,
+      "latitude": 40.0928,
+      "longitude": 113.2932,
+      "ticketInfo": "华严寺¥50/善化寺免费",
+      "openHoursStatus": "08:30-17:30",
+      "summary": "辽金巨刹薄伽教藏殿与合掌露齿菩萨",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0057",
+      "cityName": "大同",
+      "title": "大同古城墙夜景",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 85,
+      "durationMin": 90,
+      "latitude": 40.0885,
+      "longitude": 113.3016,
+      "ticketInfo": "免费登城",
+      "openHoursStatus": "08:00-22:00",
+      "summary": "雄伟古城墙落日漫步与护城河灯光",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0058",
+      "cityName": "大同",
+      "title": "鼓楼东街刀削面与浑源凉粉",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 82,
+      "durationMin": 80,
+      "latitude": 40.091,
+      "longitude": 113.3045,
+      "ticketInfo": "免费",
+      "openHoursStatus": "09:00-22:00",
+      "summary": "老大同刀削面黄米凉糕与沙棘汁",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0059",
+      "cityName": "临汾",
+      "title": "隰县小西天(千佛庵)",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 90,
+      "durationMin": 150,
+      "latitude": 36.7014,
+      "longitude": 110.9325,
+      "ticketInfo": "¥35 需实名预约",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "《黑神话：悟空》核心取景地，满堂明代悬塑绝世震撼",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "trendTier": "S",
+      "trendNote": "黑神话取景地爆火"
+    },
+    {
+      "externalId": "SEED_V22_0060",
+      "cityName": "临汾",
+      "title": "黄河壶口瀑布(山西侧)",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 92,
+      "durationMin": 150,
+      "latitude": 36.1497,
+      "longitude": 110.4408,
+      "ticketInfo": "¥100",
+      "openHoursStatus": "07:30-18:00",
+      "summary": "千里黄河一壶收，气吞山河的黄色巨瀑",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0061",
+      "cityName": "临汾",
+      "title": "洪洞广胜寺飞虹塔",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 86,
+      "durationMin": 150,
+      "latitude": 36.2995,
+      "longitude": 111.8152,
+      "ticketInfo": "¥70",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "世界最高多彩琉璃塔与元代戏剧壁画",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "黑神话琉璃塔打卡"
+    },
+    {
+      "externalId": "SEED_V22_0062",
+      "cityName": "临汾",
+      "title": "临汾博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 80,
+      "durationMin": 120,
+      "latitude": 36.0775,
+      "longitude": 111.503,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "陶寺遗址与晋国霸业文物精品馆",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0063",
+      "cityName": "临汾",
+      "title": "牛肉丸子面老店打卡",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "LUNCH",
+      "baseScore": 78,
+      "durationMin": 60,
+      "latitude": 36.0865,
+      "longitude": 111.518,
+      "ticketInfo": "免费",
+      "openHoursStatus": "07:00-21:00",
+      "summary": "香辣浓郁的临汾灵魂牛肉丸子面",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0064",
+      "cityName": "运城",
+      "title": "解州关帝庙",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 88,
+      "durationMin": 150,
+      "latitude": 34.9114,
+      "longitude": 110.8408,
+      "ticketInfo": "¥60",
+      "openHoursStatus": "08:00-18:00",
+      "summary": "天下武庙之祖，规模宏大的明清宫殿式庙宇",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "MUST_VISIT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0065",
+      "cityName": "运城",
+      "title": "芮城永乐宫",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 90,
+      "durationMin": 150,
+      "latitude": 34.7141,
+      "longitude": 110.6928,
+      "ticketInfo": "¥60",
+      "openHoursStatus": "08:30-17:30",
+      "summary": "元代道教壁画《朝元图》东方艺术瑰宝",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "元代朝元图壁画必看"
+    },
+    {
+      "externalId": "SEED_V22_0066",
+      "cityName": "运城",
+      "title": "运城七彩盐湖",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 84,
+      "durationMin": 120,
+      "latitude": 34.9858,
+      "longitude": 111.002,
+      "ticketInfo": "观景台免费",
+      "openHoursStatus": "全天开放",
+      "summary": "中国死海玫瑰色盐田与落日倒影",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0067",
+      "cityName": "运城",
+      "title": "鹳雀楼",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 34.8535,
+      "longitude": 110.3036,
+      "ticketInfo": "¥55",
+      "openHoursStatus": "08:30-17:30",
+      "summary": "欲穷千里目更上一层楼，登楼远眺黄河",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0068",
+      "cityName": "运城",
+      "title": "运城羊肉泡与闻喜煮饼",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 78,
+      "durationMin": 70,
+      "latitude": 35.0255,
+      "longitude": 111.0062,
+      "ticketInfo": "免费",
+      "openHoursStatus": "08:00-22:00",
+      "summary": "河东特色羊肉泡馍与大盘鸡",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0069",
+      "cityName": "青岛",
+      "title": "栈桥与八大关风景区",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 91,
+      "durationMin": 180,
+      "latitude": 36.0505,
+      "longitude": 120.3465,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "海鸥飞舞的百年栈桥与万国建筑梧桐街区",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0070",
+      "cityName": "青岛",
+      "title": "崂山风景名胜区(仰口/太清)",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 90,
+      "durationMin": 240,
+      "latitude": 36.1355,
+      "longitude": 120.625,
+      "ticketInfo": "¥90起",
+      "openHoursStatus": "07:30-17:30",
+      "summary": "海上名山第一，最美环海公路与道教仙山",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0071",
+      "cityName": "青岛",
+      "title": "青岛啤酒博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 86,
+      "durationMin": 120,
+      "latitude": 36.0827,
+      "longitude": 120.3435,
+      "ticketInfo": "¥60含原浆品尝",
+      "openHoursStatus": "08:30-17:30",
+      "summary": "百年德式老厂房品尝新鲜原浆啤酒",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0072",
+      "cityName": "青岛",
+      "title": "小麦岛公园",
+      "poiType": "PARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 87,
+      "durationMin": 100,
+      "latitude": 36.0548,
+      "longitude": 120.422,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "三面环海草坪听民谣看橘子海日落",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "海边草坪日落圣地"
+    },
+    {
+      "externalId": "SEED_V22_0073",
+      "cityName": "青岛",
+      "title": "台东夜市与海鲜啤酒屋",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 36.082,
+      "longitude": 120.3645,
+      "ticketInfo": "免费",
+      "openHoursStatus": "16:00-23:30",
+      "summary": "塑料袋打散啤配辣炒蛤蜊海肠捞饭",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0074",
+      "cityName": "威海",
+      "title": "火炬八街与国际海水浴场",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 88,
+      "durationMin": 120,
+      "latitude": 37.5301,
+      "longitude": 122.0432,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "尽头是大海的漫画斜坡与绵软沙滩日落",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "漫画海景坡道"
+    },
+    {
+      "externalId": "SEED_V22_0075",
+      "cityName": "威海",
+      "title": "刘公岛景区",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 89,
+      "durationMin": 210,
+      "latitude": 37.503,
+      "longitude": 122.1775,
+      "ticketInfo": "¥122含往返船票",
+      "openHoursStatus": "08:00-16:30",
+      "summary": "甲午战争博物馆与海上森林公园",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0076",
+      "cityName": "威海",
+      "title": "猫头山环海路观景台",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 87,
+      "durationMin": 150,
+      "latitude": 37.5495,
+      "longitude": 122.137,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "千里山海自驾路最出片的礁石悬崖海岸",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0077",
+      "cityName": "威海",
+      "title": "威海公园与悦海公园",
+      "poiType": "PARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 37.475,
+      "longitude": 122.1422,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "大相框地标灯塔与海草房漫步",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0078",
+      "cityName": "威海",
+      "title": "韩乐坊夜市",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 83,
+      "durationMin": 90,
+      "latitude": 37.4342,
+      "longitude": 122.1558,
+      "ticketInfo": "免费",
+      "openHoursStatus": "17:00-23:30",
+      "summary": "地道韩餐芝士排骨与乳山生蚝宵夜",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0079",
+      "cityName": "淄博",
+      "title": "八大局便民市场",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "LUNCH",
+      "baseScore": 88,
+      "durationMin": 120,
+      "latitude": 36.8142,
+      "longitude": 118.0604,
+      "ticketInfo": "免费免预约",
+      "openHoursStatus": "07:30-21:30",
+      "summary": "紫米饼炒锅饼烤鸡架，全国最火的烟火便民街",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "trendTier": "S",
+      "trendNote": "淄博烧烤与烟火打卡"
+    },
+    {
+      "externalId": "SEED_V22_0080",
+      "cityName": "淄博",
+      "title": "海岱楼钟书阁",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 86,
+      "durationMin": 120,
+      "latitude": 36.8118,
+      "longitude": 118.0195,
+      "ticketInfo": "免费",
+      "openHoursStatus": "09:30-21:30(18:30亮灯)",
+      "summary": "齐盛湖畔中国最美书店，傍晚古建灯光绝美",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "最美书店夜景亮灯"
+    },
+    {
+      "externalId": "SEED_V22_0081",
+      "cityName": "淄博",
+      "title": "中国陶瓷琉璃馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 87,
+      "durationMin": 150,
+      "latitude": 36.8091,
+      "longitude": 118.011,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "国家一级博物馆，绝美琉璃艺术与千年齐瓷",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0082",
+      "cityName": "淄博",
+      "title": "周村古商城",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 82,
+      "durationMin": 150,
+      "latitude": 36.8075,
+      "longitude": 117.8505,
+      "ticketInfo": "入街免费/景点联票¥70",
+      "openHoursStatus": "08:30-17:30",
+      "summary": "天下第一村明清旱码头与手工周村烧饼",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0083",
+      "cityName": "淄博",
+      "title": "牧羊村/浅海淄博烧烤大院",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 85,
+      "durationMin": 100,
+      "latitude": 36.8045,
+      "longitude": 118.046,
+      "ticketInfo": "免费",
+      "openHoursStatus": "16:30-23:30",
+      "summary": "小饼烤炉加蘸料，灵魂淄博烧烤体验",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ],
+      "trendTier": "S",
+      "trendNote": "小饼卷肉烧烤出圈"
+    },
+    {
+      "externalId": "SEED_V22_0084",
+      "cityName": "烟台",
+      "title": "蓬莱阁旅游区",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 90,
+      "durationMin": 180,
+      "latitude": 37.8239,
+      "longitude": 120.7524,
+      "ticketInfo": "¥100",
+      "openHoursStatus": "07:30-17:30",
+      "summary": "八仙过海神话发源地，黄渤海分界线奇观",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0085",
+      "cityName": "烟台",
+      "title": "养马岛环岛海景",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 87,
+      "durationMin": 180,
+      "latitude": 37.465,
+      "longitude": 121.613,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "北方马尔代夫果冻海与环岛电驴骑行",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "果冻海环岛骑行"
+    },
+    {
+      "externalId": "SEED_V22_0086",
+      "cityName": "烟台",
+      "title": "朝阳街与烟台山灯塔",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 84,
+      "durationMin": 120,
+      "latitude": 37.5472,
+      "longitude": 121.4041,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "百年开埠红酒街区与山海灯塔落日",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0087",
+      "cityName": "烟台",
+      "title": "张裕酒文化博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 37.545,
+      "longitude": 121.4012,
+      "ticketInfo": "¥80",
+      "openHoursStatus": "08:00-17:00",
+      "summary": "百年地下大酒窖品鉴正宗白兰地红酒",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0088",
+      "cityName": "烟台",
+      "title": "所城里与烟台焖子海鲜",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 80,
+      "durationMin": 90,
+      "latitude": 37.5378,
+      "longitude": 121.399,
+      "ticketInfo": "免费",
+      "openHoursStatus": "09:00-22:00",
+      "summary": "海肠捞饭鲅鱼水饺与老烟台焖子",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0089",
+      "cityName": "哈尔滨",
+      "title": "哈尔滨冰雪大世界",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 96,
+      "durationMin": 210,
+      "latitude": 45.7866,
+      "longitude": 126.5648,
+      "ticketInfo": "¥328",
+      "openHoursStatus": "11:00-22:00(冬季)",
+      "summary": "世界最大冰雪主题乐园，超级冰滑梯与梦幻冰雕",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [],
+        "months": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "excludeHolidays": false
+      },
+      "trendTier": "S",
+      "trendNote": "冬季顶流冰雪奇观"
+    },
+    {
+      "externalId": "SEED_V22_0090",
+      "cityName": "哈尔滨",
+      "title": "中央大街与圣索菲亚教堂",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 92,
+      "durationMin": 150,
+      "latitude": 45.772,
+      "longitude": 126.6202,
+      "ticketInfo": "街区免费/教堂¥20",
+      "openHoursStatus": "全天开放",
+      "summary": "百年面包石步行街、马迭尔冰棍与俄式穹顶雪景",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0091",
+      "cityName": "哈尔滨",
+      "title": "太阳岛风景区",
+      "poiType": "PARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 85,
+      "durationMin": 150,
+      "latitude": 45.7924,
+      "longitude": 126.5975,
+      "ticketInfo": "夏季免费/冬季雪博会购票",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "松花江北岸生态公园与巨型雪雕艺术",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0092",
+      "cityName": "哈尔滨",
+      "title": "侵华日军第七三一部队罪证陈列馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 88,
+      "durationMin": 120,
+      "latitude": 45.6033,
+      "longitude": 126.6345,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-16:30",
+      "summary": "铭记历史必去的国家级重点纪念馆",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0093",
+      "cityName": "哈尔滨",
+      "title": "红专街早市与老道外锅包肉",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 84,
+      "durationMin": 80,
+      "latitude": 45.7755,
+      "longitude": 126.6238,
+      "ticketInfo": "免费",
+      "openHoursStatus": "06:00-09:30",
+      "summary": "油炸糕羊杂汤冻梨与正宗老式锅包肉",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "东北烟火早市"
+    },
+    {
+      "externalId": "SEED_V22_0094",
+      "cityName": "沈阳",
+      "title": "沈阳故宫",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 91,
+      "durationMin": 150,
+      "latitude": 41.7962,
+      "longitude": 123.4552,
+      "ticketInfo": "¥50",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "中国仅存两大皇家宫殿之一，大政殿十王亭",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0095",
+      "cityName": "沈阳",
+      "title": "张学良旧居陈列馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 86,
+      "durationMin": 120,
+      "latitude": 41.7925,
+      "longitude": 123.4573,
+      "ticketInfo": "¥48",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "中西合璧大青楼与民国风云历史展",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0096",
+      "cityName": "沈阳",
+      "title": "辽宁省博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 88,
+      "durationMin": 150,
+      "latitude": 41.6788,
+      "longitude": 123.4578,
+      "ticketInfo": "免费免预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "新中国第一座博物馆，宋元书画与红山玉龙",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "MUST_VISIT"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0097",
+      "cityName": "沈阳",
+      "title": "小河沿早市",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 84,
+      "durationMin": 80,
+      "latitude": 41.7876,
+      "longitude": 123.4694,
+      "ticketInfo": "免费",
+      "openHoursStatus": "05:30-09:30",
+      "summary": "驴打滚鸡蛋汉堡羊汤，东北碳水天堂",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "沈阳必逛早市"
+    },
+    {
+      "externalId": "SEED_V22_0098",
+      "cityName": "沈阳",
+      "title": "西塔街韩餐与老四季鸡架",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 85,
+      "durationMin": 90,
+      "latitude": 41.8021,
+      "longitude": 123.4105,
+      "ticketInfo": "免费",
+      "openHoursStatus": "10:00-23:30",
+      "summary": "全国最地道朝鲜族烤肉与炭烤熏鸡架",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0099",
+      "cityName": "大连",
+      "title": "星海广场与跨海大桥观景",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 90,
+      "durationMin": 120,
+      "latitude": 38.8824,
+      "longitude": 121.5882,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "喂海鸥赏跨海大桥海上日落与灯光秀",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0100",
+      "cityName": "大连",
+      "title": "滨海路木栈道与棒棰岛",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 89,
+      "durationMin": 180,
+      "latitude": 38.8758,
+      "longitude": 121.6752,
+      "ticketInfo": "滨海路免费/棒棰岛¥20",
+      "openHoursStatus": "全天开放",
+      "summary": "依山傍海的绝美海岸徒步与清澈卵石滩",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0101",
+      "cityName": "大连",
+      "title": "老虎滩海洋公园",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 86,
+      "durationMin": 210,
+      "latitude": 38.8705,
+      "longitude": 121.6789,
+      "ticketInfo": "¥220",
+      "openHoursStatus": "08:30-17:00",
+      "summary": "极地白鲸海豚表演与珊瑚馆亲子必去",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        },
+        {
+          "code": "INDOOR"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0102",
+      "cityName": "大连",
+      "title": "渔人码头与东方水城",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 83,
+      "durationMin": 120,
+      "latitude": 38.8732,
+      "longitude": 121.689,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "欧式彩色灯塔渔港与威尼斯水城夜色",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0103",
+      "cityName": "大连",
+      "title": "海胆水饺与焖子老店",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 81,
+      "durationMin": 80,
+      "latitude": 38.9165,
+      "longitude": 121.622,
+      "ticketInfo": "免费",
+      "openHoursStatus": "10:00-22:00",
+      "summary": "鲜甜海胆水饺三鲜焖子与炭烤海鲜",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0104",
+      "cityName": "厦门",
+      "title": "鼓浪屿风景区",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 94,
+      "durationMin": 240,
+      "latitude": 24.447,
+      "longitude": 118.0672,
+      "ticketInfo": "船票¥35起 需提前购票",
+      "openHoursStatus": "全天开放",
+      "summary": "世界文化遗产钢琴之岛，日光岩与万国老别墅",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0105",
+      "cityName": "厦门",
+      "title": "环岛路与黄厝海滩",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 88,
+      "durationMin": 120,
+      "latitude": 24.4368,
+      "longitude": 118.1495,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "椰风寨海滨骑行与治愈系日出日落",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0106",
+      "cityName": "厦门",
+      "title": "厦门园林植物园",
+      "poiType": "PARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 86,
+      "durationMin": 150,
+      "latitude": 24.4491,
+      "longitude": 118.1016,
+      "ticketInfo": "¥30",
+      "openHoursStatus": "06:30-18:00",
+      "summary": "雨林世界喷雾与巨型多肉仙人掌出片地",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0107",
+      "cityName": "厦门",
+      "title": "沙坡尾艺术西区",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 84,
+      "durationMin": 120,
+      "latitude": 24.4362,
+      "longitude": 118.0868,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "老避风坞与双子塔同框的文艺咖啡街区",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0108",
+      "cityName": "厦门",
+      "title": "八市海鲜与沙茶面",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 85,
+      "durationMin": 90,
+      "latitude": 24.4552,
+      "longitude": 118.0756,
+      "ticketInfo": "免费",
+      "openHoursStatus": "07:00-21:30",
+      "summary": "手撕鸡五香卷土笋冻与老字号沙茶面",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0109",
+      "cityName": "泉州",
+      "title": "泉州开元寺与西街",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 93,
+      "durationMin": 180,
+      "latitude": 24.9136,
+      "longitude": 118.5844,
+      "ticketInfo": "免费开放",
+      "openHoursStatus": "06:30-17:40",
+      "summary": "千年东西双石塔与西街天台绝佳机位",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0110",
+      "cityName": "泉州",
+      "title": "蟳埔村簪花围体验",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 88,
+      "durationMin": 120,
+      "latitude": 24.8722,
+      "longitude": 118.6512,
+      "ticketInfo": "免费入村/簪花¥40",
+      "openHoursStatus": "08:00-19:00",
+      "summary": "蚵壳厝渔村非遗簪花拍照与渔港日落",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ],
+      "trendTier": "S",
+      "trendNote": "非遗簪花全网顶流"
+    },
+    {
+      "externalId": "SEED_V22_0111",
+      "cityName": "泉州",
+      "title": "泉州海外交通史博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 86,
+      "durationMin": 120,
+      "latitude": 24.9092,
+      "longitude": 118.6134,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "宋代海船真品见证东方第一大港刺桐城",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0112",
+      "cityName": "泉州",
+      "title": "洛阳桥",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 85,
+      "durationMin": 90,
+      "latitude": 24.9562,
+      "longitude": 118.6805,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "中国现存最早跨海梁式石桥，红树林落日",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0113",
+      "cityName": "泉州",
+      "title": "西街面线糊与姜母鸭",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 84,
+      "durationMin": 80,
+      "latitude": 24.9125,
+      "longitude": 118.5872,
+      "ticketInfo": "免费",
+      "openHoursStatus": "08:00-22:30",
+      "summary": "姜母鸭四果汤土笋冻与润饼菜",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0114",
+      "cityName": "三亚",
+      "title": "蜈支洲岛旅游区",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 93,
+      "durationMin": 270,
+      "latitude": 18.3118,
+      "longitude": 109.7634,
+      "ticketInfo": "¥144含往返船票",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "中国马尔代夫玻璃海潜水与水上项目天堂",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0115",
+      "cityName": "三亚",
+      "title": "亚龙湾热带天堂森林公园",
+      "poiType": "PARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 89,
+      "durationMin": 180,
+      "latitude": 18.2392,
+      "longitude": 109.6345,
+      "ticketInfo": "¥158",
+      "openHoursStatus": "07:30-17:30",
+      "summary": "过江龙索桥与全海景玻璃栈道俯瞰亚龙湾",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0116",
+      "cityName": "三亚",
+      "title": "南山文化旅游区(海上观音)",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 90,
+      "durationMin": 210,
+      "latitude": 18.2952,
+      "longitude": 109.2085,
+      "ticketInfo": "¥129",
+      "openHoursStatus": "08:00-17:00",
+      "summary": "108米海上观音圣像与佛教园林海岸",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0117",
+      "cityName": "三亚",
+      "title": "椰梦长廊日落大道",
+      "poiType": "PARK",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 86,
+      "durationMin": 90,
+      "latitude": 18.2738,
+      "longitude": 109.4615,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "二十公里椰林海滩追最美热带晚霞",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0118",
+      "cityName": "三亚",
+      "title": "第一市场海鲜与糟粕醋火锅",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 18.2485,
+      "longitude": 109.506,
+      "ticketInfo": "免费",
+      "openHoursStatus": "11:00-23:00",
+      "summary": "酸辣开胃糟粕醋海鲜火锅与清补凉",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0119",
+      "cityName": "昆明",
+      "title": "滇池海埂大坝",
+      "poiType": "PARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 89,
+      "durationMin": 120,
+      "latitude": 24.9612,
+      "longitude": 102.6602,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "冬春与西伯利亚红嘴鸥互动，远眺西山睡美人",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "KID_FRIENDLY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0120",
+      "cityName": "昆明",
+      "title": "石林风景区",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 88,
+      "durationMin": 210,
+      "latitude": 24.8123,
+      "longitude": 103.3248,
+      "ticketInfo": "¥130",
+      "openHoursStatus": "07:30-17:30",
+      "summary": "世界自然遗产喀斯特剑状石峰奇观",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0121",
+      "cityName": "昆明",
+      "title": "云南省博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 86,
+      "durationMin": 150,
+      "latitude": 24.9502,
+      "longitude": 102.7534,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "古滇国青铜牛虎铜案与南诏大理文物",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0122",
+      "cityName": "昆明",
+      "title": "斗南花市",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 87,
+      "durationMin": 120,
+      "latitude": 24.892,
+      "longitude": 102.7905,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天(20:30夜市最热闹)",
+      "summary": "亚洲最大鲜切花交易市场，实现鲜花自由",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "亚洲最大鲜花夜市"
+    },
+    {
+      "externalId": "SEED_V22_0123",
+      "cityName": "昆明",
+      "title": "篆新农贸市场与野生菌火锅",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "LUNCH",
+      "baseScore": 84,
+      "durationMin": 90,
+      "latitude": 25.0378,
+      "longitude": 102.6952,
+      "ticketInfo": "免费",
+      "openHoursStatus": "07:00-19:00",
+      "summary": "豆花米线烤乳扇鲜花饼与鲜美菌子锅",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0124",
+      "cityName": "大理",
+      "title": "洱海生态廊道(龙龛码头-才村)",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 94,
+      "durationMin": 180,
+      "latitude": 25.7128,
+      "longitude": 100.193,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "红杉日出与无机动车环洱海绝美骑行道",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "AUTUMN_FOLIAGE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0125",
+      "cityName": "大理",
+      "title": "喜洲古镇与稻田咖啡",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 89,
+      "durationMin": 150,
+      "latitude": 25.8505,
+      "longitude": 100.1355,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "白族严家大院转角楼与四季麦田花海",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0126",
+      "cityName": "大理",
+      "title": "苍山洗马潭索道",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 88,
+      "durationMin": 210,
+      "latitude": 25.6765,
+      "longitude": 100.145,
+      "ticketInfo": "¥280含索道",
+      "openHoursStatus": "08:30-16:00",
+      "summary": "乘亚洲最长索道俯瞰大理坝子与洱海全景",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0127",
+      "cityName": "大理",
+      "title": "双廊古镇日落",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 87,
+      "durationMin": 150,
+      "latitude": 25.9102,
+      "longitude": 100.1945,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "苍洱风光第一镇，海景露台守候绝美日落",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0128",
+      "cityName": "大理",
+      "title": "大理古城野生菌与白族酸辣鱼",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 25.6948,
+      "longitude": 100.1636,
+      "ticketInfo": "免费",
+      "openHoursStatus": "10:00-23:00",
+      "summary": "喜洲破酥粑粑烤乳扇与白族酸辣鱼",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0129",
+      "cityName": "丽江",
+      "title": "玉龙雪山与蓝月谷",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 96,
+      "durationMin": 300,
+      "latitude": 27.1066,
+      "longitude": 100.2442,
+      "ticketInfo": "进山¥100+索道¥140",
+      "openHoursStatus": "07:00-16:00",
+      "summary": "4680米冰川公园与蒂芙尼蓝湖泊蓝月谷",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0130",
+      "cityName": "丽江",
+      "title": "丽江古城(大研古镇)",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 90,
+      "durationMin": 150,
+      "latitude": 26.8707,
+      "longitude": 100.2345,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "四方街大水车木府与高原灯火夜色",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0131",
+      "cityName": "丽江",
+      "title": "束河古镇与白沙古镇",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 88,
+      "durationMin": 150,
+      "latitude": 26.957,
+      "longitude": 100.2148,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "抬头即见玉龙雪山的静谧纳西原生态古镇",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "雪山脚下白沙古镇"
+    },
+    {
+      "externalId": "SEED_V22_0132",
+      "cityName": "丽江",
+      "title": "黑龙潭公园",
+      "poiType": "PARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 83,
+      "durationMin": 90,
+      "latitude": 26.8855,
+      "longitude": 100.2368,
+      "ticketInfo": "免费",
+      "openHoursStatus": "07:30-20:00",
+      "summary": "倒映玉龙雪山与五孔桥的经典明信片机位",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0133",
+      "cityName": "丽江",
+      "title": "腊排骨火锅与忠义夜市",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 26.8662,
+      "longitude": 100.2312,
+      "ticketInfo": "免费",
+      "openHoursStatus": "11:00-23:00",
+      "summary": "纳西腊排骨鸡豆凉粉与现烤鲜花饼",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0134",
+      "cityName": "长沙",
+      "title": "橘子洲景区",
+      "poiType": "PARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 91,
+      "durationMin": 150,
+      "latitude": 28.1705,
+      "longitude": 112.9615,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "07:00-22:00",
+      "summary": "湘江江心洲瞻仰青年毛泽东艺术雕塑",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0135",
+      "cityName": "长沙",
+      "title": "湖南博物院(马王堆汉墓)",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 93,
+      "durationMin": 180,
+      "latitude": 28.2122,
+      "longitude": 112.9935,
+      "ticketInfo": "免费需提前7天预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "素纱单衣辛追夫人等震撼西汉马王堆文物",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        },
+        {
+          "code": "LONG_QUEUE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0136",
+      "cityName": "长沙",
+      "title": "岳麓山与爱晚亭",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 89,
+      "durationMin": 180,
+      "latitude": 28.1835,
+      "longitude": 112.9368,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "06:00-22:00",
+      "summary": "千年岳麓书院与漫山红叶爱晚亭",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "AUTUMN_FOLIAGE"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0137",
+      "cityName": "长沙",
+      "title": "五一广场与坡子街",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 84,
+      "durationMin": 120,
+      "latitude": 28.1945,
+      "longitude": 112.9765,
+      "ticketInfo": "免费",
+      "openHoursStatus": "全天开放",
+      "summary": "湘江之畔不夜城潮流地标与茶颜悦色",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "HOLIDAY_CROWDED"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0138",
+      "cityName": "长沙",
+      "title": "笨萝卜/超级文和友与小龙虾",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 85,
+      "durationMin": 100,
+      "latitude": 28.1912,
+      "longitude": 112.9718,
+      "ticketInfo": "免费",
+      "openHoursStatus": "11:00-02:00",
+      "summary": "浏阳蒸菜口味虾臭豆腐糖油粑粑",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "LONG_QUEUE"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "湘菜宵夜排队王"
+    },
+    {
+      "externalId": "SEED_V22_0139",
+      "cityName": "武汉",
+      "title": "黄鹤楼公园",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 92,
+      "durationMin": 150,
+      "latitude": 30.5448,
+      "longitude": 114.3025,
+      "ticketInfo": "¥70",
+      "openHoursStatus": "08:30-18:00(夜游另购)",
+      "summary": "江南三大名楼之首，俯瞰长江大桥与龟蛇锁大江",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0140",
+      "cityName": "武汉",
+      "title": "湖北省博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 93,
+      "durationMin": 180,
+      "latitude": 30.5612,
+      "longitude": 114.3658,
+      "ticketInfo": "免费需提前预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "越王勾践剑与曾侯乙编钟两件国宝镇馆",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0141",
+      "cityName": "武汉",
+      "title": "东湖绿道与东湖樱园",
+      "poiType": "PARK",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 88,
+      "durationMin": 180,
+      "latitude": 30.5495,
+      "longitude": 114.4125,
+      "ticketInfo": "绿道免费/樱园¥60",
+      "openHoursStatus": "全天开放",
+      "summary": "世界级百公里湖泊绿道与春季绝美夜樱",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "BLOOM_SPRING"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0142",
+      "cityName": "武汉",
+      "title": "长江轮渡与江汉路步行街",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "EVENING",
+      "baseScore": 85,
+      "durationMin": 120,
+      "latitude": 30.579,
+      "longitude": 114.294,
+      "ticketInfo": "轮渡¥1.5",
+      "openHoursStatus": "06:30-20:00",
+      "summary": "1.5元横渡长江追日落，逛百年民国建筑街",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "SUNSET_SPOT"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0143",
+      "cityName": "武汉",
+      "title": "粮道街与山海关路过早",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 84,
+      "durationMin": 80,
+      "latitude": 30.5515,
+      "longitude": 114.3048,
+      "ticketInfo": "免费",
+      "openHoursStatus": "06:00-14:00",
+      "summary": "热干面三鲜豆皮鸡冠饺糊汤粉过早天堂",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0144",
+      "cityName": "桂林",
+      "title": "漓江精华游船(磨盘山-阳朔)",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 95,
+      "durationMin": 240,
+      "latitude": 25.1765,
+      "longitude": 110.351,
+      "ticketInfo": "¥215起",
+      "openHoursStatus": "09:00-14:00",
+      "summary": "20元人民币背景实景，百里画廊山水甲天下",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0145",
+      "cityName": "桂林",
+      "title": "阳朔遇龙河竹筏漂流",
+      "poiType": "EXPERIENCE",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 93,
+      "durationMin": 150,
+      "latitude": 24.7915,
+      "longitude": 110.422,
+      "ticketInfo": "¥200/筏起",
+      "openHoursStatus": "08:00-17:00",
+      "summary": "人工竹筏顺流冲坝，稻田喀斯特倒影如画",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0146",
+      "cityName": "桂林",
+      "title": "象鼻山景区",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 87,
+      "durationMin": 90,
+      "latitude": 25.2682,
+      "longitude": 110.2956,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "07:00-21:30",
+      "summary": "桂林城徽天然巨象饮水奇观",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0147",
+      "cityName": "桂林",
+      "title": "日月双塔与两江四湖夜景",
+      "poiType": "LANDMARK",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 84,
+      "durationMin": 90,
+      "latitude": 25.2768,
+      "longitude": 110.2932,
+      "ticketInfo": "外景免费/登塔另购",
+      "openHoursStatus": "全天开放",
+      "summary": "杉湖金银双塔与环城水系璀璨夜景",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0148",
+      "cityName": "桂林",
+      "title": "东西巷桂林米粉与啤酒鱼",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 81,
+      "durationMin": 80,
+      "latitude": 25.2805,
+      "longitude": 110.2975,
+      "ticketInfo": "免费",
+      "openHoursStatus": "09:00-22:30",
+      "summary": "正宗卤菜桂林米粉、阳朔啤酒鱼与油茶",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0149",
+      "cityName": "洛阳",
+      "title": "龙门石窟",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "AFTERNOON",
+      "baseScore": 95,
+      "durationMin": 210,
+      "latitude": 34.5558,
+      "longitude": 112.4697,
+      "ticketInfo": "¥90",
+      "openHoursStatus": "08:00-18:00(夜游亮灯)",
+      "summary": "卢舍那大佛微笑与伊水两岸绝美亮灯夜景",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_5A"
+        },
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0150",
+      "cityName": "洛阳",
+      "title": "洛阳博物馆",
+      "poiType": "CULTURE",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 90,
+      "durationMin": 150,
+      "latitude": 34.6335,
+      "longitude": 112.4545,
+      "ticketInfo": "免费需预约",
+      "openHoursStatus": "09:00-17:00",
+      "summary": "唐三彩黑釉马与曹魏白玉杯，十三朝古都精华",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "MUST_VISIT"
+        },
+        {
+          "code": "INDOOR"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NEED_RESERVE"
+        }
+      ],
+      "closedRules": {
+        "weekdays": [
+          1
+        ],
+        "months": [],
+        "excludeHolidays": true
+      }
+    },
+    {
+      "externalId": "SEED_V22_0151",
+      "cityName": "洛阳",
+      "title": "白马寺",
+      "poiType": "SCENIC",
+      "bestTimeSlot": "MORNING",
+      "baseScore": 88,
+      "durationMin": 150,
+      "latitude": 34.7245,
+      "longitude": 112.604,
+      "ticketInfo": "¥35",
+      "openHoursStatus": "08:00-17:30",
+      "summary": "中国第一古刹，汇聚中印缅泰四国佛殿",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "GRADE_4A"
+        },
+        {
+          "code": "OUTDOOR_SCENIC"
+        }
+      ]
+    },
+    {
+      "externalId": "SEED_V22_0152",
+      "cityName": "洛阳",
+      "title": "应天门与洛邑古城夜景",
+      "poiType": "DISTRICT",
+      "bestTimeSlot": "NIGHT",
+      "baseScore": 89,
+      "durationMin": 150,
+      "latitude": 34.6778,
+      "longitude": 112.4562,
+      "ticketInfo": "洛邑古城免费/应天门¥60",
+      "openHoursStatus": "全天开放",
+      "summary": "汉服旅拍顶流与神都大唐灯光投影秀",
+      "recommended": true,
+      "addTags": [
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        },
+        {
+          "code": "VIRAL_CHECKIN"
+        }
+      ],
+      "trendTier": "A",
+      "trendNote": "神都汉服夜游圣地"
+    },
+    {
+      "externalId": "SEED_V22_0153",
+      "cityName": "洛阳",
+      "title": "十字街夜市与洛阳水席牛肉汤",
+      "poiType": "FOOD_LANDMARK",
+      "bestTimeSlot": "DINNER",
+      "baseScore": 82,
+      "durationMin": 90,
+      "latitude": 34.6805,
+      "longitude": 112.473,
+      "ticketInfo": "免费",
+      "openHoursStatus": "07:00-23:00",
+      "summary": "早喝牛肉汤不翻汤，晚逛十字街尝牡丹燕菜",
+      "recommended": false,
+      "addTags": [
+        {
+          "code": "FOOD_CHECKIN"
+        },
+        {
+          "code": "FREE_ENTRY"
+        },
+        {
+          "code": "NIGHT_VIEW"
+        }
+      ]
+    }
+  ]
+}

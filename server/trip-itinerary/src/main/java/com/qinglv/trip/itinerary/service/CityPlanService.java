@@ -93,23 +93,9 @@ public class CityPlanService {
         if (groundedEntries.isEmpty()) {
             List<PlaceCandidate> livePois = mapGateway.searchPlaces(ctx.stop.getDisplayName() + "景点");
             if (!livePois.isEmpty()) {
-                groundedEntries = livePois.stream().limit(8).map(p -> {
-                    KbCityGuideEntry e = new KbCityGuideEntry();
-                    e.setCityCode(ctx.stop.getCityCode());
-                    e.setCityName(ctx.stop.getDisplayName());
-                    e.setCategory("SPOT");
-                    e.setTitle(p.getName());
-                    e.setSummary(p.getHighlights() != null && !p.getHighlights().isEmpty()
-                            ? String.join(" · ", p.getHighlights())
-                            : ctx.stop.getDisplayName() + "实景地标");
-                    e.setTicketInfo("票价以现场或官方渠道为准");
-                    e.setOpenHoursStatus("建议出行前核实当日开放时间");
-                    e.setDurationMin(120);
-                    e.setLatitude(p.getLatitude() != 0.0 ? p.getLatitude() : ctx.stop.getLatitude());
-                    e.setLongitude(p.getLongitude() != 0.0 ? p.getLongitude() : ctx.stop.getLongitude());
-                    e.setRecommended(true);
-                    return e;
-                }).toList();
+                groundedEntries = knowledgeBaseService.backfillFromLivePois(
+                        ctx.stop.getCityCode(), ctx.stop.getDisplayName(),
+                        ctx.stop.getLatitude(), ctx.stop.getLongitude(), livePois);
             }
         }
 

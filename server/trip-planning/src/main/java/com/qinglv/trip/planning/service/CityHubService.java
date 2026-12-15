@@ -113,17 +113,24 @@ public class CityHubService {
 
             if (validPoi.isPresent()) {
                 PlaceCandidate poi = validPoi.get();
+                String hubType = isAirport ? "AIRPORT" : ("TRAIN".equalsIgnoreCase(mode) ? "TRAIN" : "HSR");
+                int metroMin = isAirport ? 45 : 25;
+                BigDecimal metroCost = BigDecimal.valueOf(isAirport ? 25 : 6);
+                int taxiMin = isAirport ? 40 : 25;
+                BigDecimal taxiCost = BigDecimal.valueOf(isAirport ? 90 : 35);
+                backfillHubSafe(normalizedCity, poi.getName(), hubType, poi.getLatitude(), poi.getLongitude(),
+                        metroMin, metroCost, taxiMin, taxiCost);
                 return new ResolvedHub(
                         poi.getName(),
-                        isAirport ? "AIRPORT" : ("TRAIN".equalsIgnoreCase(mode) ? "TRAIN" : "HSR"),
+                        hubType,
                         "MAIN",
                         poi.getLatitude(),
                         poi.getLongitude(),
                         null,
-                        isAirport ? 45 : 25,
-                        BigDecimal.valueOf(isAirport ? 25 : 6),
-                        isAirport ? 40 : 25,
-                        BigDecimal.valueOf(isAirport ? 90 : 35),
+                        metroMin,
+                        metroCost,
+                        taxiMin,
+                        taxiCost,
                         0.0
                 );
             }
@@ -208,6 +215,39 @@ public class CityHubService {
 
     public void deleteHub(Long id) {
         hubMapper.deleteById(id);
+    }
+
+    private void backfillHubSafe(String cityName, String hubName, String hubType,
+                                 double lat, double lng,
+                                 int metroMin, BigDecimal metroCost, int taxiMin, BigDecimal taxiCost) {
+        try {
+            Long exists = hubMapper.selectCount(new LambdaQueryWrapper<KbCityHub>()
+                    .eq(KbCityHub::getCityName, cityName)
+                    .eq(KbCityHub::getHubName, hubName));
+            if (exists != null && exists > 0) return;
+
+            KbCityHub hub = new KbCityHub();
+            hub.setId(IdGenerator.nextId());
+            hub.setCityId(cityMasterService.resolveCityId(cityName));
+            hub.setCityCode(cityMasterService.findByName(cityName).map(c -> c.getCityCode()).orElse("CN-AUTO"));
+            hub.setCityName(cityName);
+            hub.setHubName(hubName);
+            hub.setHubType(hubType);
+            hub.setHubTier("MAIN");
+            hub.setLatitude(lat);
+            hub.setLongitude(lng);
+            hub.setDistanceToCenterKm("AIRPORT".equals(hubType) ? 25.0 : 8.0);
+            hub.setMetroMinutes(metroMin);
+            hub.setMetroCost(metroCost);
+            hub.setTaxiMinutes(taxiMin);
+            hub.setTaxiCost(taxiCost);
+            hub.setRecommended(true);
+            hub.setEnabled(true);
+            hub.setCreatedAt(Instant.now());
+            hubMapper.insert(hub);
+        } catch (Exception ignored) {
+            // Write-through backfill is best-effort and must never fail planning
+        }
     }
 
     /**

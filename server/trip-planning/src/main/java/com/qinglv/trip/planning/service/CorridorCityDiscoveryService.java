@@ -101,8 +101,8 @@ public class CorridorCityDiscoveryService {
             CityDynamicHeatService.CityHeatScore heat = heatMap.get(c.getId());
             if (heat == null) continue;
             double detour = detourMap.getOrDefault(c.getId(), 0.15);
-            // Viral / POI-pulled corridor cities get an extra discovery lift so trending small cities surface!
-            double viralLift = heat.hasViralPull() ? 18.0 : 0.0;
+            // Viral / POI-pulled corridor cities get an extra discovery lift proportional to viral pull so trending small cities surface!
+            double viralLift = heat.hasViralPull() ? (18.0 + heat.viralPoiBoost() * 0.6) : 0.0;
             double score = (heat.totalScore() + viralLift) / (1.0 + 2.5 * detour);
             ranked.add(new CorridorCandidate(c, detour, score, heat));
         }
