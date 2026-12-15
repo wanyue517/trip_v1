@@ -349,46 +349,7 @@ public final class CityGuideViewModel {
                     optionalItem: false
                 ))
                 seq += 1
-                if s == 0 {
-                    items.append(PlanItem(
-                        itemId: "\(dayId)_it_\(seq)",
-                        itemKey: "it_\(d)_\(seq)",
-                        seq: seq,
-                        type: "FOOD",
-                        title: "午餐 · 当地特色餐饮（可替换）",
-                        placeRef: stop.displayName,
-                        startsAt: "12:00",
-                        endsAt: nil,
-                        durationMin: 60,
-                        ticketInfo: "参考消费待核实",
-                        openHoursStatus: "营业时间待核实",
-                        notes: nil,
-                        latitude: stop.latitude + 0.003,
-                        longitude: stop.longitude - 0.003,
-                        locked: false,
-                        optionalItem: false
-                    ))
-                    seq += 1
-                }
             }
-            items.append(PlanItem(
-                itemId: "\(dayId)_it_\(seq)",
-                itemKey: "it_\(d)_\(seq)",
-                seq: seq,
-                type: "FOOD",
-                title: "晚餐与夜间休闲（可选）",
-                placeRef: stop.displayName,
-                startsAt: "18:30",
-                endsAt: nil,
-                durationMin: 90,
-                ticketInfo: "参考消费待核实",
-                openHoursStatus: "营业时间待核实",
-                notes: nil,
-                latitude: stop.latitude - 0.003,
-                longitude: stop.longitude + 0.004,
-                locked: false,
-                optionalItem: true
-            ))
 
             days.append(DayPlan(
                 dayPlanId: dayId,

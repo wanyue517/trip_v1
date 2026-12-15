@@ -86,7 +86,7 @@ public class CityPlanLlmBuilder {
                 for (JsonNode iNode : dNode.path("items")) {
                     String title = iNode.path("title").asText("").trim();
                     String itemType = normalizeType(iNode.path("type").asText("SPOT"));
-                    if (title.isEmpty() || "FOOD".equals(itemType)) {
+                    if (title.isEmpty() || "FOOD".equals(itemType) || isMealTitle(title)) {
                         continue;
                     }
                     PlanItem it = new PlanItem();
@@ -147,5 +147,14 @@ public class CityPlanLlmBuilder {
             case "FOOD", "REST", "HOTEL" -> upper;
             default -> "SPOT";
         };
+    }
+
+    private boolean isMealTitle(String title) {
+        if (title == null || title.isBlank()) return false;
+        return title.contains("早餐") || title.contains("早饭")
+                || title.contains("午餐") || title.contains("午饭")
+                || title.contains("晚餐") || title.contains("晚饭")
+                || title.contains("宵夜") || title.contains("用餐")
+                || title.contains("吃饭");
     }
 }
