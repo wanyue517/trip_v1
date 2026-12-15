@@ -16,6 +16,9 @@ import com.qinglv.trip.planning.mapper.KbDynamicAdvisoryMapper;
 import com.qinglv.trip.planning.mapper.KbTagDictMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -65,6 +68,24 @@ public class CityWeatherService {
     }
 
     private final ConcurrentHashMap<String, CachedWeather> realtimeCache = new ConcurrentHashMap<>();
+
+    /**
+     * Async non-blocking weather warm-up on server startup if today's forecast table is empty.
+     */
+    @Async
+    @EventListener(ApplicationReadyEvent.class)
+    public void warmUpWeatherOnStartup() {
+        try {
+            long todayCount = weatherDailyMapper.selectCount(new LambdaQueryWrapper<KbCityWeatherDaily>()
+                    .ge(KbCityWeatherDaily::getForecastDate, LocalDate.now()));
+            if (todayCount == 0) {
+                int updated = refreshAllCitiesBatch();
+                log.info("Startup async weather warm-up finished: {} cities synced", updated);
+            }
+        } catch (Exception ex) {
+            log.debug("Startup weather warm-up skipped: {}", ex.getMessage());
+        }
+    }
 
     @Scheduled(cron = "0 0 3 * * ?", zone = "Asia/Shanghai")
     public void scheduledNightlyRefresh() {

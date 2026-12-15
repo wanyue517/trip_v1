@@ -128,32 +128,114 @@ public class RegionRecommendSkill implements AgentSkill {
     }
 
     private List<Map<String, Object>> buildCombosFromDbCities(String region, List<KbCityProfile> dbCities, int days) {
-        List<String> names = dbCities.stream().map(KbCityProfile::getCityName).toList();
-        int count = days <= 3 ? 2 : (days <= 5 ? 3 : Math.min(4, names.size()));
+        if (dbCities == null || dbCities.isEmpty()) {
+            return List.of();
+        }
+        int maxPerCombo = days <= 2 ? 1 : (days <= 4 ? 2 : 3);
+        double clusterRadiusKm = 850.0;
+
+        // 1. Greedy geographic spatial clustering: NEVER combine cities > 850km apart into one route!
+        List<List<KbCityProfile>> clusters = new ArrayList<>();
+        for (KbCityProfile city : dbCities) {
+            List<KbCityProfile> matchedCluster = null;
+            double bestDist = Double.MAX_VALUE;
+            for (List<KbCityProfile> cluster : clusters) {
+                KbCityProfile anchor = cluster.get(0);
+                double dist = haversineKm(anchor.getLatitude(), anchor.getLongitude(), city.getLatitude(), city.getLongitude());
+                if (dist <= clusterRadiusKm && dist < bestDist) {
+                    bestDist = dist;
+                    matchedCluster = cluster;
+                }
+            }
+            if (matchedCluster != null) {
+                matchedCluster.add(city);
+            } else {
+                List<KbCityProfile> fresh = new ArrayList<>();
+                fresh.add(city);
+                clusters.add(fresh);
+            }
+        }
+
         List<Map<String, Object>> out = new ArrayList<>();
+        int idx = 1;
 
-        List<String> top = names.subList(0, Math.min(count, names.size()));
-        Map<String, Object> c1 = new LinkedHashMap<>();
-        c1.put("id", "db_c1");
-        c1.put("title", region + "热门精选");
-        c1.put("tag", "人气首选");
-        c1.put("cities", top);
-        c1.put("days", days);
-        c1.put("reason", String.join("、", top) + "串联，覆盖核心地标");
-        out.add(c1);
+        if (clusters.size() >= 2) {
+            // Multiple geographic regions match this tag (e.g., Northeast snow vs Xinjiang snow, Shandong coast vs Fujian coast)
+            String[] tags = {"人气首选", "精选秘境", "顺路慢游"};
+            for (List<KbCityProfile> cluster : clusters) {
+                if (out.size() >= 3) break;
+                List<KbCityProfile> picked = cluster.subList(0, Math.min(maxPerCombo, cluster.size()));
+                List<String> names = picked.stream().map(KbCityProfile::getCityName).toList();
+                String areaLabel = resolveClusterAreaLabel(picked, region);
 
-        if (names.size() >= 3) {
-            List<String> alt = names.subList(1, Math.min(1 + Math.min(3, count), names.size()));
-            Map<String, Object> c2 = new LinkedHashMap<>();
-            c2.put("id", "db_c2");
-            c2.put("title", region + "深度慢游");
-            c2.put("tag", "错峰顺路");
-            c2.put("cities", alt);
-            c2.put("days", days);
-            c2.put("reason", String.join("、", alt) + "顺路组合，节奏舒缓");
-            out.add(c2);
+                Map<String, Object> combo = new LinkedHashMap<>();
+                combo.put("id", "db_c" + idx);
+                combo.put("title", areaLabel + " · " + region);
+                combo.put("tag", tags[Math.min(idx - 1, tags.length - 1)]);
+                combo.put("cities", names);
+                combo.put("days", days);
+                combo.put("reason", names.size() == 1
+                        ? names.get(0) + "单城深度体验，免去长途折返"
+                        : String.join("、", names) + "同片区顺路串联，不走回头路");
+                out.add(combo);
+                idx++;
+            }
+        } else {
+            // Single geographic cluster (e.g., single province like 山西 / 云南) -> offer Classic + Alternative slice
+            List<KbCityProfile> only = clusters.get(0);
+            List<String> allNames = only.stream().map(KbCityProfile::getCityName).toList();
+
+            List<String> top = allNames.subList(0, Math.min(maxPerCombo, allNames.size()));
+            Map<String, Object> c1 = new LinkedHashMap<>();
+            c1.put("id", "db_c1");
+            c1.put("title", region + "热门精选");
+            c1.put("tag", "人气首选");
+            c1.put("cities", top);
+            c1.put("days", days);
+            c1.put("reason", String.join("、", top) + "顺路串联，覆盖核心地标");
+            out.add(c1);
+
+            if (allNames.size() >= 3) {
+                List<String> alt = allNames.subList(1, Math.min(1 + Math.min(3, maxPerCombo), allNames.size()));
+                Map<String, Object> c2 = new LinkedHashMap<>();
+                c2.put("id", "db_c2");
+                c2.put("title", region + "深度慢游");
+                c2.put("tag", "错峰顺路");
+                c2.put("cities", alt);
+                c2.put("days", days);
+                c2.put("reason", String.join("、", alt) + "顺路组合，节奏舒缓");
+                out.add(c2);
+            }
         }
         return out;
+    }
+
+    private String resolveClusterAreaLabel(List<KbCityProfile> cluster, String fallbackRegion) {
+        List<String> provinces = cluster.stream()
+                .map(KbCityProfile::getProvince)
+                .filter(p -> p != null && !p.isBlank())
+                .map(p -> p.replace("省", "").replace("自治区", "").replace("市", ""))
+                .distinct()
+                .toList();
+        if (provinces.isEmpty()) {
+            return fallbackRegion;
+        }
+        if (provinces.size() == 1) {
+            return provinces.get(0);
+        }
+        return String.join("·", provinces.subList(0, Math.min(2, provinces.size())));
+    }
+
+    private double haversineKm(Double lat1, Double lng1, Double lat2, Double lng2) {
+        if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) {
+            return 0.0;
+        }
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     private List<Map<String, Object>> tryGenerateCombosViaLlm(String region, String origin, int days, String userText) {
