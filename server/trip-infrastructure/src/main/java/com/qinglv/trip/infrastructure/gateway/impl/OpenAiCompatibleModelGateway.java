@@ -3,9 +3,12 @@ package com.qinglv.trip.infrastructure.gateway.impl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinglv.trip.infrastructure.config.InfrastructureProperties;
+import com.qinglv.trip.infrastructure.gateway.AiModelRuntimeConfig;
+import com.qinglv.trip.infrastructure.gateway.AiModelRuntimeConfigProvider;
 import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -29,44 +32,65 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
 
     private final InfrastructureProperties props;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<AiModelRuntimeConfigProvider> runtimeConfigProvider;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(20))
             .build();
 
+    private Optional<AiModelRuntimeConfig> resolveRuntimeConfig() {
+        AiModelRuntimeConfigProvider provider = runtimeConfigProvider.getIfAvailable();
+        if (provider != null) {
+            Optional<AiModelRuntimeConfig> active = provider.getActiveConfig();
+            if (active.isPresent() && active.get().isValid()) {
+                return active;
+            }
+        }
+        if ("openai".equalsIgnoreCase(props.getAiProvider())
+                && props.getOpenaiApiKey() != null
+                && !props.getOpenaiApiKey().isBlank()) {
+            return Optional.of(new AiModelRuntimeConfig(
+                    "环境变量默认模型",
+                    "openai",
+                    props.getOpenaiBaseUrl(),
+                    props.getOpenaiApiKey().trim(),
+                    props.getOpenaiModel(),
+                    180,
+                    0.30
+            ));
+        }
+        return Optional.empty();
+    }
+
     @Override
     public boolean isLiveConfigured() {
-        return "openai".equalsIgnoreCase(props.getAiProvider())
-                && props.getOpenaiApiKey() != null
-                && !props.getOpenaiApiKey().isBlank();
+        return resolveRuntimeConfig().isPresent();
     }
 
     @Override
     public String providerName() {
-        return isLiveConfigured() ? "openai-compatible" : "mock-rule-engine";
+        return resolveRuntimeConfig().map(AiModelRuntimeConfig::provider).orElse("mock-rule-engine");
     }
 
     @Override
     public String modelName() {
-        return isLiveConfigured() ? props.getOpenaiModel() : "local-deterministic-v1";
+        return resolveRuntimeConfig().map(AiModelRuntimeConfig::modelName).orElse("local-deterministic-v1");
     }
 
     @Override
     public Optional<String> generateJson(String systemPrompt, String userPrompt) {
-        if (!isLiveConfigured()) {
+        Optional<AiModelRuntimeConfig> cfgOpt = resolveRuntimeConfig();
+        if (cfgOpt.isEmpty()) {
             return Optional.empty();
         }
+        AiModelRuntimeConfig cfg = cfgOpt.get();
         try {
-            String baseUrl = props.getOpenaiBaseUrl();
-            if (baseUrl.endsWith("/")) {
-                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-            }
-            URI endpoint = URI.create(baseUrl + "/chat/completions");
+            URI endpoint = buildCompletionsUri(cfg.baseUrl());
 
-            HttpResponse<String> response = sendJsonCompletion(endpoint, systemPrompt, userPrompt, true);
+            HttpResponse<String> response = sendJsonCompletion(endpoint, cfg, systemPrompt, userPrompt, true);
             if (response.statusCode() == 400) {
                 log.info("LLM provider rejected response_format=json_object (HTTP 400), retrying without response_format");
-                response = sendJsonCompletion(endpoint, systemPrompt, userPrompt, false);
+                response = sendJsonCompletion(endpoint, cfg, systemPrompt, userPrompt, false);
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("LLM provider returned HTTP {}: falling back to local parser", response.statusCode());
@@ -80,10 +104,15 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
         }
     }
 
-    private HttpResponse<String> sendJsonCompletion(URI endpoint, String systemPrompt, String userPrompt, boolean withResponseFormat) throws Exception {
+    private HttpResponse<String> sendJsonCompletion(
+            URI endpoint,
+            AiModelRuntimeConfig cfg,
+            String systemPrompt,
+            String userPrompt,
+            boolean withResponseFormat) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", props.getOpenaiModel());
-        body.put("temperature", 0.2);
+        body.put("model", cfg.modelName());
+        body.put("temperature", Math.min(0.4, cfg.temperature()));
         if (withResponseFormat) {
             body.put("response_format", Map.of("type", "json_object"));
         }
@@ -93,9 +122,9 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
         ));
         String jsonBody = objectMapper.writeValueAsString(body);
         HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(Duration.ofSeconds(180))
+                .timeout(Duration.ofSeconds(Math.max(15, cfg.timeoutSeconds())))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + props.getOpenaiApiKey().trim())
+                .header("Authorization", "Bearer " + cfg.apiKey().trim())
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -103,19 +132,17 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
 
     @Override
     public Optional<String> generateText(String systemPrompt, String userPrompt) {
-        if (!isLiveConfigured()) {
+        Optional<AiModelRuntimeConfig> cfgOpt = resolveRuntimeConfig();
+        if (cfgOpt.isEmpty()) {
             return Optional.empty();
         }
+        AiModelRuntimeConfig cfg = cfgOpt.get();
         try {
-            String baseUrl = props.getOpenaiBaseUrl();
-            if (baseUrl.endsWith("/")) {
-                baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-            }
-            URI endpoint = URI.create(baseUrl + "/chat/completions");
+            URI endpoint = buildCompletionsUri(cfg.baseUrl());
 
             Map<String, Object> body = new LinkedHashMap<>();
-            body.put("model", props.getOpenaiModel());
-            body.put("temperature", 0.6);
+            body.put("model", cfg.modelName());
+            body.put("temperature", Math.max(0.4, cfg.temperature()));
             body.put("messages", List.of(
                     Map.of("role", "system", "content", systemPrompt),
                     Map.of("role", "user", "content", userPrompt)
@@ -123,9 +150,9 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
 
             String jsonBody = objectMapper.writeValueAsString(body);
             HttpRequest request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(180))
+                    .timeout(Duration.ofSeconds(Math.max(15, cfg.timeoutSeconds())))
                     .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + props.getOpenaiApiKey().trim())
+                    .header("Authorization", "Bearer " + cfg.apiKey().trim())
                     .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                     .build();
 
@@ -141,6 +168,17 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
             log.warn("LLM text call failed ({})", ex.getMessage());
             return Optional.empty();
         }
+    }
+
+    private URI buildCompletionsUri(String rawBaseUrl) {
+        String baseUrl = rawBaseUrl == null ? "" : rawBaseUrl.trim();
+        while (baseUrl.endsWith("/")) {
+            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        }
+        if (baseUrl.endsWith("/chat/completions")) {
+            return URI.create(baseUrl);
+        }
+        return URI.create(baseUrl + "/chat/completions");
     }
 
     /**

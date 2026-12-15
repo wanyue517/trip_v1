@@ -11,6 +11,7 @@ import HubsView from '@/views/HubsView.vue'
 import IntelligenceView from '@/views/IntelligenceView.vue'
 import FeedbackView from '@/views/FeedbackView.vue'
 import SkillsView from '@/views/SkillsView.vue'
+import AiModelsView from '@/views/AiModelsView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -25,7 +26,8 @@ export const router = createRouter({
     { path: '/hubs', name: 'hubs', component: HubsView },
     { path: '/intelligence', name: 'intelligence', component: IntelligenceView },
     { path: '/feedback', name: 'feedback', component: FeedbackView },
-    { path: '/skills', name: 'skills', component: SkillsView }
+    { path: '/skills', name: 'skills', component: SkillsView },
+    { path: '/ai-models', name: 'ai-models', component: AiModelsView }
   ]
 })
 

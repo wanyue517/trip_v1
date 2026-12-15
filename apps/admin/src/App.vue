@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Flag,
   Cpu,
+  Bot,
   LogOut,
   Compass
 } from 'lucide-vue-next'
@@ -31,7 +32,8 @@ const navItems = [
   { to: '/hubs', label: '交通枢纽', icon: TrainFront },
   { to: '/intelligence', label: '风控与预算', icon: ShieldAlert },
   { to: '/feedback', label: '用户纠错', icon: Flag },
-  { to: '/skills', label: 'AI 技能', icon: Cpu }
+  { to: '/skills', label: 'AI 技能', icon: Cpu },
+  { to: '/ai-models', label: 'AI 模型', icon: Bot }
 ]
 
 function logout() {

@@ -76,6 +76,28 @@ export interface SkillDescriptor {
   routerDescription: string
 }
 
+export interface AiModelConfigItem {
+  id: string
+  configName: string
+  provider: string
+  baseUrl: string
+  apiKeyMasked: string
+  modelName: string
+  timeoutSeconds: number
+  temperature: number
+  active: boolean
+  remark?: string
+  updatedAt?: string
+}
+
+export interface AiModelTestResult {
+  success: boolean
+  latencyMs: number
+  modelName: string
+  replyPreview?: string
+  errorMessage?: string
+}
+
 export interface CityHubItem {
   id: number | string
   cityCode: string
@@ -393,6 +415,65 @@ export const adminApi = {
 
   deleteTheme(id: number | string) {
     return request<void>(`/api/v1/admin/themes/${id}`, {
+      method: 'DELETE'
+    })
+  },
+
+  listAiModels() {
+    return request<AiModelConfigItem[]>('/api/v1/admin/ai-models')
+  },
+
+  createAiModel(payload: {
+    configName: string
+    provider: string
+    baseUrl: string
+    apiKey: string
+    modelName: string
+    timeoutSeconds?: number
+    temperature?: number
+    activate?: boolean
+    remark?: string
+  }) {
+    return request<AiModelConfigItem>('/api/v1/admin/ai-models', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  updateAiModel(
+    id: string,
+    payload: {
+      configName: string
+      provider: string
+      baseUrl: string
+      apiKey?: string
+      modelName: string
+      timeoutSeconds?: number
+      temperature?: number
+      activate?: boolean
+      remark?: string
+    }
+  ) {
+    return request<AiModelConfigItem>(`/api/v1/admin/ai-models/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  activateAiModel(id: string) {
+    return request<AiModelConfigItem>(`/api/v1/admin/ai-models/${id}/activate`, {
+      method: 'POST'
+    })
+  },
+
+  testAiModel(id: string) {
+    return request<AiModelTestResult>(`/api/v1/admin/ai-models/${id}/test`, {
+      method: 'POST'
+    })
+  },
+
+  deleteAiModel(id: string) {
+    return request<void>(`/api/v1/admin/ai-models/${id}`, {
       method: 'DELETE'
     })
   }
