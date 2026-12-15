@@ -66,12 +66,9 @@ public struct TripListView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 46)
-                    .background(Color.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(AppColor.borderSubtle, lineWidth: 1)
-                    )
+                    .background(AppColor.surfaceCard)
+                    .clipShape(Capsule())
+                    .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 3)
 
                     // V2.0 Macaron Multi-Color Filter Chips (07_trips.svg)
                     FlowLayout(spacing: 8) {
@@ -100,12 +97,9 @@ public struct TripListView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(16)
-                        .background(Color.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(AppColor.borderSubtle, lineWidth: 1)
-                        )
+                        .background(AppColor.surfaceCard)
+                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                        .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
                     } else {
                         ForEach(filteredTrips) { trip in
                             illustratedTripCard(trip: trip)
@@ -202,14 +196,11 @@ public struct TripListView: View {
                     }
                 }
             }
-            .padding(10)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .stroke(AppColor.borderSubtle, lineWidth: 1)
-            )
+            .background(AppColor.surfaceCard)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+            .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
         }
         .buttonStyle(.plain)
     }
@@ -241,88 +232,118 @@ public struct TripDetailView: View {
         ZStack(alignment: .bottom) {
             AppAmbientBackground()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    tripHeroBanner
-                    tripMetricStrip
-                    tripQuickActions
-                    tripMapSlot
-
-                    Text("旅程时间轴")
-                        .font(AppFont.headlineMd)
-                        .foregroundStyle(AppColor.textPrimary)
-
-                    tripTimelineSection
-                }
-                .padding(AppSpacing.pageMargin)
-                .padding(.bottom, 104)
-            }
-
-            // S08 Mandatory Fixed BottomActionBar ("开启旅行" / "进入旅行导航")
             VStack(spacing: 0) {
-                Rectangle()
-                    .fill(AppColor.borderSubtle)
-                    .frame(height: 0.75)
+                AppPageHeader(title: "行程总览", onBack: { dismiss() }) {
+                    Menu {
+                        Button {
+                            showEditSheet = true
+                        } label: {
+                            Label("编辑名称与日期", systemImage: "pencil")
+                        }
+                        Button {
+                            showEditStopsSheet = true
+                        } label: {
+                            Label("调整城市与顺序", systemImage: "arrow.up.arrow.down")
+                        }
+                        if trip.state == "COMPLETED" {
+                            Button {
+                                Task { await handleStartTripTap() }
+                            } label: {
+                                Label("重新开启", systemImage: "arrow.clockwise")
+                            }
+                            .disabled(isStartingTrip)
+                        }
+                        if trip.isOngoing {
+                            Button {
+                                Task {
+                                    if let updated = try? await appState.pauseTrip(tripId: trip.tripId) {
+                                        trip = updated
+                                    }
+                                }
+                            } label: {
+                                Label("暂停行程", systemImage: "pause.circle")
+                            }
+                        }
+                        Button(role: .destructive) {
+                            showDeleteConfirm = true
+                        } label: {
+                            Label("删除行程", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(AppFont.cardTitle)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .frame(width: 40, height: 40)
+                            .background(AppColor.surfaceCard)
+                            .clipShape(Circle())
+                            .shadow(color: AppColor.shadowControl, radius: 8, x: 0, y: 3)
+                    }
+                }
 
-                if trip.state == "COMPLETED" {
-                    AppButton("旅程回顾", icon: "photo.on.rectangle", fullWidth: true) {
-                        showRecapSheet = true
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                        tripHeroBanner
+                        tripQuickActions
+                        tripMapSlot
+
+                        Text("旅程时间轴")
+                            .font(AppFont.sectionTitle)
+                            .foregroundStyle(AppColor.textPrimary)
+
+                        tripTimelineSection
                     }
                     .padding(.horizontal, AppSpacing.pageMargin)
-                    .padding(.vertical, AppSpacing.md)
+                    .padding(.top, AppSpacing.xs)
+                    .padding(.bottom, 108)
+                }
+            }
+
+            // Fixed BottomActionBar ("开启旅行" emerald CTA matching 08_行程总览.png)
+            VStack(spacing: 0) {
+                if trip.state == "COMPLETED" {
+                    AppButton("旅程回顾", icon: "photo.on.rectangle", variant: .primary, fullWidth: true) {
+                        showRecapSheet = true
+                    }
                 } else if trip.isOngoing {
                     NavigationLink {
                         TravelModeView(trip: trip)
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "location.north.line.fill")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(AppFont.labelLg)
                             Text("进入旅行导航")
-                                .font(.system(size: 16, weight: .semibold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
+                                .font(AppFont.labelLg)
                         }
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
-                        .background(AppColor.secondary)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                        .background(AppColor.emeraldGradient)
+                        .clipShape(Capsule())
+                        .shadow(color: AppColor.shadowEmerald, radius: 12, x: 0, y: 5)
                     }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, AppSpacing.pageMargin)
-                    .padding(.top, 10)
-                    .padding(.bottom, 12)
-                    .background(.ultraThinMaterial)
                 } else {
-                    Button {
+                    AppButton(
+                        trip.state == "PAUSED" ? "恢复旅行" : "开启旅行",
+                        variant: .emerald,
+                        fullWidth: true,
+                        isLoading: isStartingTrip
+                    ) {
                         Task { await handleStartTripTap() }
-                    } label: {
-                        HStack(spacing: 8) {
-                            if isStartingTrip {
-                                ProgressView().tint(.white).scaleEffect(0.85)
-                            } else {
-                                Image(systemName: "figure.walk.motion")
-                                    .font(.system(size: 16, weight: .semibold))
-                            }
-                            Text(trip.state == "PAUSED" ? "恢复旅行" : "开启旅行")
-                                .font(.system(size: 16, weight: .semibold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(AppColor.aiGradient01)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isStartingTrip)
-                    .padding(.horizontal, AppSpacing.pageMargin)
-                    .padding(.top, 10)
-                    .padding(.bottom, 12)
-                    .background(.ultraThinMaterial)
                 }
             }
+            .padding(.horizontal, AppSpacing.pageMargin)
+            .padding(.top, 10)
+            .padding(.bottom, 16)
+            .background(
+                LinearGradient(
+                    colors: [AppColor.bgPage.opacity(0.0), AppColor.bgPage.opacity(0.95), AppColor.bgPage],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: .bottom)
+            )
         }
         .navigationDestination(isPresented: $navigateToTravelMode) {
             TravelModeView(trip: trip)
@@ -336,52 +357,7 @@ public struct TripDetailView: View {
         .sheet(isPresented: $showRecapSheet) {
             TripRecapSheet(trip: trip)
         }
-        .navigationTitle("行程总览")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button {
-                        showEditSheet = true
-                    } label: {
-                        Label("编辑名称与日期", systemImage: "pencil")
-                    }
-                    Button {
-                        showEditStopsSheet = true
-                    } label: {
-                        Label("调整城市与顺序", systemImage: "arrow.up.arrow.down")
-                    }
-                    if trip.state == "COMPLETED" {
-                        Button {
-                            Task { await handleStartTripTap() }
-                        } label: {
-                            Label("重新开启", systemImage: "arrow.clockwise")
-                        }
-                        .disabled(isStartingTrip)
-                    }
-                    if trip.isOngoing {
-                        Button {
-                            Task {
-                                if let updated = try? await appState.pauseTrip(tripId: trip.tripId) {
-                                    trip = updated
-                                }
-                            }
-                        } label: {
-                            Label("暂停行程", systemImage: "pause.circle")
-                        }
-                    }
-                    Button(role: .destructive) {
-                        showDeleteConfirm = true
-                    } label: {
-                        Label("删除行程", systemImage: "trash")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .foregroundStyle(AppColor.textPrimary)
-                }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showEditSheet) {
             EditTripSheet(trip: trip) { updated in
                 trip = updated
@@ -417,127 +393,140 @@ public struct TripDetailView: View {
     @ViewBuilder
     private var tripHeroBanner: some View {
         let stateLabel = trip.isOngoing ? "进行中" : (trip.state == "COMPLETED" ? "已完成" : (trip.state == "PAUSED" ? "已暂停" : "待出发"))
-        ZStack(alignment: .bottomLeading) {
+        ZStack(alignment: .leading) {
+            AppColor.surfaceCard
+
             TravelIllustrationView(
                 scene: TravelIllustrationScene.resolve(
                     themeName: trip.themeName ?? trip.title,
                     routeSummary: trip.routeSummary,
                     primaryMode: trip.legs.first?.mode
                 ),
-                remoteURL: trip.themeIllustrationUrl.flatMap { URL(string: $0) }
+                remoteURL: trip.themeIllustrationUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
             )
-            .frame(height: 172)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-
-            LinearGradient(
-                colors: [.clear, AppColor.textPrimary.opacity(0.68)],
-                startPoint: .top,
-                endPoint: .bottom
+            .frame(height: 154)
+            .frame(maxWidth: .infinity)
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .clear, location: 0.28),
+                        .init(color: .black.opacity(0.75), location: 0.56),
+                        .init(color: .black, location: 1.0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
             )
-            .frame(height: 112)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 6) {
-                FlowLayout(spacing: 6) {
-                    Text(stateLabel)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(trip.isOngoing ? AppColor.secondary : AppColor.primary)
-                        .clipShape(Capsule())
-
-                    if let topo = trip.routeTopology, !topo.isEmpty {
-                        RouteTopologyBadge(topology: topo)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 7) {
+                AppTag(stateLabel, icon: "suitcase.fill", tone: .secondary)
 
                 Text(trip.themeName ?? trip.title)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(.white)
-
-                Text("\(trip.startDate ?? "灵活日期") · \(trip.routeSummary)")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .font(AppFont.hero)
+                    .foregroundStyle(AppColor.textPrimary)
                     .lineLimit(1)
-            }
-            .padding(16)
-        }
-    }
 
-    @ViewBuilder
-    private var tripMetricStrip: some View {
-        let visitCityCount = trip.stops.filter { $0.role != "ORIGIN" && $0.role != "RETURN" }.count
-        let budgetText = trip.budgetMin.map { "¥\(Int($0))起" } ?? "待估算"
-        HStack(spacing: 0) {
-            overviewMetric(value: "\(trip.totalDays) 天", label: "总天数")
-            Divider().frame(height: 30)
-            overviewMetric(value: "\(visitCityCount) 城", label: "目的地")
-            Divider().frame(height: 30)
-            overviewMetric(value: budgetText, label: "参考预算", highlight: true)
+                Text(trip.routeSummary)
+                    .font(AppFont.bodyMd)
+                    .foregroundStyle(AppColor.textSecondary)
+                    .lineLimit(1)
+
+                HStack(spacing: 4) {
+                    Text("\(trip.totalDays)天\(max(1, trip.totalDays - 1))晚")
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(AppColor.textSecondary)
+                    if let minB = trip.budgetMin {
+                        Text("·")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(AppColor.textTertiary)
+                        Text("¥\(Int(minB).formatted())起")
+                            .font(AppFont.priceMd)
+                            .foregroundStyle(AppColor.orange)
+                    }
+                }
+            }
+            .padding(AppSpacing.lg)
         }
-        .frame(height: 62)
-        .background(Color.white.opacity(0.94))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(AppColor.borderSubtle, lineWidth: 1)
-        )
+        .frame(height: 154)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .shadow(color: AppColor.shadowCard, radius: 14, x: 0, y: 5)
     }
 
     @ViewBuilder
     private var tripQuickActions: some View {
-        HStack(spacing: 8) {
-            ForEach(TripPrepTab.allCases, id: \.self) { tab in
-                NavigationLink {
-                    TripPrepView(trip: trip, initialTab: tab)
-                } label: {
-                    VStack(spacing: 6) {
-                        AppVectorIcon(quickIcon(for: tab), size: 20)
-                            .foregroundStyle(AppColor.primary)
-                        Text(tab.title)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(AppColor.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+        AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
+            HStack(spacing: 0) {
+                ForEach(Array(TripPrepTab.allCases.enumerated()), id: \.element) { idx, tab in
+                    if idx > 0 {
+                        Rectangle()
+                            .fill(AppColor.borderSubtle.opacity(0.6))
+                            .frame(width: 1, height: 36)
                     }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 62)
-                    .background(Color.white.opacity(0.94))
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(AppColor.borderSubtle, lineWidth: 1)
-                    )
+                    NavigationLink {
+                        TripPrepView(trip: trip, initialTab: tab)
+                    } label: {
+                        VStack(spacing: 7) {
+                            AppIconTile(
+                                systemName: tab == .checklist ? "checklist" : (tab == .expenses ? "wallet.pass" : "person.2"),
+                                tint: AppColor.primary,
+                                background: AppColor.primaryContainer,
+                                size: 42,
+                                cornerRadius: 13
+                            )
+                            Text(tab.title)
+                                .font(AppFont.labelMd)
+                                .foregroundStyle(AppColor.textPrimary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
     @ViewBuilder
     private var tripMapSlot: some View {
-        Map(position: $cameraPosition) {
-            if coords.count >= 2 {
-                MapPolyline(coordinates: coords)
-                    .stroke(AppColor.primary, lineWidth: 3.5)
-            }
-            ForEach(trip.stops) { stop in
-                Annotation(stop.displayName, coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)) {
-                    Text("\(stop.seq). \(stop.displayName)")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(stop.source == "ai_recommended" ? AppColor.secondary : AppColor.primary)
-                        .clipShape(Capsule())
+        AppCard(padding: 14, cornerRadius: AppRadius.xl, style: .standard) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "mappin.and.ellipse")
+                        .font(AppFont.cardTitle)
+                        .foregroundStyle(AppColor.textPrimary)
+                    Text("旅程地图")
+                        .font(AppFont.cardTitle)
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(AppFont.captionBold)
+                        .foregroundStyle(AppColor.textTertiary)
                 }
+
+                Map(position: $cameraPosition) {
+                    if coords.count >= 2 {
+                        MapPolyline(coordinates: coords)
+                            .stroke(AppColor.primary, lineWidth: 3.5)
+                    }
+                    ForEach(trip.stops) { stop in
+                        Annotation(stop.displayName, coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)) {
+                            Text(stop.displayName)
+                                .font(AppFont.captionBold)
+                                .foregroundStyle(AppColor.textPrimary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(AppColor.surfaceCard)
+                                .clipShape(Capsule())
+                                .shadow(color: AppColor.shadowControl, radius: 4, x: 0, y: 2)
+                        }
+                    }
+                }
+                .frame(height: 156)
+                .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
             }
         }
-        .frame(height: 185)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
     }
 
     @ViewBuilder
@@ -562,115 +551,128 @@ public struct TripDetailView: View {
         let navTarget = trip.navigationTarget(for: stop)
 
         RouteTimelineRow(style: nodeStyle, isFirst: isFirst, isLast: isLast, dashedBelow: nextLeg != nil) {
-            VStack(alignment: .leading, spacing: 8) {
-                AppCard(padding: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 10) {
+                if stop.role == "ORIGIN" || stop.role == "RETURN" {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(stop.displayName)
+                                .font(AppFont.titleLg)
+                                .foregroundStyle(AppColor.textPrimary)
+                            Text(stop.role == "ORIGIN" ? "· 出发地" : "· 返程")
+                                .font(AppFont.bodyMd)
+                                .foregroundStyle(AppColor.textSecondary)
+                        }
+                        Label(nextLeg?.fromStation ?? navTarget.name, systemImage: "tram.fill")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                    .padding(.vertical, 2)
+                } else {
+                    AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
+                        HStack(alignment: .center, spacing: 12) {
+                            TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(stop.displayName))
+                                .frame(width: 92, height: 74)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 6) {
                                     Text(stop.displayName)
-                                        .font(.system(size: 16, weight: .bold))
+                                        .font(AppFont.titleLg)
                                         .foregroundStyle(AppColor.textPrimary)
-                                    if stop.role == "ORIGIN" {
-                                        AppTag("出发地", tone: .neutral)
-                                    } else if stop.role == "RETURN" {
-                                        AppTag("返程", tone: .lavender)
-                                    } else if stop.source == "ai_recommended" {
-                                        AppTag("顺路推荐", tone: .secondary)
-                                    }
-                                    if stop.role != "ORIGIN", stop.role != "RETURN", stop.stayNights > 0 {
-                                        Text("住\(stop.stayNights)晚")
-                                            .font(AppFont.labelSm)
-                                            .foregroundStyle(AppColor.primary)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
+                                        .lineLimit(1)
+                                    if stop.stayNights > 0 {
+                                        AppTag("住\(stop.stayNights)晚", tone: .secondary)
                                     }
                                 }
-                                if stop.role != "ORIGIN" && stop.role != "RETURN", let highlights = stop.highlights, !highlights.isEmpty {
-                                    Text(highlights.joined(separator: " · "))
-                                        .font(AppFont.bodySm)
+
+                                if let highlights = stop.highlights, !highlights.isEmpty {
+                                    Text(highlights.prefix(3).joined(separator: " · "))
+                                        .font(AppFont.caption)
                                         .foregroundStyle(AppColor.textSecondary)
-                                        .lineLimit(2)
+                                        .lineLimit(1)
+                                }
+
+                                HStack(spacing: 8) {
+                                    NavigationLink {
+                                        CityGuideView(trip: trip, stop: stop)
+                                    } label: {
+                                        Label("每日攻略", systemImage: "list.bullet.rectangle.portrait")
+                                            .font(AppFont.captionBold)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .foregroundStyle(AppColor.textPrimary)
+                                            .padding(.horizontal, 11)
+                                            .frame(height: 30)
+                                            .background(AppColor.bgSoft)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    NavigationLink {
+                                        InAppNavigationView(
+                                            destinationName: navTarget.name,
+                                            destinationCoordinate: CLLocationCoordinate2D(latitude: navTarget.latitude, longitude: navTarget.longitude),
+                                            subtitle: navTarget.subtitle
+                                        )
+                                    } label: {
+                                        Label("导航", systemImage: "mappin.and.ellipse")
+                                            .font(AppFont.captionBold)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .foregroundStyle(AppColor.onSecondaryContainer)
+                                            .padding(.horizontal, 11)
+                                            .frame(height: 30)
+                                            .background(AppColor.secondaryContainer)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                            if stop.role != "ORIGIN" && stop.role != "RETURN" {
-                                TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(stop.displayName))
-                                    .frame(width: 88, height: 65)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                        }
-
-                        HStack(spacing: 8) {
-                            Spacer()
-                            if stop.role != "ORIGIN" && stop.role != "RETURN" {
-                                NavigationLink {
-                                    CityGuideView(trip: trip, stop: stop)
-                                } label: {
-                                    Label("每日攻略", systemImage: "list.bullet.rectangle.portrait")
-                                        .font(AppFont.labelSm)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                        .foregroundStyle(AppColor.secondary)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 32)
-                                        .background(AppColor.secondaryContainer)
-                                        .clipShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            NavigationLink {
-                                InAppNavigationView(
-                                    destinationName: navTarget.name,
-                                    destinationCoordinate: CLLocationCoordinate2D(latitude: navTarget.latitude, longitude: navTarget.longitude),
-                                    subtitle: navTarget.subtitle
-                                )
-                            } label: {
-                                Label(stop.role == "ORIGIN" ? navTarget.name : "导航", systemImage: "location.north.line.fill")
-                                    .font(AppFont.labelSm)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .foregroundStyle(AppColor.primary)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 32)
-                                    .background(AppColor.primaryContainer)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
+                            Image(systemName: "chevron.right")
+                                .font(AppFont.captionBold)
+                                .foregroundStyle(AppColor.textTertiary)
                         }
                     }
                 }
 
                 if let leg = nextLeg, !isLast {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            TransportModeBadge(mode: leg.mode)
-                            if let time = RouteDuration.label(leg.durationMin) {
-                                Text(time).font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
+                    let visual = TransportModeVisual.from(leg.mode)
+                    AppCard(padding: 12, cornerRadius: AppRadius.lg, style: .standard) {
+                        HStack(spacing: 12) {
+                            TransportArtworkView(mode: leg.mode, width: 52, height: 28)
+                                .frame(width: 58, height: 42)
+                                .background(AppColor.primaryContainer)
+                                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 8) {
+                                    Text(visual.label)
+                                        .font(AppFont.cardTitle)
+                                        .foregroundStyle(AppColor.textPrimary)
+                                    if let time = RouteDuration.label(leg.durationMin) {
+                                        Text(time)
+                                            .font(AppFont.bodySm)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                    }
+                                }
+                                Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
+                                    .font(AppFont.caption)
+                                    .foregroundStyle(AppColor.textSecondary)
+                                    .lineLimit(1)
                             }
-                            Spacer()
+
+                            Spacer(minLength: 4)
+
                             if let minP = leg.priceMin {
-                                Text("¥\(Int(minP))起")
-                                    .font(AppFont.labelSm)
-                                    .foregroundStyle(AppColor.primary)
+                                Text("¥\(Int(minP)) 起")
+                                    .font(AppFont.priceMd)
+                                    .foregroundStyle(AppColor.orange)
+                                    .lineLimit(1)
                             }
-                        }
-                        Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
-                            .font(AppFont.labelSm)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let note = leg.hubNote, !note.isEmpty {
-                            Text(note)
-                                .font(.system(size: 11))
-                                .foregroundStyle(AppColor.textTertiary)
-                                .lineLimit(1)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(AppColor.bgSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
                 }
             }
         }

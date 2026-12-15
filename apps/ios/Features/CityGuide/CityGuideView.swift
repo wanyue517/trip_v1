@@ -3,9 +3,11 @@ import SwiftUI
 
 public struct CityGuideView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     @State private var viewModel: CityGuideViewModel
     @State private var showAddSheet = false
     @State private var showHotelSheet = false
+    @State private var actionSheetItem: (item: PlanItem, isFirst: Bool, isLast: Bool)?
     @State private var swapTargetItem: PlanItem?
     @State private var feedbackItem: PlanItem?
     @State private var feedbackType: String = "HOURS_WRONG"
@@ -16,54 +18,152 @@ public struct CityGuideView: View {
         _viewModel = State(initialValue: CityGuideViewModel(trip: trip, stop: stop))
     }
 
-    public var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                headerCard
+    private var paceLabel: String {
+        switch viewModel.selectedPace {
+        case "RELAXED": return "轻松"
+        case "INTENSIVE": return "充实"
+        default: return "适中"
+        }
+    }
 
-                if let error = viewModel.errorMessage {
-                    HStack(spacing: 8) {
-                        Image(systemName: "info.circle.fill")
-                            .foregroundStyle(AppColor.warning)
-                        Text(error)
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.warning)
+    public var body: some View {
+        ZStack {
+            AppAmbientBackground()
+
+            VStack(spacing: 0) {
+                AppPageHeader(title: "\(viewModel.stop.displayName) · 城市攻略", onBack: { dismiss() }) {
+                    Menu {
+                        Section("行程节奏") {
+                            ForEach([("RELAXED", "轻松"), ("MODERATE", "适中"), ("INTENSIVE", "充实")], id: \.0) { code, label in
+                                Button {
+                                    Task { await viewModel.regenerate(pace: code, appState: appState) }
+                                } label: {
+                                    Label(label, systemImage: viewModel.selectedPace == code ? "checkmark" : "slider.horizontal.3")
+                                }
+                            }
+                        }
+                        Button {
+                            showAddSheet = true
+                        } label: {
+                            Label("添加行程项", systemImage: "plus.circle")
+                        }
+                        Button {
+                            showHotelSheet = true
+                        } label: {
+                            Label("我的酒店", systemImage: "bed.double")
+                        }
+                        Button {
+                            Task { await viewModel.regenerate(pace: viewModel.selectedPace, appState: appState) }
+                        } label: {
+                            Label("重新生成攻略", systemImage: "sparkles")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(AppFont.cardTitle)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .frame(width: 40, height: 40)
+                            .background(AppColor.surfaceCard)
+                            .clipShape(Circle())
+                            .shadow(color: AppColor.shadowControl, radius: 8, x: 0, y: 3)
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AppColor.warningContainer)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                 }
 
-                if viewModel.isLoading {
-                    AppCard {
-                        HStack(spacing: 12) {
-                            ProgressView()
-                            Text("正在生成 \(viewModel.stop.displayName) 每日攻略…")
-                                .font(AppFont.bodyMd)
-                                .foregroundStyle(AppColor.textSecondary)
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                        headerCard
+
+                        if let error = viewModel.errorMessage {
+                            HStack(spacing: 8) {
+                                Image(systemName: "info.circle.fill")
+                                    .foregroundStyle(AppColor.warning)
+                                Text(error)
+                                    .font(AppFont.bodySm)
+                                    .foregroundStyle(AppColor.warning)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(AppColor.warningContainer)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                         }
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 24)
+
+                        if viewModel.isLoading {
+                            AppCard {
+                                HStack(spacing: 12) {
+                                    ProgressView()
+                                    Text("正在生成 \(viewModel.stop.displayName) 每日攻略…")
+                                        .font(AppFont.bodyMd)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 24)
+                            }
+                        } else if let guide = viewModel.guide {
+                            daySwitcher(days: guide.days)
+                            if let day = viewModel.currentDay {
+                                dayMapPreview(day: day)
+                                timelineSection(day: day)
+                            }
+                            hotelZonesSection(zones: guide.hotelZones)
+                        }
                     }
-                } else if let guide = viewModel.guide {
-                    daySwitcher(days: guide.days)
-                    if let day = viewModel.currentDay {
-                        dayMapPreview(day: day)
-                        timelineSection(day: day)
-                    }
-                    hotelZonesSection(zones: guide.hotelZones)
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.top, AppSpacing.xs)
+                    .padding(.bottom, 64)
                 }
             }
-            .padding(AppSpacing.pageMargin)
-            .padding(.bottom, 60)
         }
-        .background(AppAmbientBackground())
-        .navigationTitle("\(viewModel.stop.displayName) · 城市攻略")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .task {
             await viewModel.loadIfNeeded(appState: appState)
+        }
+        .sheet(isPresented: Binding(
+            get: { actionSheetItem != nil },
+            set: { if !$0 { actionSheetItem = nil } }
+        )) {
+            if let ctx = actionSheetItem {
+                PlanItemActionSheet(
+                    item: ctx.item,
+                    isFirst: ctx.isFirst,
+                    isLast: ctx.isLast,
+                    canPostpone: (viewModel.guide?.days.count ?? 0) > viewModel.selectedDayIndex + 1,
+                    onToggleLock: {
+                        let id = ctx.item.itemId
+                        actionSheetItem = nil
+                        Task { await viewModel.toggleLock(itemId: id, appState: appState) }
+                    },
+                    onSwap: {
+                        let target = ctx.item
+                        actionSheetItem = nil
+                        swapTargetItem = target
+                    },
+                    onPostpone: {
+                        let id = ctx.item.itemId
+                        actionSheetItem = nil
+                        Task { await viewModel.postponeItem(itemId: id, appState: appState) }
+                    },
+                    onMoveUp: {
+                        let id = ctx.item.itemId
+                        actionSheetItem = nil
+                        Task { await viewModel.moveItem(itemId: id, direction: -1, appState: appState) }
+                    },
+                    onMoveDown: {
+                        let id = ctx.item.itemId
+                        actionSheetItem = nil
+                        Task { await viewModel.moveItem(itemId: id, direction: 1, appState: appState) }
+                    },
+                    onFeedback: {
+                        let target = ctx.item
+                        actionSheetItem = nil
+                        feedbackItem = target
+                    },
+                    onDelete: {
+                        let id = ctx.item.itemId
+                        actionSheetItem = nil
+                        Task { await viewModel.deleteItem(itemId: id, appState: appState) }
+                    }
+                )
+                .compactFormSheet(height: 440, expandable: false)
+            }
         }
         .sheet(isPresented: $showAddSheet) {
             AddPlanItemSheet { title, type, startsAt, durationMin, notes in
@@ -150,123 +250,98 @@ public struct CityGuideView: View {
     }
 
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // V2.1 S21 Mandatory City Hero Banner (137pt) + Day/Province Badge
-            ZStack(alignment: .topLeading) {
-                TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(viewModel.stop.displayName))
-                    .frame(height: 137)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        ZStack(alignment: .bottomLeading) {
+            TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(viewModel.stop.displayName))
+                .frame(height: 148)
+                .frame(maxWidth: .infinity)
+                .clipped()
 
-                VStack {
-                    Spacer()
-                    LinearGradient(
-                        colors: [.clear, AppColor.textPrimary.opacity(0.55)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 70)
+            LinearGradient(
+                stops: [
+                    .init(color: Color(hex: 0x1E3A5F).opacity(0.84), location: 0.0),
+                    .init(color: Color(hex: 0x1E3A5F).opacity(0.42), location: 0.58),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(viewModel.stop.displayName)
+                    .font(AppFont.hero)
+                    .foregroundStyle(.white)
+
+                if let highlights = viewModel.stop.highlights, !highlights.isEmpty {
+                    Text(highlights.prefix(3).joined(separator: " · "))
+                        .font(AppFont.bodySm)
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .lineLimit(1)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
 
-                Text("停留 \(max(1, viewModel.stop.stayNights)) 天")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppColor.primary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.95))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .padding(12)
+                HStack(spacing: 8) {
+                    Label("停留\(max(1, viewModel.stop.stayNights))天", systemImage: "calendar")
+                        .font(AppFont.captionBold)
+                        .foregroundStyle(AppColor.onSecondaryContainer)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.92))
+                        .clipShape(Capsule())
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Spacer()
-                    Text(viewModel.stop.displayName)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .padding(14)
-            }
-
-            AppCard(padding: 14) {
-                FlowLayout(spacing: 8) {
-                    ForEach([("RELAXED", "轻松"), ("MODERATE", "适中"), ("INTENSIVE", "充实")], id: \.0) { code, label in
-                        Button {
-                            Task { await viewModel.regenerate(pace: code, appState: appState) }
-                        } label: {
-                            Text(label)
-                                .font(AppFont.labelMd)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(viewModel.selectedPace == code ? .white : AppColor.textSecondary)
-                                .padding(.horizontal, 14)
-                                .frame(height: 34)
-                                .background(viewModel.selectedPace == code ? AppColor.primary : AppColor.bgSoft)
-                                .clipShape(Capsule())
+                    Menu {
+                        ForEach([("RELAXED", "轻松"), ("MODERATE", "适中"), ("INTENSIVE", "充实")], id: \.0) { code, label in
+                            Button(label) {
+                                Task { await viewModel.regenerate(pace: code, appState: appState) }
+                            }
                         }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button {
-                        showHotelSheet = true
                     } label: {
-                        Label("我的酒店", systemImage: "bed.double.fill")
-                            .font(AppFont.labelSm)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(AppColor.onLavenderContainer)
-                            .padding(.horizontal, 12)
-                            .frame(height: 34)
-                            .background(AppColor.lavenderContainer)
+                        Label(paceLabel, systemImage: "chart.bar.fill")
+                            .font(AppFont.captionBold)
+                            .foregroundStyle(AppColor.onPrimaryContainer)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.92))
                             .clipShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await viewModel.regenerate(pace: viewModel.selectedPace, appState: appState) }
-                    } label: {
-                        Label("重新生成", systemImage: "sparkles")
-                            .font(AppFont.labelSm)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(AppColor.primary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 34)
-                            .background(AppColor.primaryContainer)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }
+                .padding(.top, 2)
             }
+            .padding(AppSpacing.lg)
         }
+        .frame(height: 148)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .shadow(color: AppColor.shadowCard, radius: 14, x: 0, y: 5)
     }
 
     private func daySwitcher(days: [DayPlan]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.element.id) { idx, day in
+                    let active = viewModel.selectedDayIndex == idx
                     Button {
-                        viewModel.selectedDayIndex = idx
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("第 \(day.dayIndex) 天")
-                                .font(AppFont.labelLg)
-                            if let date = day.localDate {
-                                Text(date)
-                                    .font(AppFont.labelSm)
-                                    .opacity(0.85)
-                            }
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            viewModel.selectedDayIndex = idx
                         }
-                        .foregroundStyle(viewModel.selectedDayIndex == idx ? .white : AppColor.textPrimary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(viewModel.selectedDayIndex == idx ? AppColor.primary : AppColor.surfaceCard)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                    } label: {
+                        VStack(spacing: 8) {
+                            Text("第\(day.dayIndex)天")
+                                .font(active ? AppFont.titleLg : AppFont.bodyLg)
+                                .foregroundStyle(active ? AppColor.emeraldAction : AppColor.textSecondary)
+                                .padding(.horizontal, 24)
+                                .padding(.top, 12)
+
+                            Capsule()
+                                .fill(active ? AppColor.emeraldAction : .clear)
+                                .frame(width: 54, height: 3.5)
+                        }
+                        .frame(minWidth: days.count <= 2 ? 160 : 108)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
+        .background(AppColor.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 3)
     }
 
     private func dayMapPreview(day: DayPlan) -> some View {
@@ -427,63 +502,24 @@ public struct CityGuideView: View {
 
                     Spacer()
 
-                    Menu {
-                        Button {
-                            Task { await viewModel.toggleLock(itemId: item.itemId, appState: appState) }
-                        } label: {
-                            Label(item.locked ? "解锁" : "锁定", systemImage: item.locked ? "lock.open" : "lock")
-                        }
-                        if item.type != "HOTEL" {
-                            Button {
-                                swapTargetItem = item
-                            } label: {
-                                Label("替换地点 / 雨天备选", systemImage: "arrow.triangle.2.circlepath")
-                            }
-                            if let days = viewModel.guide?.days, viewModel.selectedDayIndex < days.count - 1 {
-                                Button {
-                                    Task { await viewModel.postponeItem(itemId: item.itemId, appState: appState) }
-                                } label: {
-                                    Label("顺延到明天", systemImage: "arrow.right.to.line")
-                                }
-                            }
-                        }
-                        if !isFirst && !item.locked {
-                            Button {
-                                Task { await viewModel.moveItem(itemId: item.itemId, direction: -1, appState: appState) }
-                            } label: {
-                                Label("上移一项", systemImage: "arrow.up")
-                            }
-                        }
-                        if !isLast && !item.locked {
-                            Button {
-                                Task { await viewModel.moveItem(itemId: item.itemId, direction: 1, appState: appState) }
-                            } label: {
-                                Label("下移一项", systemImage: "arrow.down")
-                            }
-                        }
-                        Button {
-                            feedbackItem = item
-                        } label: {
-                            Label("信息纠错", systemImage: "flag")
-                        }
-                        if !item.locked {
-                            Button(role: .destructive) {
-                                Task { await viewModel.deleteItem(itemId: item.itemId, appState: appState) }
-                            } label: {
-                                Label("移除行程项", systemImage: "trash")
-                            }
-                        }
+                    Button {
+                        actionSheetItem = (item, isFirst, isLast)
                     } label: {
-                        Label("更多", systemImage: "ellipsis")
-                            .font(AppFont.labelSm)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(AppColor.textSecondary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .background(AppColor.bgSoft)
-                            .clipShape(Capsule())
+                        HStack(spacing: 3) {
+                            Text("更多")
+                                .font(AppFont.captionBold)
+                            Image(systemName: "chevron.right")
+                                .font(AppFont.micro)
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(AppColor.bgSoft)
+                        .clipShape(Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -531,6 +567,23 @@ public struct CityGuideView: View {
                     }
                 }
             }
+            Button {
+                showHotelSheet = true
+            } label: {
+                AppCard(padding: 15, cornerRadius: AppRadius.xl, style: .standard) {
+                    HStack(spacing: 8) {
+                        Spacer()
+                        Image(systemName: "bed.double")
+                            .font(AppFont.headlineMd)
+                            .foregroundStyle(AppColor.primary)
+                        Text("我的酒店")
+                            .font(AppFont.titleLg)
+                            .foregroundStyle(AppColor.textPrimary)
+                        Spacer()
+                    }
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -632,6 +685,100 @@ private struct AddPlanItemSheet: View {
     }
 }
 
+/// Clean bottom action sheet matching `12_行程项操作_抽屉.png`.
+private struct PlanItemActionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: PlanItem
+    let isFirst: Bool
+    let isLast: Bool
+    let canPostpone: Bool
+    let onToggleLock: () -> Void
+    let onSwap: () -> Void
+    let onPostpone: () -> Void
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onFeedback: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Text("行程项操作")
+                    .font(AppFont.navTitle)
+                    .foregroundStyle(AppColor.textPrimary)
+                HStack {
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(AppFont.cardTitle)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.top, AppSpacing.lg)
+            .padding(.bottom, AppSpacing.sm)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    actionRow(icon: item.locked ? "lock.open" : "lock", title: item.locked ? "解锁此行程" : "锁定此行程", showChevron: false, action: onToggleLock)
+                    if item.type != "HOTEL" {
+                        Divider().padding(.leading, 52)
+                        actionRow(icon: "arrow.triangle.2.circlepath", title: "替换地点 / 雨天备选", action: onSwap)
+                        if canPostpone {
+                            Divider().padding(.leading, 52)
+                            actionRow(icon: "calendar.badge.clock", title: "顺延到明天", action: onPostpone)
+                        }
+                    }
+                    if !isFirst && !item.locked {
+                        Divider().padding(.leading, 52)
+                        actionRow(icon: "arrow.up", title: "上移一项", action: onMoveUp)
+                    }
+                    if !isLast && !item.locked {
+                        Divider().padding(.leading, 52)
+                        actionRow(icon: "arrow.down", title: "下移一项", action: onMoveDown)
+                    }
+                    Divider().padding(.leading, 52)
+                    actionRow(icon: "flag", title: "信息纠错", action: onFeedback)
+                    if !item.locked {
+                        Divider().padding(.top, 4)
+                        actionRow(icon: "trash", title: "移除行程项", destructive: true, showChevron: false, action: onDelete)
+                    }
+                }
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.bottom, AppSpacing.lg)
+            }
+        }
+        .background(AppColor.surfaceCard)
+    }
+
+    private func actionRow(icon: String, title: String, destructive: Bool = false, showChevron: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(AppFont.headlineMd)
+                    .foregroundStyle(destructive ? AppColor.error : AppColor.textPrimary)
+                    .frame(width: 24)
+                Text(title)
+                    .font(AppFont.cardTitle)
+                    .foregroundStyle(destructive ? AppColor.error : AppColor.textPrimary)
+                Spacer()
+                if showChevron {
+                    Image(systemName: "chevron.right")
+                        .font(AppFont.captionBold)
+                        .foregroundStyle(AppColor.textTertiary)
+                }
+            }
+            .frame(height: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Refactored My Hotel search & picker screen matching `13_我的酒店.png`.
 private struct SetCustomHotelSheet: View {
     @Environment(\.dismiss) private var dismiss
     let cityName: String
@@ -639,74 +786,164 @@ private struct SetCustomHotelSheet: View {
 
     @State private var query = ""
     @State private var results: [MKMapItem] = []
+    @State private var selectedIndex: Int?
     @State private var isSearching = false
 
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    TextField("\(cityName)酒店", text: $query)
-                        .textFieldStyle(.roundedBorder)
-                        .onChange(of: query) { _, _ in results = [] }
-                        .onSubmit { Task { await search() } }
-                    Button("搜索") { Task { await search() } }
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(.horizontal)
+    private var selectedItem: MKMapItem? {
+        guard let idx = selectedIndex, results.indices.contains(idx) else { return results.first }
+        return results[idx]
+    }
 
-                List {
-                    if isSearching {
-                        ProgressView().frame(maxWidth: .infinity)
-                    } else if !results.isEmpty {
-                        Map {
-                            ForEach(Array(results.enumerated()), id: \.offset) { _, item in
-                                Marker(item.name ?? "酒店", systemImage: "bed.double.fill", coordinate: item.placemark.coordinate)
-                                    .tint(AppColor.secondary)
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            AppAmbientBackground()
+
+            VStack(spacing: 0) {
+                AppPageHeader(title: "我的酒店", onBack: { dismiss() })
+
+                HStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(AppFont.cardTitle)
+                            .foregroundStyle(AppColor.textSecondary)
+                        TextField("\(cityName)酒店名称", text: $query)
+                            .font(AppFont.bodyMd)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .onSubmit { Task { await search() } }
+                        if !query.isEmpty {
+                            Button {
+                                query = ""
+                                results = []
+                                selectedIndex = nil
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(AppColor.textTertiary)
                             }
-                        }
-                        .frame(height: 204)
-                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg))
-                        .listRowSeparator(.hidden)
-                    }
-                    if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Button {
-                            onConfirm(query.trimmingCharacters(in: .whitespaces), nil, nil)
-                            dismiss()
-                        } label: {
-                            Label("保存「\(query)」", systemImage: "bed.double.fill")
-                                .foregroundStyle(AppColor.primary)
+                            .buttonStyle(.plain)
                         }
                     }
-                    ForEach(Array(results.enumerated()), id: \.offset) { _, item in
-                        Button {
-                            let name = item.name ?? query
-                            let coord = item.placemark.coordinate
-                            onConfirm(name, coord.latitude, coord.longitude)
-                            dismiss()
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name ?? "酒店")
-                                    .font(AppFont.labelLg)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .background(AppColor.surfaceCard)
+                    .clipShape(Capsule())
+                    .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 3)
+
+                    Button {
+                        Task { await search() }
+                    } label: {
+                        Text("搜索")
+                            .font(AppFont.labelLg)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 20)
+                            .frame(height: 44)
+                            .background(AppColor.primaryGradient)
+                            .clipShape(Capsule())
+                            .shadow(color: AppColor.shadowPrimary, radius: 8, x: 0, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, AppSpacing.pageMargin)
+                .padding(.vertical, AppSpacing.sm)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                        if !results.isEmpty {
+                            Map {
+                                ForEach(Array(results.enumerated()), id: \.offset) { idx, item in
+                                    Marker(item.name ?? "酒店", systemImage: "bed.double.fill", coordinate: item.placemark.coordinate)
+                                        .tint(idx == (selectedIndex ?? 0) ? AppColor.primary : AppColor.secondary)
+                                }
+                            }
+                            .frame(height: 186)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                            .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
+                        }
+
+                        if isSearching {
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
+                            }
+                            .padding(.vertical, 24)
+                        } else if !results.isEmpty {
+                            HStack {
+                                Text("搜索结果")
+                                    .font(AppFont.sectionTitle)
                                     .foregroundStyle(AppColor.textPrimary)
-                                if let addr = item.placemark.title {
-                                    Text(addr)
-                                        .font(AppFont.labelSm)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .lineLimit(1)
+                                Spacer()
+                                Text("共 \(results.count) 个结果")
+                                    .font(AppFont.caption)
+                                    .foregroundStyle(AppColor.textSecondary)
+                            }
+
+                            VStack(spacing: AppSpacing.md) {
+                                ForEach(Array(results.enumerated()), id: \.offset) { idx, item in
+                                    let isSelected = idx == (selectedIndex ?? 0)
+                                    Button {
+                                        selectedIndex = idx
+                                    } label: {
+                                        AppSelectableCard(isSelected: isSelected, padding: 12, cornerRadius: AppRadius.xl) {
+                                            HStack(spacing: 12) {
+                                                TravelIllustrationView(scene: .hotel)
+                                                    .frame(width: 78, height: 68)
+                                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+
+                                                VStack(alignment: .leading, spacing: 5) {
+                                                    Text(item.name ?? "酒店")
+                                                        .font(AppFont.cardTitle)
+                                                        .foregroundStyle(AppColor.textPrimary)
+                                                        .lineLimit(1)
+                                                    if let addr = item.placemark.title {
+                                                        Text(addr)
+                                                            .font(AppFont.caption)
+                                                            .foregroundStyle(AppColor.textSecondary)
+                                                            .lineLimit(1)
+                                                    }
+                                                    if isSelected {
+                                                        AppTag("已选", icon: "checkmark", tone: .secondary)
+                                                    }
+                                                }
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                                    .font(AppFont.headlineMd)
+                                                    .foregroundStyle(isSelected ? AppColor.primary : AppColor.controlBorder)
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
                     }
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.top, AppSpacing.xs)
+                    .padding(.bottom, 108)
                 }
-                .listStyle(.plain)
             }
-            .padding(.top, 12)
-            .navigationTitle("我的酒店")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+
+            if selectedItem != nil || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                AppButton("设为我的酒店", variant: .primary, fullWidth: true) {
+                    if let chosen = selectedItem {
+                        let coord = chosen.placemark.coordinate
+                        onConfirm(chosen.name ?? query, coord.latitude, coord.longitude)
+                    } else {
+                        onConfirm(query.trimmingCharacters(in: .whitespacesAndNewlines), nil, nil)
+                    }
+                    dismiss()
                 }
+                .padding(.horizontal, AppSpacing.pageMargin)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
+                .background(
+                    LinearGradient(
+                        colors: [AppColor.bgPage.opacity(0.0), AppColor.bgPage.opacity(0.96), AppColor.bgPage],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea(edges: .bottom)
+                )
             }
         }
     }
@@ -721,6 +958,7 @@ private struct SetCustomHotelSheet: View {
         if let resp = try? await MKLocalSearch(request: req).start() {
             guard q == query.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
             results = Array(resp.mapItems.prefix(10))
+            selectedIndex = results.isEmpty ? nil : 0
         }
     }
 }

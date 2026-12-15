@@ -1,6 +1,8 @@
 import MapKit
 import SwiftUI
 
+/// Refactored Route Detail screen matching `07_路线详情_城市与交通.png`,
+/// `07_路线详情_地图与预算补充.png`, and `14_多城市蛇形折返路线.png`.
 public struct RouteDetailView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -12,29 +14,41 @@ public struct RouteDetailView: View {
     @State private var cityLandmarks: [String: [CityLandmarkItem]] = [:]
     @State private var selectedLandmark: CityLandmarkItem?
 
+    private var heroTitle: String {
+        if let theme = plan.payload.themeName, !theme.isEmpty {
+            return theme
+        }
+        return plan.payload.strategyLabel.isEmpty ? plan.payload.routeSummary : plan.payload.strategyLabel
+    }
+
     public var body: some View {
         ZStack(alignment: .bottom) {
             AppAmbientBackground()
 
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                    summaryHeaderCard
-                    PlanRouteMap(plan: plan)
-                    cityStopsSection
-                    intercityLegsSection
-                    budgetCard
-                    warningsSection
+            VStack(spacing: 0) {
+                AppPageHeader(title: "路线详情", onBack: { dismiss() })
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                        heroBannerCard
+                        routeOverviewCard
+                        PlanRouteMap(plan: plan)
+                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                            .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
+                        cityStopsCard
+                        intercityLegsCard
+                        budgetCard
+                        warningsSection
+                    }
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.top, AppSpacing.xs)
+                    .padding(.bottom, 110)
                 }
-                .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.top, AppSpacing.md)
-                .padding(.bottom, 110)
             }
 
             stickyConfirmBar
         }
-        .navigationTitle("路线详情")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .task {
             await loadLandmarks()
         }
@@ -44,180 +58,173 @@ public struct RouteDetailView: View {
         }
     }
 
-    // MARK: - V2.1 S06 TripHero Header (137pt Banner -> Title -> 3-Metrics)
-    private var summaryHeaderCard: some View {
+    // MARK: - Hero Scenic Banner Card
+
+    private var heroBannerCard: some View {
         let heroScene = TravelIllustrationScene.resolve(
             themeName: plan.payload.themeName,
             routeSummary: plan.payload.routeSummary,
             primaryMode: plan.payload.legs.first?.mode
         )
-        return VStack(alignment: .leading, spacing: 14) {
-            ZStack(alignment: .topLeading) {
-                TravelIllustrationView(
-                    scene: heroScene,
-                    remoteURL: plan.payload.themeIllustrationUrl.flatMap { URL(string: $0) }
-                )
-                .frame(height: 137)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        return ZStack(alignment: .bottomLeading) {
+            TravelIllustrationView(
+                scene: heroScene,
+                remoteURL: plan.payload.themeIllustrationUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+            )
+            .frame(height: 164)
+            .frame(maxWidth: .infinity)
+            .clipped()
 
-                FlowLayout(spacing: 6, lineSpacing: 6) {
-                    if let theme = plan.payload.themeName, !theme.isEmpty {
-                        Text(theme)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.fromHexString(plan.payload.themeColorHex) ?? AppColor.primary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.white.opacity(0.95))
-                            .clipShape(Capsule())
-                    }
-                    if let topo = plan.payload.routeTopology {
-                        RouteTopologyBadge(topology: topo, label: plan.payload.topologyLabel)
-                    }
-                }
-                .padding(10)
-            }
+            LinearGradient(
+                stops: [
+                    .init(color: Color(hex: 0x1E3A5F).opacity(0.86), location: 0.0),
+                    .init(color: Color(hex: 0x1E3A5F).opacity(0.55), location: 0.55),
+                    .init(color: Color(hex: 0x1E3A5F).opacity(0.18), location: 1.0)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
 
             VStack(alignment: .leading, spacing: 8) {
+                Text(heroTitle)
+                    .font(AppFont.hero)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+
                 Text(plan.payload.routeSummary)
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(AppColor.textPrimary)
+                    .font(AppFont.bodyLg)
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .lineLimit(2)
 
-                if !plan.payload.reasonSummary.isEmpty {
-                    Text(plan.payload.reasonSummary)
-                        .font(AppFont.bodySm)
-                        .foregroundStyle(AppColor.textSecondary)
+                HStack(spacing: 8) {
+                    heroPill(icon: "calendar", text: "\(plan.payload.totalDays)天\(plan.payload.totalNights)晚", fg: AppColor.textPrimary)
+                    if !plan.payload.strategyLabel.isEmpty {
+                        heroPill(icon: "tram.fill", text: plan.payload.strategyLabel, fg: AppColor.textPrimary)
+                    }
+                    heroPill(icon: nil, text: "¥\(Int(plan.payload.budget.totalMin).formatted()) 起", fg: AppColor.orange)
                 }
+                .padding(.top, 4)
+            }
+            .padding(AppSpacing.lg)
+        }
+        .frame(height: 164)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .shadow(color: AppColor.shadowCard, radius: 14, x: 0, y: 6)
+    }
 
-                // 3-metric white bordered strip (S06 spec)
-                HStack(spacing: 0) {
-                    metricCell(value: "\(plan.payload.totalDays)天\(plan.payload.totalNights)晚", label: "行程天数")
-                    Divider().frame(height: 32)
-                    metricCell(value: RouteDuration.label(plan.payload.totalTravelMinutes) ?? "—", label: "全程交通")
-                    Divider().frame(height: 32)
-                    metricCell(value: "¥\(Int(plan.payload.budget.totalMin))起", label: "参考预算", highlight: true)
+    private func heroPill(icon: String?, text: String, fg: Color) -> some View {
+        HStack(spacing: 4) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(AppFont.micro)
+            }
+            Text(text)
+                .font(AppFont.captionBold)
+                .lineLimit(1)
+        }
+        .foregroundStyle(fg)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6)
+        .background(Color.white.opacity(0.92))
+        .clipShape(Capsule())
+    }
+
+    // MARK: - Route Overview Serpentine Card
+
+    private var routeOverviewCard: some View {
+        AppCard(padding: AppSpacing.lg, cornerRadius: AppRadius.xl, style: .standard) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                HStack(spacing: 8) {
+                    Image(systemName: "building.2.crop.circle")
+                        .font(AppFont.headlineMd)
+                        .foregroundStyle(AppColor.primary)
+                    Text("路线概览")
+                        .font(AppFont.sectionTitle)
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    if let totalTime = RouteDuration.label(plan.payload.totalTravelMinutes) {
+                        Text("全程约 \(totalTime)")
+                            .font(AppFont.caption)
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
                 }
-                .frame(height: 62)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(AppColor.borderSubtle, lineWidth: 1)
-                )
 
                 CurvedCityRouteFlow(planNodes: plan.payload.nodes, legs: plan.payload.legs)
                     .padding(.vertical, 4)
-                    .padding(.horizontal, 8)
-                    .background(Color.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(AppColor.borderSubtle, lineWidth: 1)
-                    )
             }
         }
     }
 
-    private func metricCell(value: String, label: String, highlight: Bool = false) -> some View {
-        VStack(spacing: 3) {
-            Text(value)
-                .font(.system(size: 16, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(highlight ? AppColor.orange : AppColor.textPrimary)
-                .lineLimit(1)
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(AppColor.textSecondary)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-    }
+    // MARK: - City Stops Card (Grouped inside one clean borderless card)
 
-    // MARK: - Map with Per-Leg Transport Mode Styles & Midpoint Icons
-    // MARK: - City Stops with Rich Landmark Strip
-    private var cityStopsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("城市节点与地标")
-                .font(AppFont.titleLg)
-                .foregroundStyle(AppColor.textPrimary)
+    private var cityStopsCard: some View {
+        let visitNodes = plan.payload.nodes.filter { $0.role == "VISIT" }
+        return AppCard(padding: AppSpacing.lg, cornerRadius: AppRadius.xl, style: .standard) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                HStack(spacing: 8) {
+                    Image(systemName: "building.columns")
+                        .font(AppFont.headlineMd)
+                        .foregroundStyle(AppColor.primary)
+                    Text("城市与停留")
+                        .font(AppFont.sectionTitle)
+                        .foregroundStyle(AppColor.textPrimary)
+                }
 
-            ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                AppCard(padding: 12) {
+                ForEach(Array(visitNodes.enumerated()), id: \.element.id) { idx, node in
+                    if idx > 0 {
+                        Divider().opacity(0.5)
+                    }
+
                     VStack(alignment: .leading, spacing: 10) {
-                        // V2.1 S06 Left-Illustration (92×75) + Right-Text City Row
-                        HStack(alignment: .top, spacing: 12) {
-                            if node.role == "VISIT" {
-                                TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(node.name))
-                                    .frame(width: 92, height: 75)
-                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            }
+                        HStack(spacing: 12) {
+                            TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(node.name))
+                                .frame(width: 96, height: 70)
+                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
 
                             VStack(alignment: .leading, spacing: 6) {
-                                HStack(alignment: .center, spacing: 6) {
-                                    Text("\(idx + 1). \(node.name)")
-                                        .font(.system(size: 16, weight: .bold))
+                                HStack(spacing: 6) {
+                                    Text(node.name)
+                                        .font(AppFont.titleLg)
                                         .foregroundStyle(AppColor.textPrimary)
                                         .lineLimit(1)
-                                    if node.role == "ORIGIN" {
-                                        AppTag("出发地", tone: .neutral)
-                                    } else if node.role == "RETURN" {
-                                        AppTag("返程", tone: .neutral)
-                                    } else if node.source == "ai_recommended" {
-                                        AppTag("顺路推荐", tone: .lavender)
-                                    } else {
-                                        AppTag("必去", tone: .primary)
-                                    }
-                                    Spacer(minLength: 4)
                                     if node.stayNights > 0 {
-                                        Text("住\(node.stayNights)晚")
-                                            .font(AppFont.labelMd)
-                                            .foregroundStyle(AppColor.primary)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
+                                        AppTag("住\(node.stayNights)晚", tone: .secondary)
+                                    }
+                                    if node.source == "ai_recommended" {
+                                        AppTag("顺路", tone: .lavender)
                                     }
                                 }
 
-                                if let reason = node.recommendationReason {
+                                if let reason = node.recommendationReason, !reason.isEmpty {
                                     Text(reason)
                                         .font(AppFont.bodySm)
-                                        .foregroundStyle(AppColor.secondary)
+                                        .foregroundStyle(AppColor.textSecondary)
                                         .lineLimit(2)
-                                } else if node.role == "VISIT", let highlights = node.highlights, !highlights.isEmpty {
-                                    Text(highlights.prefix(3).joined(separator: " · "))
+                                } else if let highlights = node.highlights, !highlights.isEmpty {
+                                    Text(highlights.prefix(3).joined(separator: "、"))
                                         .font(AppFont.bodySm)
                                         .foregroundStyle(AppColor.textSecondary)
                                         .lineLimit(2)
                                 }
                             }
+
+                            Spacer(minLength: 4)
+
+                            Image(systemName: "chevron.right")
+                                .font(AppFont.captionBold)
+                                .foregroundStyle(AppColor.textTertiary)
                         }
 
-                        if node.role == "VISIT" {
-                            if let landmarks = cityLandmarks[node.name], !landmarks.isEmpty {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 10) {
-                                        ForEach(landmarks) { item in
-                                            Button {
-                                                selectedLandmark = item
-                                            } label: {
-                                                landmarkMiniCard(item)
-                                            }
-                                            .buttonStyle(.plain)
+                        if let landmarks = cityLandmarks[node.name], !landmarks.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(landmarks) { item in
+                                        Button {
+                                            selectedLandmark = item
+                                        } label: {
+                                            landmarkMiniCard(item)
                                         }
-                                    }
-                                }
-                            } else if let highlights = node.highlights, !highlights.isEmpty {
-                                FlowLayout(spacing: 6, lineSpacing: 6) {
-                                    ForEach(highlights, id: \.self) { h in
-                                        Text(h)
-                                            .font(AppFont.labelSm)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                            .foregroundStyle(AppColor.textSecondary)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 4)
-                                            .background(AppColor.bgSoft)
-                                            .clipShape(Capsule())
+                                        .buttonStyle(.plain)
                                     }
                                 }
                             }
@@ -229,86 +236,97 @@ public struct RouteDetailView: View {
     }
 
     private func landmarkMiniCard(_ item: CityLandmarkItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .bottomLeading) {
+        VStack(alignment: .leading, spacing: 5) {
+            ZStack {
                 if let urlStr = item.imageUrl, let url = URL(string: urlStr) {
                     AsyncImage(url: url) { phase in
                         if let img = phase.image {
                             img.resizable().scaledToFill()
                         } else {
-                            landmarkPlaceholder(category: item.category)
+                            TravelIllustrationView(scene: item.category == "FOOD" ? .food : .museum)
                         }
                     }
                 } else {
-                    landmarkPlaceholder(category: item.category)
+                    TravelIllustrationView(scene: item.category == "FOOD" ? .food : .museum)
                 }
             }
-            .frame(width: 142, height: 78)
+            .frame(width: 132, height: 72)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
 
             Text(item.name)
-                .font(AppFont.labelMd)
+                .font(AppFont.captionBold)
                 .foregroundStyle(AppColor.textPrimary)
                 .lineLimit(1)
             Text(item.ticketInfo)
-                .font(.system(size: 11))
+                .font(AppFont.micro)
                 .foregroundStyle(AppColor.primary)
                 .lineLimit(1)
         }
-        .frame(width: 142, alignment: .leading)
-        .padding(8)
+        .frame(width: 132, alignment: .leading)
+        .padding(7)
         .background(AppColor.bgSoft)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
     }
 
-    private func landmarkPlaceholder(category: String) -> some View {
-        TravelIllustrationView(scene: category == "FOOD" ? .food : .museum)
-    }
+    // MARK: - Intercity Transport Legs Card
 
-    // MARK: - Task-Oriented Intercity Transport Legs
-    private var intercityLegsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("城际交通分段")
-                .font(AppFont.titleLg)
-                .foregroundStyle(AppColor.textPrimary)
+    private var intercityLegsCard: some View {
+        AppCard(padding: AppSpacing.lg, cornerRadius: AppRadius.xl, style: .standard) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                HStack(spacing: 8) {
+                    Image(systemName: "tram.fill")
+                        .font(AppFont.headlineMd)
+                        .foregroundStyle(AppColor.primary)
+                    Text("城际交通")
+                        .font(AppFont.sectionTitle)
+                        .foregroundStyle(AppColor.textPrimary)
+                }
 
-            ForEach(Array(plan.payload.legs.enumerated()), id: \.element.id) { idx, leg in
-                AppCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Text("第\(idx + 1)段")
-                                .font(AppFont.labelSm)
-                                .foregroundStyle(AppColor.textTertiary)
-                            TransportModeBadge(mode: leg.mode)
-                            Spacer()
+                ForEach(Array(plan.payload.legs.enumerated()), id: \.element.id) { idx, leg in
+                    if idx > 0 {
+                        Divider().opacity(0.5)
+                    }
+                    let visual = TransportModeVisual.from(leg.mode)
+                    HStack(spacing: 12) {
+                        VStack(spacing: 3) {
+                            TransportArtworkView(mode: leg.mode, width: 42, height: 22)
+                            Text(visual.label)
+                                .font(AppFont.micro)
+                                .foregroundStyle(AppColor.onPrimaryContainer)
+                        }
+                        .frame(width: 56, height: 50)
+                        .background(AppColor.primaryContainer)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("\(leg.fromStation ?? leg.fromName) → \(leg.toStation ?? leg.toName)")
+                                .font(AppFont.cardTitle)
+                                .foregroundStyle(AppColor.textPrimary)
+                                .lineLimit(1)
+
                             if let minP = leg.priceMin {
                                 let maxP = leg.priceMax ?? minP
                                 Text(maxP > minP ? "¥\(Int(minP))–\(Int(maxP))" : "¥\(Int(minP))起")
-                                    .font(AppFont.monoMd)
-                                    .foregroundStyle(AppColor.primary)
+                                    .font(AppFont.priceMd)
+                                    .foregroundStyle(AppColor.orange)
                             }
                         }
 
-                        HStack(spacing: 6) {
-                            Text(leg.fromStation ?? leg.fromName)
-                                .font(AppFont.labelLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                            TransportConnectorArrow(mode: leg.mode)
-                            Text(leg.toStation ?? leg.toName)
-                                .font(AppFont.labelLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                            Spacer()
-                            Text(RouteDuration.label(leg.durationMinutes) ?? "时间待定")
-                                .font(AppFont.labelSm)
-                                .foregroundStyle(AppColor.textSecondary)
-                        }
+                        Spacer(minLength: 4)
 
-                        if let hubNote = leg.hubNote, !hubNote.isEmpty {
-                            Text(hubNote)
-                                .font(.system(size: 11))
-                                .foregroundStyle(AppColor.textTertiary)
-                                .lineLimit(2)
+                        if let duration = RouteDuration.label(leg.durationMinutes) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "clock")
+                                    .font(AppFont.micro)
+                                Text(duration)
+                                    .font(AppFont.captionBold.monospacedDigit())
+                            }
+                            .foregroundStyle(AppColor.textSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(AppColor.bgSoft)
+                            .clipShape(Capsule())
                         }
                     }
                 }
@@ -316,72 +334,91 @@ public struct RouteDetailView: View {
         }
     }
 
+    // MARK: - Budget Breakdown Card
+
     private var budgetCard: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("预算参考拆分（\(plan.payload.budget.currency)）")
-                    .font(AppFont.titleLg)
+        AppCard(padding: AppSpacing.lg, cornerRadius: AppRadius.xl, style: .standard) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("预算明细")
+                    .font(AppFont.sectionTitle)
                     .foregroundStyle(AppColor.textPrimary)
-                budgetRow("城际交通（含接驳）", min: plan.payload.budget.transportMin, max: plan.payload.budget.transportMax)
-                budgetRow("酒店住宿", min: plan.payload.budget.hotelMin, max: plan.payload.budget.hotelMax)
-                budgetRow("餐饮与门票", min: plan.payload.budget.foodAndTicketMin, max: plan.payload.budget.foodAndTicketMax)
-                Divider()
-                budgetRow("合计参考", min: plan.payload.budget.totalMin, max: plan.payload.budget.totalMax, bold: true)
+
+                budgetDotRow(color: AppColor.skyBlue, label: "城际交通", min: plan.payload.budget.transportMin, max: plan.payload.budget.transportMax)
+                budgetDotRow(color: AppColor.mintTeal, label: "酒店住宿", min: plan.payload.budget.hotelMin, max: plan.payload.budget.hotelMax)
+                budgetDotRow(color: AppColor.warmSun, label: "餐饮与门票", min: plan.payload.budget.foodAndTicketMin, max: plan.payload.budget.foodAndTicketMax)
             }
+        }
+    }
+
+    private func budgetDotRow(color: Color, label: String, min: Double, max: Double) -> some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(color)
+                .frame(width: 10, height: 10)
+            Text(label)
+                .font(AppFont.bodyLg)
+                .foregroundStyle(AppColor.textPrimary)
+            Spacer()
+            Text("¥\(Int(min).formatted()) – \(Int(max).formatted())")
+                .font(AppFont.labelLg.monospacedDigit())
+                .foregroundStyle(AppColor.textPrimary)
         }
     }
 
     @ViewBuilder
     private var warningsSection: some View {
         if !plan.payload.warnings.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(plan.payload.warnings, id: \.self) { warning in
-                    Label(warning, systemImage: "info.circle")
-                        .font(AppFont.bodySm)
-                        .foregroundStyle(AppColor.textSecondary)
-                }
-            }
-        }
-    }
-
-    private var stickyConfirmBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("参考总预算")
-                        .font(AppFont.labelSm)
-                        .foregroundStyle(AppColor.textSecondary)
-                    Text("¥\(Int(plan.payload.budget.totalMin))–\(Int(plan.payload.budget.totalMax))")
-                        .font(AppFont.titleLg)
-                        .foregroundStyle(AppColor.primary)
-                }
-                Spacer()
-                AppButton("选定这条路线", icon: "checkmark.circle.fill", variant: .primary, isLoading: isConfirming) {
-                    isConfirming = true
-                    Task {
-                        let trip = await appState.confirmTrip(from: plan)
-                        isConfirming = false
-                        onConfirmed(trip)
+            AppCard(padding: 14, cornerRadius: AppRadius.lg, style: .subtle) {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(plan.payload.warnings, id: \.self) { warning in
+                        Label(warning, systemImage: "info.circle")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(AppColor.textSecondary)
                     }
                 }
             }
-            .padding(.horizontal, AppSpacing.pageMargin)
-            .padding(.vertical, 12)
-            .background(Color.white)
         }
     }
 
-    private func budgetRow(_ label: String, min: Double, max: Double, bold: Bool = false) -> some View {
-        HStack {
-            Text(label)
-                .font(bold ? AppFont.labelLg : AppFont.bodySm)
-                .foregroundStyle(bold ? AppColor.textPrimary : AppColor.textSecondary)
-            Spacer()
-            Text("¥\(Int(min)) – ¥\(Int(max))")
-                .font(bold ? AppFont.monoMd : AppFont.bodySm)
-                .foregroundStyle(bold ? AppColor.primary : AppColor.textPrimary)
+    // MARK: - Sticky Bottom Confirm Bar
+
+    private var stickyConfirmBar: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "wallet.pass")
+                    .font(AppFont.headlineMd)
+                    .foregroundStyle(AppColor.textSecondary)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("参考总预算")
+                        .font(AppFont.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                    Text("¥\(Int(plan.payload.budget.totalMin).formatted())–\(Int(plan.payload.budget.totalMax).formatted())")
+                        .font(AppFont.monoMd)
+                        .foregroundStyle(AppColor.orange)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            AppButton("选定这条路线", variant: .primary, isLoading: isConfirming) {
+                isConfirming = true
+                Task {
+                    let trip = await appState.confirmTrip(from: plan)
+                    isConfirming = false
+                    onConfirmed(trip)
+                }
+            }
         }
+        .padding(.horizontal, AppSpacing.pageMargin)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .background(
+            AppColor.surfaceCard
+                .shadow(color: AppColor.shadowCard, radius: 14, x: 0, y: -4)
+                .ignoresSafeArea(edges: .bottom)
+        )
     }
 
     private func loadLandmarks() async {
@@ -395,7 +432,7 @@ public struct RouteDetailView: View {
     }
 }
 
-// MARK: - Amap-style Landmark Detail Sheet
+// MARK: - Landmark Detail Sheet
 private struct LandmarkDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let landmark: CityLandmarkItem
@@ -418,52 +455,30 @@ private struct LandmarkDetailSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(landmark.name)
-                                .font(AppFont.headlineMd)
-                                .foregroundStyle(AppColor.textPrimary)
-                            Spacer()
-                            AppTag(landmark.category == "FOOD" ? "美食" : "地标景点", tone: .primary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(landmark.name)
+                            .font(AppFont.headlineMd)
+                            .foregroundStyle(AppColor.textPrimary)
+                        if !landmark.summary.isEmpty {
+                            Text(landmark.summary)
+                                .font(AppFont.bodyMd)
+                                .foregroundStyle(AppColor.textSecondary)
                         }
-                        Text(landmark.summary)
-                            .font(AppFont.bodyMd)
-                            .foregroundStyle(AppColor.textSecondary)
                     }
 
-                    AppCard(padding: 14) {
+                    AppCard(padding: 14, cornerRadius: AppRadius.lg, style: .subtle) {
                         VStack(alignment: .leading, spacing: 10) {
-                            infoRow(icon: "ticket.fill", label: "门票参考", value: landmark.ticketInfo)
-                            Divider()
-                            infoRow(icon: "clock.fill", label: "开放时间", value: landmark.openHours)
-                            Divider()
-                            infoRow(icon: "hourglass", label: "建议游玩", value: "约 \(landmark.durationMin) 分钟")
+                            infoRow(icon: "ticket", label: "门票信息", value: landmark.ticketInfo)
+                            infoRow(icon: "clock", label: "开放时间", value: landmark.openHours)
+                            if landmark.durationMin > 0 {
+                                infoRow(icon: "hourglass", label: "建议游玩", value: "约 \(landmark.durationMin) 分钟")
+                            }
                         }
-                    }
-
-                    if let lat = landmark.latitude, let lon = landmark.longitude {
-                        NavigationLink {
-                            InAppNavigationView(
-                                destinationName: landmark.name,
-                                destinationCoordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-                                subtitle: landmark.cityName
-                            )
-                        } label: {
-                            Label("导航前往", systemImage: "location.north.line.fill")
-                                .font(AppFont.labelLg)
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 46)
-                                .background(AppColor.primary)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(AppSpacing.pageMargin)
             }
-            .background(AppColor.bgPage)
-            .navigationTitle(landmark.cityName)
+            .navigationTitle("地标详情")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -474,9 +489,9 @@ private struct LandmarkDetailSheet: View {
     }
 
     private func infoRow(icon: String, label: String, value: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 14))
+                .font(AppFont.labelMd)
                 .foregroundStyle(AppColor.primary)
                 .frame(width: 20)
             Text(label)

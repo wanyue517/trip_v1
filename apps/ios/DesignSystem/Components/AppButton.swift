@@ -2,6 +2,7 @@ import SwiftUI
 
 public enum AppButtonVariant {
     case primary
+    case emerald
     case secondary
     case ghost
     case danger
@@ -41,7 +42,7 @@ public struct AppButton: View {
                 action()
             }
         }) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if isLoading {
                     ProgressView()
                         .tint(foregroundColor)
@@ -53,15 +54,16 @@ public struct AppButton: View {
                     .fixedSize(horizontal: !fullWidth, vertical: false)
                 if let icon, !isLoading {
                     Image(systemName: icon)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(AppFont.labelMd)
                 }
             }
             .foregroundStyle(foregroundColor)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .frame(minHeight: 48)
+            .frame(minHeight: 46)
             .padding(.horizontal, 18)
             .background(backgroundView)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+            .clipShape(Capsule())
+            .shadow(color: shadowColor, radius: 10, x: 0, y: 4)
             .opacity(isDisabled ? 0.5 : 1.0)
         }
         .buttonStyle(.plain)
@@ -70,9 +72,17 @@ public struct AppButton: View {
 
     private var foregroundColor: Color {
         switch variant {
-        case .primary, .danger, .aiGradient: return .white
+        case .primary, .emerald, .danger, .aiGradient: return .white
         case .secondary: return AppColor.onPrimaryContainer
         case .ghost: return AppColor.textSecondary
+        }
+    }
+
+    private var shadowColor: Color {
+        switch variant {
+        case .primary, .aiGradient: return AppColor.shadowPrimary
+        case .emerald: return AppColor.shadowEmerald
+        default: return .clear
         }
     }
 
@@ -80,7 +90,9 @@ public struct AppButton: View {
     private var backgroundView: some View {
         switch variant {
         case .primary:
-            AppColor.primary
+            AppColor.primaryGradient
+        case .emerald:
+            AppColor.emeraldGradient
         case .secondary:
             AppColor.primaryContainer
         case .ghost:
@@ -90,5 +102,71 @@ public struct AppButton: View {
         case .aiGradient:
             AppColor.aiGradient01
         }
+    }
+}
+
+/// Borderless circular icon button (used in page headers: back, more, history, add, share, bell).
+/// Pure white circle + soft elevation shadow, ZERO outer border ring.
+public struct AppCircleIconButton: View {
+    private let systemName: String
+    private let tint: Color
+    private let size: CGFloat
+    private let action: () -> Void
+
+    public init(
+        systemName: String,
+        tint: Color = AppColor.textPrimary,
+        size: CGFloat = 40,
+        action: @escaping () -> Void
+    ) {
+        self.systemName = systemName
+        self.tint = tint
+        self.size = size
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(AppFont.cardTitle)
+                .foregroundStyle(tint)
+                .frame(width: size, height: size)
+                .background(AppColor.surfaceCard)
+                .clipShape(Circle())
+                .shadow(color: AppColor.shadowControl, radius: 8, x: 0, y: 3)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Borderless soft-tinted icon tile (used in category grids, quick actions, ledger rows).
+public struct AppIconTile: View {
+    private let systemName: String
+    private let tint: Color
+    private let background: Color
+    private let size: CGFloat
+    private let cornerRadius: CGFloat
+
+    public init(
+        systemName: String,
+        tint: Color = AppColor.primary,
+        background: Color = AppColor.primaryContainer,
+        size: CGFloat = 44,
+        cornerRadius: CGFloat = 14
+    ) {
+        self.systemName = systemName
+        self.tint = tint
+        self.background = background
+        self.size = size
+        self.cornerRadius = cornerRadius
+    }
+
+    public var body: some View {
+        Image(systemName: systemName)
+            .font(AppFont.headlineMd)
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(background)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }

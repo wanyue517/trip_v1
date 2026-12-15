@@ -1,0 +1,12 @@
+﻿{
+  "images" : [
+    {
+      "filename" : "transport_car.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

@@ -49,8 +49,7 @@ public struct AIChatView: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            // Full-bleed immersive #F6F8F7 canvas extending edge-to-edge (including behind bottom home indicator)
-            chatBg.ignoresSafeArea()
+            AppAmbientBackground()
 
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
@@ -127,9 +126,9 @@ public struct AIChatView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(Color.white)
+                    .background(AppColor.surfaceCard)
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(AppColor.borderSubtle, lineWidth: 1))
+                    .shadow(color: AppColor.shadowCard, radius: 8, x: 0, y: 3)
                     .padding(.horizontal, 16)
                 }
 
@@ -225,156 +224,110 @@ public struct AIChatView: View {
     }
 
     private var welcomeCanvas: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.lg) {
-            TravelIllustrationView(scene: .train)
-                .frame(height: 140)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl))
-            Text("这次，想怎么出发？").font(AppFont.headlineLg)
-            VStack(spacing: AppSpacing.sm) {
-                invitation(.train, "坐高铁去哪里玩五天？", AppColor.primary)
-                invitation(.pin, appState.currentCity.isEmpty ? "周末去周边走走" : "周末从\(appState.currentCity)出发", AppColor.secondary)
-                invitation(.camera, "想去海边慢慢逛", AppColor.onLavenderContainer)
-                invitation(.wallet, "预算 1500 元，想出去走走", AppColor.orange)
+        VStack(spacing: AppSpacing.xl) {
+            VStack(spacing: AppSpacing.md) {
+                ZStack {
+                    Circle()
+                        .fill(AppColor.lavenderContainer.opacity(0.65))
+                        .frame(width: 92, height: 92)
+                        .blur(radius: 16)
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 56, weight: .regular))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Color(hex: 0x8B5CF6), Color(hex: 0x3B82F6)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                }
+                .padding(.top, 24)
+
+                Text("这次，想怎么出发？")
+                    .font(AppFont.hero)
+                    .foregroundStyle(inkPrimary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 6)
+
+            VStack(spacing: AppSpacing.md) {
+                invitation("tram.fill", "坐高铁去哪里玩五天？", AppColor.primary, AppColor.primaryContainer)
+                invitation("mappin.and.ellipse", appState.currentCity.isEmpty ? "周末去周边走走" : "周末从\(appState.currentCity)出发去重庆", AppColor.secondary, AppColor.secondaryContainer)
+                invitation("camera.fill", "想去成都看大熊猫", AppColor.onLavenderContainer, AppColor.lavenderContainer)
+                invitation("wallet.pass.fill", "预算 1500 元，想出去走走", AppColor.orange, AppColor.orangeContainer)
             }
         }
         .foregroundStyle(inkPrimary)
     }
 
-    private func invitation(_ icon: AppIconName, _ prompt: String, _ color: Color) -> some View {
+    private func invitation(_ symbol: String, _ prompt: String, _ color: Color, _ bg: Color) -> some View {
         Button { Task { await vm.sendUserText(prompt) } } label: {
             HStack(spacing: AppSpacing.md) {
-                AppVectorIcon(icon, size: 20)
+                Image(systemName: symbol)
+                    .font(AppFont.cardTitle)
                     .foregroundStyle(color)
-                    .frame(width: 36, height: 36)
-                    .background(color.opacity(0.09), in: Circle())
-                Text(prompt).font(AppFont.bodyMd).multilineTextAlignment(.leading)
+                    .frame(width: 40, height: 40)
+                    .background(bg, in: Circle())
+                Text(prompt)
+                    .font(AppFont.bodyLg)
+                    .foregroundStyle(inkPrimary)
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right").font(AppFont.labelMd).foregroundStyle(inkMuted)
+                Image(systemName: "chevron.right")
+                    .font(AppFont.labelSm)
+                    .foregroundStyle(AppColor.textTertiary)
             }
-            .padding(AppSpacing.md)
-            .background(AppColor.surfaceCard, in: RoundedRectangle(cornerRadius: AppRadius.lg))
-            .overlay(RoundedRectangle(cornerRadius: AppRadius.lg).stroke(AppColor.borderSubtle))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(AppColor.surfaceCard, in: RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
     private var headerBar: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Button(action: { dismiss() }) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(inkPrimary)
-                        .frame(width: 44, height: 44)
-                        .background(Color.white)
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(AppColor.borderSubtle, lineWidth: 1))
+        AppPageHeader(
+            title: "轻旅 AI",
+            subtitle: appState.currentCity.isEmpty ? nil : "出发地 · \(appState.currentCity)",
+            showSparkle: true,
+            onBack: { dismiss() }
+        ) {
+            HStack(spacing: 8) {
+                AppCircleIconButton(systemName: "clock.arrow.circlepath", size: 40) {
+                    showHistorySheet = true
+                    Task { await vm.loadHistoryList() }
                 }
-                .buttonStyle(.plain).accessibilityLabel("返回")
+                .accessibilityLabel("历史对话")
 
-                Spacer()
-
-                VStack(spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text("轻旅 AI")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(inkPrimary)
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AppColor.onLavenderContainer)
-                    }
-                    Text(appState.currentCity.isEmpty ? "旅行灵感" : "出发地 · \(appState.currentCity)")
-                        .font(AppFont.caption)
-                        .lineLimit(1)
-                        .foregroundStyle(inkMuted)
+                AppCircleIconButton(systemName: "plus", size: 40) {
+                    vm.startNewConversation()
                 }
-
-                Spacer()
-
-                HStack(spacing: 8) {
-                    Button(action: {
-                        showHistorySheet = true
-                        Task { await vm.loadHistoryList() }
-                    }) {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(inkPrimary)
-                            .frame(width: 44, height: 44)
-                            .background(Color.white)
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(AppColor.borderSubtle, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("历史对话")
-
-                    Button(action: {
-                        vm.startNewConversation()
-                    }) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(inkPrimary)
-                            .frame(width: 44, height: 44)
-                            .background(Color.white)
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(AppColor.borderSubtle, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain).accessibilityLabel("新会话")
-                }
-            }
-
-            // Always-accessible clickable condition bar once conversation starts (`05-edit.png`)
-            if hasUserMessages {
-                Button {
-                    showConditionEditSheet = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(brandDark)
-                        Text(vm.routeHeaderSummary.isEmpty ? "自定义出行条件" : vm.routeHeaderSummary)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(inkPrimary)
-                            .lineLimit(1)
-                        Spacer()
-                        if !vm.constraintHeaderSummary.isEmpty {
-                            Text(vm.constraintHeaderSummary)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(inkMuted)
-                                .lineLimit(1)
-                        }
-                        Text("修改")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(brandDark)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(brandDark)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(AppColor.secondaryContainer)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                }
-                .buttonStyle(.plain)
+                .accessibilityLabel("新会话")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
-        .background(AppColor.aiHeroBackground)
     }
 
     @ViewBuilder
     private func messageRow(_ msg: AgentMessageItem) -> some View {
         if msg.role == "USER" {
-            HStack {
-                Spacer(minLength: 48)
+            HStack(alignment: .top, spacing: 10) {
+                Spacer(minLength: 38)
                 Text(msg.content)
-                    .font(.system(size: 16))
-                    .foregroundStyle(.white)
+                    .font(AppFont.bodyMd)
+                    .foregroundStyle(inkPrimary)
+                    .lineSpacing(4)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .background(AppColor.aiGradient01)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+                    .background(AppColor.userBubble)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+
+                Image(systemName: "person.fill")
+                    .font(AppFont.labelMd)
+                    .foregroundStyle(AppColor.primary)
+                    .frame(width: 32, height: 32)
+                    .background(AppColor.userBubble)
+                    .clipShape(Circle())
             }
         } else {
             let isLatestAssistant = vm.messages.last?.id == msg.id
@@ -393,16 +346,16 @@ public struct AIChatView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(AppFont.captionBold)
                             Text("重新生成")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(AppFont.labelSm)
                         }
                         .foregroundStyle(inkMuted)
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(Color.white)
+                        .frame(minHeight: 36)
+                        .background(AppColor.surfaceCard)
                         .clipShape(Capsule())
-                        .overlay(Capsule().stroke(AppColor.borderSubtle, lineWidth: 1))
+                        .shadow(color: AppColor.shadowCard, radius: 6, x: 0, y: 2)
                     }
                     .buttonStyle(.plain)
                 }
@@ -414,57 +367,76 @@ public struct AIChatView: View {
     private func renderBlock(_ block: AgentBlockItem) -> some View {
         switch block.content {
         case .text(let text):
-            // 02-route-choice.png / 19-recording.png: AI prose directly on canvas with purple sparkle avatar (no heavy box)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    ZStack {
-                        Circle()
-                            .fill(AppColor.lavenderContainer)
-                            .frame(width: 28, height: 28)
-                        Image(systemName: "sparkle")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(AppColor.onLavenderContainer)
-                    }
-                    Text("轻旅 AI")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(inkMuted)
-                }
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "sparkle")
+                    .font(AppFont.labelMd)
+                    .foregroundStyle(AppColor.onLavenderContainer)
+                    .frame(width: 32, height: 32)
+                    .background(AppColor.lavenderContainer)
+                    .clipShape(Circle())
 
                 Text(text)
-                    .font(.system(size: 16))
+                    .font(AppFont.bodyMd)
                     .foregroundStyle(inkPrimary)
                     .lineSpacing(5)
                     .textSelection(.enabled)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 13)
+                    .background(AppColor.surfaceCard)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                    .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 4)
             }
 
         case .intentSummary(let title, let badge, let chips):
-            // 03-conditions.png TravelConditionCard (#EDF3EF soft mint card)
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(brandDark)
-                    Text(title.isEmpty ? "你的旅行计划" : title)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(inkPrimary)
-                    Spacer()
-                    if !badge.isEmpty {
-                        Text(badge)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(brandDark)
-                    }
-                }
+            let primaryLine = chips.first(where: { $0.key.contains("route") || $0.key.contains("city") || $0.label.contains("→") })?.label
+                ?? (vm.routeHeaderSummary.isEmpty ? (title.isEmpty ? "行程条件" : title) : vm.routeHeaderSummary)
+            let secondaryParts = chips.filter { !($0.key.contains("route") || $0.key.contains("city") || $0.label.contains("→")) }.map(\.label)
+            let secondaryLine = secondaryParts.isEmpty ? badge : secondaryParts.joined(separator: " · ")
 
-                VStack(spacing: 11) {
-                    ForEach(chips) { chip in
-                        conditionRow(for: chip)
+            AppCard(padding: 14, cornerRadius: AppRadius.xl, style: .standard) {
+                HStack(spacing: 12) {
+                    AppIconTile(
+                        systemName: "suitcase.fill",
+                        tint: AppColor.primary,
+                        background: AppColor.primaryContainer,
+                        size: 44,
+                        cornerRadius: 13
+                    )
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(primaryLine)
+                            .font(AppFont.cardTitle)
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                        if !secondaryLine.isEmpty {
+                            Text(secondaryLine)
+                                .font(AppFont.bodySm)
+                                .foregroundStyle(inkMuted)
+                                .lineLimit(1)
+                        }
                     }
+
+                    Spacer(minLength: 4)
+
+                    Rectangle()
+                        .fill(AppColor.borderSubtle.opacity(0.65))
+                        .frame(width: 1, height: 30)
+
+                    Button {
+                        showConditionEditSheet = true
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(AppFont.labelLg)
+                            Text("调整")
+                                .font(AppFont.captionBold)
+                        }
+                        .foregroundStyle(AppColor.primary)
+                        .padding(.horizontal, 8)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppColor.secondaryContainer)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
         case .locationPicker(let field, let title, let subtitle, let multiSelect, let allowLoc, let cities):
             LocationPickerWidget(
@@ -552,19 +524,21 @@ public struct AIChatView: View {
                 Button(action: {
                     Task { await vm.sendUserText(item.prompt) }
                 }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 12))
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkle")
+                            .font(AppFont.captionBold)
+                            .foregroundStyle(AppColor.softLavender)
                         Text(item.label)
                             .font(AppFont.labelMd)
+                            .foregroundStyle(AppColor.primary)
                             .lineLimit(1)
                     }
                     .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(AppColor.onLavenderContainer)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(AppColor.lavenderContainer)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 38)
+                    .background(AppColor.surfaceCard)
                     .clipShape(Capsule())
+                    .shadow(color: AppColor.shadowCard, radius: 8, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
             }
@@ -598,10 +572,9 @@ public struct AIChatView: View {
                 .padding(.leading, 18)
                 .padding(.trailing, 7)
                 .frame(height: 52)
-                .background(Color.white)
+                .background(AppColor.surfaceCard)
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(AppColor.borderSubtle, lineWidth: 1))
-                .shadow(color: inkPrimary.opacity(0.06), radius: 10, x: 0, y: 3)
+                .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
             } else if isVoiceBarMode && vm.inputText.isEmpty && !isInputFocused {
                 HStack(spacing: 10) {
                     Text(isHoldingVoice ? (isCancelingVoice ? "取消中" : "聆听中") : "说说你的旅行想法…")
@@ -639,11 +612,7 @@ public struct AIChatView: View {
                         : AnyShapeStyle(Color.white)
                 )
                 .clipShape(Capsule())
-                .overlay(
-                    Capsule()
-                        .stroke(isHoldingVoice ? Color.clear : AppColor.borderSubtle, lineWidth: 1)
-                )
-                .shadow(color: inkPrimary.opacity(0.07), radius: 12, x: 0, y: 4)
+                .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
                 .contentShape(Capsule())
                 .gesture(holdToSpeakGesture(allowTapToSwitchToText: true))
                 .accessibilityElement(children: .ignore)
@@ -694,13 +663,9 @@ public struct AIChatView: View {
                     }
                 }
                 .frame(minHeight: 52)
-                .background(Color.white)
+                .background(AppColor.surfaceCard)
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .stroke(AppColor.borderSubtle, lineWidth: 1)
-                )
-                .shadow(color: inkPrimary.opacity(0.07), radius: 12, x: 0, y: 4)
+                .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
             }
         }
         .padding(.horizontal, 16)
@@ -968,59 +933,51 @@ private struct PlanCandidateListSection: View {
     }
 
     private var visiblePlans: [PlanCandidate] {
-        if showAll || filteredPlans.count <= 3 {
+        if showAll || filteredPlans.count <= 1 {
             return filteredPlans
         }
-        return Array(filteredPlans.prefix(3))
+        return Array(filteredPlans.prefix(1))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: AppSpacing.sm) {
-                AppVectorIcon(.spark).foregroundStyle(AppColor.onLavenderContainer)
-                Text("旅行方案").font(AppFont.headlineMd).foregroundStyle(AppColor.textPrimary)
-                Text("\(plans.count)").font(AppFont.labelLg).foregroundStyle(AppColor.textSecondary)
+                Image(systemName: "sparkle")
+                    .font(AppFont.labelLg)
+                    .foregroundStyle(AppColor.onLavenderContainer)
+                    .frame(width: 28, height: 28)
+                    .background(AppColor.lavenderContainer)
+                    .clipShape(Circle())
+                Text("为你推荐")
+                    .font(AppFont.sectionTitle)
+                    .foregroundStyle(AppColor.textPrimary)
                 Spacer(minLength: 0)
                 if plans.count >= 2 {
                     Button {
                         onOpenAllPlans(filteredPlans.count >= 2 ? filteredPlans : plans)
                     } label: {
-                        Label("对比", systemImage: "rectangle.split.2x1")
-                            .font(AppFont.labelMd)
-                            .padding(.horizontal, AppSpacing.md)
-                            .frame(minHeight: 44)
-                            .foregroundStyle(AppColor.primary)
-                            .background(AppColor.primaryContainer, in: Capsule())
+                        HStack(spacing: 4) {
+                            Text("对比 \(plans.count) 套方案")
+                                .font(AppFont.labelMd)
+                            Image(systemName: "chevron.right")
+                                .font(AppFont.micro)
+                        }
+                        .foregroundStyle(AppColor.primary)
                     }
                     .buttonStyle(.plain)
                 }
             }
 
-            if plans.count >= 2 && availableFilters.count > 1 {
+            if showAll && plans.count >= 2 && availableFilters.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(availableFilters, id: \.code) { item in
-                            let active = selectedFilter == item.code
-                            Button {
+                            AppFilterPill(
+                                item.code == "ALL" ? "全部 \(plans.count)" : item.label,
+                                isSelected: selectedFilter == item.code
+                            ) {
                                 selectedFilter = item.code
-                                showAll = false
-                            } label: {
-                                Text(item.code == "ALL" ? "全部 \(plans.count)" : item.label)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .foregroundStyle(active ? .white : AppColor.textPrimary)
-                                    .padding(.horizontal, 14)
-                                    .frame(minHeight: 44)
-                                    .background(active ? AppColor.secondary : Color.white)
-                                    .clipShape(Capsule())
-                                    .overlay(
-                                        Capsule()
-                                            .stroke(active ? Color.clear : AppColor.borderSubtle, lineWidth: 1)
-                                    )
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(active ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 2)
@@ -1048,24 +1005,26 @@ private struct PlanCandidateListSection: View {
                 )
             }
 
-            if filteredPlans.count > 3 {
+            if filteredPlans.count > 1 {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                         showAll.toggle()
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(showAll ? "收起更多方案" : "展开全部 \(filteredPlans.count) 套方案")
+                        Text(showAll ? "收起其他方案" : "展开其他 \(filteredPlans.count - 1) 套方案")
                             .font(AppFont.labelMd)
                         Image(systemName: showAll ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(AppFont.captionBold)
                     }
-                    .foregroundStyle(AppColor.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-                    .background(AppColor.primaryContainer)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                    .foregroundStyle(AppColor.onPrimaryContainer)
+                    .padding(.horizontal, 24)
+                    .frame(height: 40)
+                    .background(AppColor.surfaceCard)
+                    .clipShape(Capsule())
+                    .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 3)
                 }
+                .frame(maxWidth: .infinity)
                 .buttonStyle(.plain)
             }
         }
@@ -1085,58 +1044,123 @@ private struct TravelConditionEditSheet: View {
     @State private var travelers: Int = 1
     @State private var budgetText: String = ""
 
-    private let brandDark = AppColor.primary
-
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("出发与目的地") {
-                    TextField("出发城市（如 西安）", text: $origin)
-                    TextField("想去城市（多个用空格或顿号隔开）", text: $destinations)
-                }
-
-                Section("时间与人数") {
-                    Stepper("游玩天数：\(days) 天", value: $days, in: 1...20)
-                    Stepper("出行人数：\(travelers) 人", value: $travelers, in: 1...12)
-                    TextField("预算上限（元，可选）", text: $budgetText)
-                        .keyboardType(.numberPad)
-                }
-
-                Section {
-                    Button {
-                        applyChanges()
-                    } label: {
-                        Text("更新条件并重新规划")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .background(brandDark)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        VStack(spacing: 0) {
+            ZStack {
+                Text("调整出行条件")
+                    .font(AppFont.navTitle)
+                    .foregroundStyle(AppColor.textPrimary)
+                HStack {
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(AppFont.cardTitle)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .frame(width: 36, height: 36)
                     }
-                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                    .listRowBackground(Color.clear)
                     .buttonStyle(.plain)
                 }
             }
-            .navigationTitle("调整出行条件")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.top, AppSpacing.lg)
+            .padding(.bottom, AppSpacing.md)
+
+            VStack(spacing: 0) {
+                conditionTextRow(icon: "mappin.and.ellipse", title: "出发地", placeholder: "西安", text: $origin)
+                Divider().padding(.leading, 48)
+                conditionTextRow(icon: "point.topleft.down.curvedto.point.bottomright.up", title: "目的地", placeholder: "重庆、成都", text: $destinations)
+                Divider().padding(.leading, 48)
+                conditionStepperRow(icon: "calendar", title: "旅行天数", value: $days, range: 1...20, unit: "天")
+                Divider().padding(.leading, 48)
+                conditionStepperRow(icon: "person", title: "出行人数", value: $travelers, range: 1...12, unit: "人")
+                Divider().padding(.leading, 48)
+                conditionTextRow(icon: "wallet.pass", title: "预算上限", placeholder: "不限（元）", text: $budgetText, numeric: true)
             }
-            .onAppear {
-                if origin.isEmpty { origin = defaultOrigin }
-                if destinations.isEmpty && !routeSummary.isEmpty {
-                    let parts = routeSummary.components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces) }
-                    if parts.count >= 2 {
-                        origin = parts.first ?? defaultOrigin
-                        destinations = parts.dropFirst().joined(separator: "、")
-                    }
+            .padding(.horizontal, AppSpacing.lg)
+
+            Spacer(minLength: AppSpacing.lg)
+
+            AppButton("更新条件并重新规划", variant: .primary, fullWidth: true) {
+                applyChanges()
+            }
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.bottom, AppSpacing.lg)
+        }
+        .background(AppColor.surfaceCard)
+        .onAppear {
+            if origin.isEmpty { origin = defaultOrigin }
+            if destinations.isEmpty && !routeSummary.isEmpty {
+                let parts = routeSummary.components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces) }
+                if parts.count >= 2 {
+                    origin = parts.first ?? defaultOrigin
+                    destinations = parts.dropFirst().joined(separator: "、")
                 }
             }
         }
+    }
+
+    private func conditionTextRow(icon: String, title: String, placeholder: String, text: Binding<String>, numeric: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(AppFont.cardTitle)
+                .foregroundStyle(AppColor.secondary)
+                .frame(width: 24)
+            Text(title)
+                .font(AppFont.bodyLg)
+                .foregroundStyle(AppColor.textPrimary)
+            Spacer()
+            TextField(placeholder, text: text)
+                .font(AppFont.labelLg)
+                .foregroundStyle(AppColor.textPrimary)
+                .multilineTextAlignment(.trailing)
+                .keyboardType(numeric ? .numberPad : .default)
+                .frame(maxWidth: 180)
+        }
+        .frame(height: 54)
+    }
+
+    private func conditionStepperRow(icon: String, title: String, value: Binding<Int>, range: ClosedRange<Int>, unit: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(AppFont.cardTitle)
+                .foregroundStyle(AppColor.secondary)
+                .frame(width: 24)
+            Text(title)
+                .font(AppFont.bodyLg)
+                .foregroundStyle(AppColor.textPrimary)
+            Spacer()
+            HStack(spacing: 12) {
+                Button {
+                    if value.wrappedValue > range.lowerBound { value.wrappedValue -= 1 }
+                } label: {
+                    Image(systemName: "minus")
+                        .font(AppFont.labelMd)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .frame(width: 30, height: 30)
+                        .background(AppColor.bgSoft)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+
+                Text("\(value.wrappedValue) \(unit)")
+                    .font(AppFont.labelLg)
+                    .foregroundStyle(AppColor.textPrimary)
+                    .frame(minWidth: 44)
+
+                Button {
+                    if value.wrappedValue < range.upperBound { value.wrappedValue += 1 }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(AppFont.labelMd)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .frame(width: 30, height: 30)
+                        .background(AppColor.bgSoft)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(height: 54)
     }
 
     private func applyChanges() {

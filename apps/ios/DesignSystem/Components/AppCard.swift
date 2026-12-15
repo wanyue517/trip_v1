@@ -1,14 +1,15 @@
 import SwiftUI
 
 public enum AppCardStyle {
-    /// Clean white card with subtle 0.5pt hairline border and zero heavy shadow (default for lists & secondary sections)
+    /// Borderless pure white card with soft airy elevation shadow
     case standard
-    /// Primary focus / hero card with light elevation
+    /// Primary focus / hero card with slightly deeper airy shadow (still borderless)
     case elevated
-    /// Flat tonal container for nested strips or metadata
+    /// Flat tonal container for nested rows (borderless)
     case subtle
 }
 
+/// Unified borderless card container — NEVER wraps cards in outer border strokes.
 public struct AppCard<Content: View>: View {
     private let padding: CGFloat
     private let cornerRadius: CGFloat
@@ -17,7 +18,7 @@ public struct AppCard<Content: View>: View {
 
     public init(
         padding: CGFloat = AppSpacing.lg,
-        cornerRadius: CGFloat = AppRadius.lg,
+        cornerRadius: CGFloat = AppRadius.xl,
         style: AppCardStyle = .standard,
         @ViewBuilder content: () -> Content
     ) {
@@ -33,25 +34,56 @@ public struct AppCard<Content: View>: View {
             .padding(padding)
             .background(bg)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .shadow(
+                color: style == .subtle ? .clear : AppColor.shadowCard,
+                radius: style == .elevated ? 16 : 12,
+                x: 0,
+                y: style == .elevated ? 6 : 4
+            )
+    }
+}
+
+/// Selectable card (used in Plan Comparison & My Hotel search list).
+/// Unselected: pure borderless white card; Selected: soft blue tint with crisp blue highlight.
+public struct AppSelectableCard<Content: View>: View {
+    private let isSelected: Bool
+    private let padding: CGFloat
+    private let cornerRadius: CGFloat
+    private let content: Content
+
+    public init(
+        isSelected: Bool,
+        padding: CGFloat = AppSpacing.md,
+        cornerRadius: CGFloat = AppRadius.lg,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.isSelected = isSelected
+        self.padding = padding
+        self.cornerRadius = cornerRadius
+        self.content = content()
+    }
+
+    public var body: some View {
+        content
+            .padding(padding)
+            .background(isSelected ? AppColor.primaryContainer.opacity(0.82) : AppColor.surfaceCard)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(style == .subtle ? Color.clear : AppColor.borderSubtle.opacity(0.85), lineWidth: 0.75)
+                    .stroke(isSelected ? AppColor.primary.opacity(0.65) : .clear, lineWidth: 1.25)
             )
-            .shadow(
-                color: style == .elevated ? AppColor.textPrimary.opacity(0.05) : Color.clear,
-                radius: style == .elevated ? 12 : 0,
-                x: 0,
-                y: style == .elevated ? 4 : 0
-            )
+            .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 4)
     }
 }
 
 public enum AppTagTone {
     case primary
+    case primarySolid
     case secondary
     case lavender
     case success
     case warning
+    case orange
     case neutral
 }
 
@@ -70,10 +102,10 @@ public struct AppTag: View {
         HStack(spacing: 4) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(AppFont.micro)
             }
             Text(text)
-                .font(AppFont.labelSm)
+                .font(AppFont.captionBold)
                 .lineLimit(1)
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -81,16 +113,18 @@ public struct AppTag: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(bgColor)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+        .clipShape(Capsule())
     }
 
     private var fgColor: Color {
         switch tone {
         case .primary: return AppColor.onPrimaryContainer
+        case .primarySolid: return .white
         case .secondary: return AppColor.onSecondaryContainer
         case .lavender: return AppColor.onLavenderContainer
         case .success: return AppColor.success
         case .warning: return AppColor.warning
+        case .orange: return AppColor.orange
         case .neutral: return AppColor.textSecondary
         }
     }
@@ -98,10 +132,12 @@ public struct AppTag: View {
     private var bgColor: Color {
         switch tone {
         case .primary: return AppColor.primaryContainer
+        case .primarySolid: return AppColor.primary
         case .secondary: return AppColor.secondaryContainer
         case .lavender: return AppColor.lavenderContainer
         case .success: return AppColor.successContainer
         case .warning: return AppColor.warningContainer
+        case .orange: return AppColor.orangeContainer
         case .neutral: return AppColor.bgSoft
         }
     }
