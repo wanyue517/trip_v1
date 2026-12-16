@@ -62,18 +62,17 @@ public class AgentMessageBuilder {
             blocks.add(buildIntentSummaryBlock(intent, "信息收集中"));
         }
 
-        // Natural human-like flow: ask destination first when both destination and origin are unknown
+        // Natural human-like flow: ask direction in plain text (no forced destination picker form!)
         if (missing.contains("mustVisit")) {
             String fallback = intent.getOrigin() != null
-                    ? "从" + intent.getOrigin() + "出发选择挺多的！这次最想去哪几个城市逛逛？直接点下方地图就行："
-                    : "听起来不错！你心里有没有几个特别想去的城市？可以在下面地图直接点选：";
-            String reply = generateDynamicClarification(latestUserText, recentHistory, intent, "想去的目的地城市", fallback);
+                    ? "从" + intent.getOrigin() + "出发选择挺多的，你这次大概偏向哪个方向、城市或主题（比如看海、古建、美食、自驾）？"
+                    : "你心里有没有大概意向的方向、城市或主题呢？直接告诉我你的想法就行。";
+            String reply = generateDynamicClarification(latestUserText, recentHistory, intent, "意向方向或城市线索", fallback);
             blocks.add(AgentBlock.builder()
                     .blockId(nextBlockId())
                     .blockType("TEXT")
                     .payload(Map.of("text", reply))
                     .build());
-            blocks.add(buildLocationPickerBlock("mustVisit", "选择目的地", "", true, null));
             return blocks;
         }
 

@@ -36,7 +36,14 @@ public class PlanOrRefineStrategy implements IntentModeStrategy {
     public AgentSkill.SkillResult handle(AgentSkill.SkillContext ctx, IntentClassification classification) {
         TravelIntent merged = ctx.getMergedIntent();
 
-        // 1. Missing core slots -> interactive clarification widget
+        // 1. Missing destination -> NEVER force a bare destination picker form;
+        //    use constrained reachability / popular direction recommendations + natural conversational text!
+        if (merged.getMissingFields() != null && merged.getMissingFields().contains("mustVisit")) {
+            ctx.setDetectedRegion(buildConstrainedDiscoveryLabel(merged, ctx.getLatestUserText()));
+            return skillRegistry.findEnabledSkill("SKILL_REGION_RECOMMEND").orElseThrow().execute(ctx);
+        }
+
+        // 2. Missing origin or dateRange -> interactive clarification
         if (merged.getMissingFields() != null && !merged.getMissingFields().isEmpty()) {
             return skillRegistry.findEnabledSkill("SKILL_SLOT_CLARIFY").orElseThrow().execute(ctx);
         }
@@ -58,5 +65,25 @@ public class PlanOrRefineStrategy implements IntentModeStrategy {
 
         // 3. All slots ready & feasible -> generate grounded multi-modal plans
         return skillRegistry.findEnabledSkill("SKILL_ROUTE_PLAN").orElseThrow().execute(ctx);
+    }
+
+    private String buildConstrainedDiscoveryLabel(TravelIntent intent, String latestText) {
+        String text = latestText == null ? "" : latestText;
+        boolean isSelfDrive = text.contains("自驾") || text.contains("开车")
+                || (intent.getForbiddenModes() != null
+                && intent.getForbiddenModes().contains("FLIGHT")
+                && intent.getForbiddenModes().contains("RAIL"));
+        String origin = intent.getOrigin();
+        Integer days = intent.getDays();
+        if (origin != null && !origin.isBlank() && isSelfDrive) {
+            return origin + "出发" + (days != null ? days + "天" : "") + "自驾";
+        }
+        if (origin != null && !origin.isBlank() && days != null) {
+            return origin + "出发" + days + "天周边";
+        }
+        if (origin != null && !origin.isBlank()) {
+            return origin + "出发热门方向";
+        }
+        return "热门方向";
     }
 }

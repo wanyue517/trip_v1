@@ -1066,6 +1066,7 @@ private struct TravelConditionEditSheet: View {
 
     @State private var origin: String = ""
     @State private var selectedDestinations: [String] = []
+    @State private var startDate: Date = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
     @State private var days: Int = 5
     @State private var travelers: Int = 1
     @State private var budgetText: String = ""
@@ -1115,6 +1116,22 @@ private struct TravelConditionEditSheet: View {
                 ) {
                     showDestinationPicker = true
                 }
+                Divider().padding(.leading, 48)
+                HStack(spacing: 12) {
+                    Image(systemName: "calendar.badge.clock")
+                        .font(AppFont.cardTitle)
+                        .foregroundStyle(AppColor.secondary)
+                        .frame(width: 24)
+                    Text("出发日期")
+                        .font(AppFont.bodyLg)
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    DatePicker("", selection: $startDate, in: Date()..., displayedComponents: .date)
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .tint(AppColor.primary)
+                }
+                .frame(height: 54)
                 Divider().padding(.leading, 48)
                 conditionStepperRow(icon: "calendar", title: "旅行天数", value: $days, range: 1...20, unit: "天")
                 Divider().padding(.leading, 48)
@@ -1260,11 +1277,17 @@ private struct TravelConditionEditSheet: View {
     }
 
     private func applyChanges() {
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        let startStr = df.string(from: startDate)
+        let endDate = Calendar.current.date(byAdding: .day, value: max(0, days - 1), to: startDate) ?? startDate
+        let endStr = df.string(from: endDate)
+
         var clauses: [String] = []
         let cleanOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
         if !cleanOrigin.isEmpty { clauses.append("从\(cleanOrigin)出发") }
         if !selectedDestinations.isEmpty { clauses.append("去\(selectedDestinations.joined(separator: "、"))") }
-        clauses.append("玩\(days)天")
+        clauses.append("\(startStr)到\(endStr)玩\(days)天")
         clauses.append("\(travelers)人出行")
         if let budget = Int(budgetText.trimmingCharacters(in: .whitespacesAndNewlines)), budget > 0 {
             clauses.append("预算\(budget)元以内")

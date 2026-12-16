@@ -435,8 +435,12 @@ public class IntentParseService {
         if (Boolean.TRUE.equals(intent.getTravelersAssumed())) {
             assumptions.add("默认 1 人出行 · 可修改");
         }
-        if (intent.getStartDate() == null && intent.getDays() != null) {
-            assumptions.add("未指定具体出发日 · 按灵活日期估算");
+        if (intent.getStartDate() == null && intent.getDays() != null && intent.getDays() > 0) {
+            java.time.LocalDate defaultStart = java.time.LocalDate.now().plusDays(1);
+            java.time.LocalDate defaultEnd = defaultStart.plusDays(Math.max(0, intent.getDays() - 1));
+            intent.setStartDate(defaultStart.toString());
+            intent.setEndDate(defaultEnd.toString());
+            assumptions.add("默认明天出发（" + defaultStart + "）· 已匹配近期天气，可随时修改");
         }
         if (intent.getBudgetMax() == null) {
             assumptions.add("预算未限 · 提供多档参考区间");
