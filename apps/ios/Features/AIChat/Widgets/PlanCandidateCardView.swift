@@ -1,12 +1,114 @@
 import SwiftUI
 
-/// Refactored Plan Candidate Card matching `03_AI对话及推荐方案.png` and `04_旅行方案列表.png`.
-/// Borderless white card with top-right scenic fade, strategy badge, 3D serpentine route flow,
-/// coral-orange price, and clean capsule action buttons.
+/// Groups candidate plans by shared theme title (e.g. "川渝双城记", "跨城漫游")
+/// so identical titles appear ONCE as a section header instead of repeating on every card.
+public struct PlanThemeGroup: Identifiable {
+    public let id: String
+    public let title: String
+    public let plans: [PlanCandidate]
+
+    public static func group(_ plans: [PlanCandidate]) -> [PlanThemeGroup] {
+        var order: [String] = []
+        var bucket: [String: [PlanCandidate]] = [:]
+        for plan in plans {
+            let key: String
+            if let theme = plan.payload.themeName?.trimmingCharacters(in: .whitespacesAndNewlines), !theme.isEmpty {
+                key = theme
+            } else {
+                key = "精选路线"
+            }
+            if bucket[key] == nil {
+                order.append(key)
+                bucket[key] = []
+            }
+            bucket[key]?.append(plan)
+        }
+        return order.map { key in
+            PlanThemeGroup(id: key, title: key, plans: bucket[key] ?? [])
+        }
+    }
+}
+
+/// Reusable grouped plan list: renders one clean theme title header per group,
+/// followed by compact borderless plan cards underneath.
+public struct GroupedPlanCandidateList: View {
+    let allPlans: [PlanCandidate]
+    let visiblePlans: [PlanCandidate]
+    let onTapDetail: (PlanCandidate) -> Void
+    let onRemoveNode: ((String, String) -> Void)?
+    let onAdjustPlan: ((Int, PlanCandidate) -> Void)?
+    let onSelectPlan: (PlanCandidate) -> Void
+
+    public init(
+        allPlans: [PlanCandidate],
+        visiblePlans: [PlanCandidate],
+        onTapDetail: @escaping (PlanCandidate) -> Void,
+        onRemoveNode: ((String, String) -> Void)? = nil,
+        onAdjustPlan: ((Int, PlanCandidate) -> Void)? = nil,
+        onSelectPlan: @escaping (PlanCandidate) -> Void
+    ) {
+        self.allPlans = allPlans
+        self.visiblePlans = visiblePlans
+        self.onTapDetail = onTapDetail
+        self.onRemoveNode = onRemoveNode
+        self.onAdjustPlan = onAdjustPlan
+        self.onSelectPlan = onSelectPlan
+    }
+
+    private var groups: [PlanThemeGroup] {
+        PlanThemeGroup.group(visiblePlans)
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.lg) {
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    // Shared group header (shown once per theme)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(group.title)
+                            .font(AppFont.titleLg)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 4)
+
+                        if group.plans.count > 1 {
+                            Text("\(group.plans.count) 套方案")
+                                .font(AppFont.caption)
+                                .foregroundStyle(AppColor.textSecondary)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+
+                    VStack(spacing: AppSpacing.md) {
+                        ForEach(Array(group.plans.enumerated()), id: \.element.id) { idx, plan in
+                            let globalIndex = (allPlans.firstIndex(where: { $0.id == plan.id }) ?? idx) + 1
+                            PlanCandidateCardView(
+                                plan: plan,
+                                planIndex: globalIndex,
+                                showThemeHeader: false,
+                                onTapDetail: { onTapDetail(plan) },
+                                onRemoveNode: onRemoveNode.map { cb in { nodeKey in cb(plan.planId, nodeKey) } },
+                                onAdjustPlan: onAdjustPlan.map { cb in { cb(globalIndex, plan) } },
+                                onSelectPlan: { onSelectPlan(plan) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Clean borderless Plan Candidate Card.
+/// - Grouped mode (`showThemeHeader == false`): compact single-row strategy badge + duration header,
+///   single-row horizontal city route flow, and crisp price + action buttons footer.
+/// - Standalone mode (`showThemeHeader == true`): includes theme title above the route flow.
 public struct PlanCandidateCardView: View {
     let plan: PlanCandidate
     private let route: RoutePresentation
     let planIndex: Int?
+    let showThemeHeader: Bool
     let onTapDetail: () -> Void
     let onRemoveNode: ((String) -> Void)?
     let onAdjustPlan: (() -> Void)?
@@ -17,6 +119,7 @@ public struct PlanCandidateCardView: View {
     public init(
         plan: PlanCandidate,
         planIndex: Int? = nil,
+        showThemeHeader: Bool = true,
         onTapDetail: @escaping () -> Void,
         onRemoveNode: ((String) -> Void)? = nil,
         onAdjustPlan: (() -> Void)? = nil,
@@ -25,6 +128,7 @@ public struct PlanCandidateCardView: View {
         self.plan = plan
         self.route = RoutePresentation(nodes: plan.payload.nodes, legs: plan.payload.legs)
         self.planIndex = planIndex
+        self.showThemeHeader = showThemeHeader
         self.onTapDetail = onTapDetail
         self.onRemoveNode = onRemoveNode
         self.onAdjustPlan = onAdjustPlan
@@ -70,52 +174,17 @@ public struct PlanCandidateCardView: View {
         return days
     }
 
-    private var scene: TravelIllustrationScene {
-        .resolve(themeName: plan.payload.themeName, routeSummary: plan.payload.routeSummary)
-    }
-
     private var priceSuffix: String {
         plan.payload.budget.scope == "PER_PERSON" ? "起/人" : "起"
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Top Header with right-side scenic photo softly fading into pure white
-            ZStack(alignment: .topTrailing) {
-                TravelIllustrationView(
-                    scene: scene,
-                    remoteURL: plan.payload.themeIllustrationUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
-                )
-                .frame(height: 112)
-                .frame(maxWidth: .infinity)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.0),
-                            .init(color: .clear, location: 0.28),
-                            .init(color: .black.opacity(0.65), location: 0.56),
-                            .init(color: .black, location: 1.0)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0.0),
-                            .init(color: .black.opacity(0.85), location: 0.65),
-                            .init(color: .clear, location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .allowsHitTesting(false)
-
-                VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 12) {
+            // Compact Top Header: Strategy Badge + Duration (no repeated giant theme banner!)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 8) {
                     let badge = badgeStyle
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: badge.icon)
                             .font(AppFont.micro)
                         Text(badge.text)
@@ -123,31 +192,34 @@ public struct PlanCandidateCardView: View {
                             .lineLimit(1)
                     }
                     .foregroundStyle(badge.fg)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
                     .background(badge.bg)
                     .clipShape(Capsule())
 
-                    Text(cardHeadline)
-                        .font(AppFont.headlineLg)
-                        .foregroundStyle(AppColor.textPrimary)
-                        .lineLimit(1)
+                    Spacer(minLength: 4)
 
                     Text(subtitleLine)
-                        .font(AppFont.bodySm)
+                        .font(AppFont.caption)
                         .foregroundStyle(AppColor.textSecondary)
                         .lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, AppSpacing.lg)
-                .padding(.horizontal, AppSpacing.lg)
-                .padding(.bottom, AppSpacing.sm)
+
+                if showThemeHeader {
+                    Text(cardHeadline)
+                        .font(AppFont.titleLg)
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(1)
+                }
             }
 
-            // Serpentine 3D Transport City Route Flow
+            // Clean Single-Row City Route Flow
             CurvedCityRouteFlow(route: route)
-                .padding(.horizontal, AppSpacing.md)
-                .padding(.vertical, AppSpacing.sm)
+
+            // Subtle divider separating route flow from bottom CTA bar
+            Rectangle()
+                .fill(AppColor.borderSubtle.opacity(0.6))
+                .frame(height: 0.5)
 
             // Bottom Price + Action Capsule Buttons
             HStack(alignment: .center, spacing: 8) {
@@ -171,8 +243,8 @@ public struct PlanCandidateCardView: View {
                         .foregroundStyle(AppColor.onPrimaryContainer)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 15)
-                        .frame(height: 38)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
                         .background(AppColor.primaryContainer)
                         .clipShape(Capsule())
                 }
@@ -185,20 +257,19 @@ public struct PlanCandidateCardView: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, isConfirmed ? 16 : 20)
-                        .frame(height: 38)
+                        .padding(.horizontal, isConfirmed ? 15 : 18)
+                        .frame(height: 36)
                         .background(isConfirmed ? AppColor.emeraldGradient : AppColor.primaryGradient)
                         .clipShape(Capsule())
-                        .shadow(color: isConfirmed ? AppColor.shadowEmerald : AppColor.shadowPrimary, radius: 8, x: 0, y: 3)
+                        .shadow(color: isConfirmed ? AppColor.shadowEmerald : AppColor.shadowPrimary, radius: 6, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, AppSpacing.lg)
-            .padding(.top, AppSpacing.xs)
-            .padding(.bottom, AppSpacing.lg)
         }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.vertical, 14)
         .background(AppColor.surfaceCard)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-        .shadow(color: AppColor.shadowCard, radius: 14, x: 0, y: 5)
+        .shadow(color: AppColor.shadowCard, radius: 14, x: 0, y: 6)
     }
 }

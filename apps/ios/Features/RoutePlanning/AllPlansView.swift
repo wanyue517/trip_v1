@@ -178,28 +178,24 @@ public struct AllPlansView: View {
     }
 
     private var cardListContent: some View {
-        VStack(spacing: AppSpacing.lg) {
-            ForEach(Array(filteredPlans.enumerated()), id: \.element.id) { idx, plan in
-                PlanCandidateCardView(
-                    plan: plan,
-                    planIndex: idx + 1,
-                    onTapDetail: { onSelectDetail(plan) },
-                    onRemoveNode: { nodeKey in
-                        Task { await removeNode(planId: plan.planId, nodeKey: nodeKey) }
-                    },
-                    onSelectPlan: {
-                        if let existing = appState.confirmedTrip(for: plan) {
-                            onConfirmed(existing)
-                            return
-                        }
-                        Task {
-                            let trip = await appState.confirmTrip(from: plan)
-                            onConfirmed(trip)
-                        }
-                    }
-                )
+        GroupedPlanCandidateList(
+            allPlans: plans,
+            visiblePlans: filteredPlans,
+            onTapDetail: { onSelectDetail($0) },
+            onRemoveNode: { planId, nodeKey in
+                Task { await removeNode(planId: planId, nodeKey: nodeKey) }
+            },
+            onSelectPlan: { plan in
+                if let existing = appState.confirmedTrip(for: plan) {
+                    onConfirmed(existing)
+                    return
+                }
+                Task {
+                    let trip = await appState.confirmTrip(from: plan)
+                    onConfirmed(trip)
+                }
             }
-        }
+        )
     }
 
     private func stickyCompareBar(for plan: PlanCandidate) -> some View {

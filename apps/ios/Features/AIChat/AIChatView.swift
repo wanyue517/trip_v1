@@ -1028,15 +1028,14 @@ private struct PlanCandidateListSection: View {
                     Button("查看全部") { selectedFilter = "ALL" }
                 }
             }
-            ForEach(Array(visiblePlans.enumerated()), id: \.element.id) { idx, plan in
-                let globalIndex = (plans.firstIndex(where: { $0.id == plan.id }) ?? idx) + 1
-                PlanCandidateCardView(
-                    plan: plan,
-                    planIndex: globalIndex,
-                    onTapDetail: { onOpenPlanDetail(plan) },
-                    onRemoveNode: { nodeKey in onRemoveNode(plan.planId, nodeKey) },
-                    onAdjustPlan: { onAdjustPlan(globalIndex, plan) },
-                    onSelectPlan: { onSelectPlan(plan) }
+            if !visiblePlans.isEmpty {
+                GroupedPlanCandidateList(
+                    allPlans: plans,
+                    visiblePlans: visiblePlans,
+                    onTapDetail: { onOpenPlanDetail($0) },
+                    onRemoveNode: { planId, nodeKey in onRemoveNode(planId, nodeKey) },
+                    onAdjustPlan: { globalIndex, plan in onAdjustPlan(globalIndex, plan) },
+                    onSelectPlan: { onSelectPlan($0) }
                 )
             }
 
