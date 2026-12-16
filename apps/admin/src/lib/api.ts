@@ -911,3 +911,175 @@ export interface AdminWeatherDailyRecord {
   source?: string | null
   updatedAt?: string | null
 }
+
+export interface ScheduledJobItem {
+  id: number | string
+  jobCode: string
+  jobName: string
+  jobGroup: string
+  description?: string
+  cronExpr: string
+  intervalLabel?: string
+  enabled: boolean
+  notifyEmailEnabled: boolean
+  notifyEmailTo?: string | null
+  lastRunAt?: string | null
+  lastStatus?: string | null
+  lastSummary?: string | null
+  nextRunAt?: string | null
+}
+
+export interface JobExecutionLogItem {
+  id: number | string
+  jobId: number | string
+  jobCode: string
+  triggerType: string
+  status: string
+  fetchedCount: number
+  proposalsCreated: number
+  proposalsMerged: number
+  durationMs: number
+  summary?: string
+  errorMessage?: string | null
+  startedAt: string
+  finishedAt?: string | null
+}
+
+export interface ChangeProposalItem {
+  id: number | string
+  dedupKey: string
+  batchDate: string
+  lastSeenDate: string
+  hitCount: number
+  priority: 'P0_URGENT' | 'P1_HIGH' | 'P2_NORMAL' | string
+  moduleType: string
+  actionType: string
+  targetEntityId?: number | string | null
+  cityName?: string | null
+  title: string
+  diffSummary?: string | null
+  beforeJson?: string | null
+  afterJson: string
+  evidenceJson?: string | null
+  confidence: number
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string
+  reviewedBy?: string | null
+  reviewedAt?: string | null
+  reviewNote?: string | null
+}
+
+export interface ProposalListResponse {
+  items: ChangeProposalItem[]
+  todayDate: string
+  stats: {
+    totalPending: number
+    todayPending: number
+    carryoverPending: number
+    p0Urgent: number
+    p1High: number
+  }
+}
+
+export interface EntityChangeLogItem {
+  id: number | string
+  entityType: string
+  entityId: number | string
+  cityName?: string | null
+  entityTitle: string
+  changeType: string
+  diffSummary?: string | null
+  beforeJson?: string | null
+  afterJson?: string | null
+  sourceUrl?: string | null
+  proposalId?: number | string | null
+  operator: string
+  createdAt: string
+}
+
+export interface ClassicRouteItem {
+  id: number | string
+  routeCode: string
+  title: string
+  originCity: string
+  regionTag: string
+  transportMode: string
+  minDays: number
+  maxDays: number
+  roundTrip: boolean
+  nodesJson: string
+  summary?: string | null
+  popularity: number
+  enabled: boolean
+}
+
+export interface ScenicAnchorItem {
+  poiId: number | string
+  cityId?: number | string
+  cityName: string
+  anchorName: string
+  title: string
+  latitude?: number | null
+  longitude?: number | null
+  baseScore?: number | null
+}
+
+export const automationApi = {
+  listJobs() {
+    return request<ScheduledJobItem[]>('/api/v1/admin/automation/jobs')
+  },
+  updateJob(id: number | string, payload: Partial<ScheduledJobItem>) {
+    return request<ScheduledJobItem>(`/api/v1/admin/automation/jobs/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    })
+  },
+  runJobNow(id: number | string) {
+    return request<JobExecutionLogItem>(`/api/v1/admin/automation/jobs/${id}/run`, {
+      method: 'POST'
+    })
+  },
+  listJobLogs(jobCode?: string, limit = 40) {
+    const qs = new URLSearchParams({ limit: String(limit) })
+    if (jobCode) qs.set('jobCode', jobCode)
+    return request<JobExecutionLogItem[]>(`/api/v1/admin/automation/jobs/logs?${qs.toString()}`)
+  },
+  listProposals(params: { status?: string; priority?: string; batchScope?: string; moduleType?: string }) {
+    const qs = new URLSearchParams()
+    if (params.status) qs.set('status', params.status)
+    if (params.priority) qs.set('priority', params.priority)
+    if (params.batchScope) qs.set('batchScope', params.batchScope)
+    if (params.moduleType) qs.set('moduleType', params.moduleType)
+    return request<ProposalListResponse>(`/api/v1/admin/automation/proposals?${qs.toString()}`)
+  },
+  approveProposal(id: number | string, payload?: { afterJson?: string; reviewNote?: string }) {
+    return request<ChangeProposalItem>(`/api/v1/admin/automation/proposals/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {})
+    })
+  },
+  rejectProposal(id: number | string, reviewNote?: string) {
+    return request<ChangeProposalItem>(`/api/v1/admin/automation/proposals/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reviewNote: reviewNote || '' })
+    })
+  },
+  listChangeLogs(params?: { entityType?: string; cityName?: string; limit?: number }) {
+    const qs = new URLSearchParams()
+    if (params?.entityType && params.entityType !== 'ALL') qs.set('entityType', params.entityType)
+    if (params?.cityName) qs.set('cityName', params.cityName)
+    if (params?.limit) qs.set('limit', String(params.limit))
+    return request<EntityChangeLogItem[]>(`/api/v1/admin/automation/change-logs?${qs.toString()}`)
+  },
+  rollbackChangeLog(id: number | string) {
+    return request<EntityChangeLogItem>(`/api/v1/admin/automation/change-logs/${id}/rollback`, {
+      method: 'POST',
+      body: JSON.stringify({})
+    })
+  },
+  listClassicRoutes() {
+    return request<ClassicRouteItem[]>('/api/v1/admin/classic-routes')
+  },
+  listScenicAnchors() {
+    return request<ScenicAnchorItem[]>('/api/v1/admin/classic-routes/anchors')
+  }
+}

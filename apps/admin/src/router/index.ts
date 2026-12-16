@@ -16,6 +16,9 @@ import PoisView from '@/views/PoisView.vue'
 import TagsView from '@/views/TagsView.vue'
 import AiTracesView from '@/views/AiTracesView.vue'
 import WeatherView from '@/views/WeatherView.vue'
+import SchedulerView from '@/views/SchedulerView.vue'
+import ProposalReviewView from '@/views/ProposalReviewView.vue'
+import ClassicRoutesView from '@/views/ClassicRoutesView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -25,6 +28,9 @@ export const router = createRouter({
     { path: '/cities', name: 'cities', component: CitiesView },
     { path: '/cities/:id', name: 'city-detail', component: CityDetailView },
     { path: '/weather', name: 'weather', component: WeatherView },
+    { path: '/classic-routes', name: 'classic-routes', component: ClassicRoutesView },
+    { path: '/scheduler', name: 'scheduler', component: SchedulerView },
+    { path: '/proposals', name: 'proposals', component: ProposalReviewView },
     { path: '/pois', name: 'pois', component: PoisView },
     { path: '/tags', name: 'tags', component: TagsView },
     { path: '/ai-traces', name: 'ai-traces', component: AiTracesView },

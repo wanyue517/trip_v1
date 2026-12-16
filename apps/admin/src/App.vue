@@ -18,7 +18,10 @@ import {
   Landmark,
   Tags,
   Activity,
-  ChevronRight
+  ChevronRight,
+  Clock,
+  ClipboardCheck,
+  Route
 } from 'lucide-vue-next'
 import { getApiBaseUrl, setAccessToken } from '@/lib/api'
 import Button from '@/components/ui/Button.vue'
@@ -47,6 +50,7 @@ const navGroups: NavGroup[] = [
       { to: '/cities', label: '城市中心', icon: Building2 },
       { to: '/weather', label: '天气看板', icon: CloudSun },
       { to: '/pois', label: '景点管理', icon: Landmark },
+      { to: '/classic-routes', label: '经典环线与锚点', icon: Route },
       { to: '/hubs', label: '交通枢纽', icon: TrainFront },
       { to: '/tags', label: '标签与规则', icon: Tags },
       { to: '/kb', label: '城市攻略库', icon: MapPin }
@@ -59,6 +63,13 @@ const navGroups: NavGroup[] = [
       { to: '/banners', label: '首页横幅', icon: ImageIcon },
       { to: '/intelligence', label: '风控与预算', icon: ShieldAlert },
       { to: '/feedback', label: '用户纠错', icon: Flag }
+    ]
+  },
+  {
+    title: '自动化与审核',
+    items: [
+      { to: '/proposals', label: '变更 Diff 审核', icon: ClipboardCheck },
+      { to: '/scheduler', label: '定时任务调度', icon: Clock }
     ]
   },
   {

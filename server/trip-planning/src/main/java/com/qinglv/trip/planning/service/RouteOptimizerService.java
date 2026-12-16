@@ -12,6 +12,7 @@ import com.qinglv.trip.planning.domain.model.PlanLeg;
 import com.qinglv.trip.planning.domain.model.PlanNode;
 import com.qinglv.trip.planning.domain.model.PlanPayload;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.quality.BookingLeadTimeGuardService;
 import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.quality.PlanQualityGateService;
 import com.qinglv.trip.planning.routing.HeldKarpMultiModalSolver;
@@ -54,6 +55,7 @@ public class RouteOptimizerService {
     private final CityDynamicHeatService cityDynamicHeatService;
     private final CorridorCityDiscoveryService corridorDiscoveryService;
     private final EntityGroundingService entityGroundingService;
+    private final BookingLeadTimeGuardService bookingLeadTimeGuardService;
     private final PlanQualityGateService planQualityGateService;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
@@ -305,6 +307,7 @@ public class RouteOptimizerService {
                 advisoryPenaltyTotal += (adv.getScorePenalty() != null ? adv.getScorePenalty() : 20);
                 warnings.add("【动态提示】" + adv.getTargetName() + "：" + adv.getSummary());
             }
+            warnings.addAll(bookingLeadTimeGuardService.buildBookingWarnings(cityKey, refDate));
         }
 
         BudgetBreakdown budget = BudgetBreakdown.builder()
