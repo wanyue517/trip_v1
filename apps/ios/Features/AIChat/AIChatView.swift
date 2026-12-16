@@ -363,6 +363,21 @@ public struct AIChatView: View {
         }
     }
 
+    @ViewBuilder
+    private func markdownTextView(_ raw: String) -> some View {
+        let normalized = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\n- ", with: "\n• ")
+        if let attr = try? AttributedString(
+            markdown: normalized,
+            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+            Text(attr)
+        } else {
+            Text(normalized.replacingOccurrences(of: "**", with: ""))
+        }
+    }
+
     private func cleanUserMessageDisplay(_ raw: String) -> String {
         guard raw.contains("[") && raw.contains("]") else { return raw }
         var result = raw
@@ -396,7 +411,7 @@ public struct AIChatView: View {
                     .background(AppColor.lavenderContainer)
                     .clipShape(Circle())
 
-                Text(text)
+                markdownTextView(text)
                     .font(AppFont.bodyMd)
                     .foregroundStyle(inkPrimary)
                     .lineSpacing(5)

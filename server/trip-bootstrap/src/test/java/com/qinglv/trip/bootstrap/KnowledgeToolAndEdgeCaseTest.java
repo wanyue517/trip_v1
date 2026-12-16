@@ -102,4 +102,49 @@ class KnowledgeToolAndEdgeCaseTest {
         assertTrue(text.contains("国内") && (text.contains("日本") || text.contains("大阪") || text.contains("京都")),
                 "Outbound guard should politely explain domestic focus, got: " + text);
     }
+
+    @Test
+    void testFactualCityAttributeAndRegionAndSnowQuestionsStayInTravelQaWithoutRouteCards() {
+        CreateConversationRequest createReq = new CreateConversationRequest();
+        createReq.setTitle("事实问答边界测试");
+        ConversationVO conv = conversationService.createConversation(1L, createReq);
+        Long convId = Long.valueOf(conv.getConversationId());
+
+        // 1. "哪些城市有大熊猫" -> TRAVEL_QA, no REGION_RECOMMEND_LIST, mentions 成都
+        SendMessageRequest pandaReq = new SendMessageRequest();
+        pandaReq.setContent("哪些城市有大熊猫");
+        pandaReq.setCurrentCity("西安");
+        SendMessageResponseVO pandaResp = conversationService.sendMessage(1L, convId, pandaReq);
+        assertNull(pandaResp.getActiveJobId());
+        assertTrue(pandaResp.getAssistantMessage().getBlocks().stream()
+                .noneMatch(b -> "REGION_RECOMMEND_LIST".equals(b.getBlockType())),
+                "Factual question '哪些城市有大熊猫' must NOT return route combo cards!");
+        assertTrue(pandaResp.getAssistantMessage().getContent().contains("成都"),
+                "Should mention 成都 for giant pandas, got: " + pandaResp.getAssistantMessage().getContent());
+
+        // 2. "西北有没有推荐的旅游城市" -> TRAVEL_QA, no REGION_RECOMMEND_LIST, never returns 哈尔滨/山东
+        SendMessageRequest nwReq = new SendMessageRequest();
+        nwReq.setContent("西北有没有推荐的旅游城市");
+        nwReq.setCurrentCity("西安");
+        SendMessageResponseVO nwResp = conversationService.sendMessage(1L, convId, nwReq);
+        assertNull(nwResp.getActiveJobId());
+        assertTrue(nwResp.getAssistantMessage().getBlocks().stream()
+                .noneMatch(b -> "REGION_RECOMMEND_LIST".equals(b.getBlockType())),
+                "Consultation '西北有没有推荐的旅游城市' must NOT return route combo cards!");
+        String nwText = nwResp.getAssistantMessage().getContent();
+        assertFalse(nwText.contains("哈尔滨") || nwText.contains("山东") || nwText.contains("威海"),
+                "Northwest cities must NOT include Heilongjiang/Shandong, got: " + nwText);
+        assertFalse(nwText.contains("动态综合分") || nwText.contains("爆火拉动"),
+                "Reply must never expose internal system scores, got: " + nwText);
+
+        // 3. "最近哪个地方有下雪吗" -> TRAVEL_QA, no REGION_RECOMMEND_LIST
+        SendMessageRequest snowReq = new SendMessageRequest();
+        snowReq.setContent("最近哪个地方有下雪吗");
+        snowReq.setCurrentCity("西安");
+        SendMessageResponseVO snowResp = conversationService.sendMessage(1L, convId, snowReq);
+        assertNull(snowResp.getActiveJobId());
+        assertTrue(snowResp.getAssistantMessage().getBlocks().stream()
+                .noneMatch(b -> "REGION_RECOMMEND_LIST".equals(b.getBlockType())),
+                "Weather query '最近哪个地方有下雪吗' must NOT return route combo cards!");
+    }
 }

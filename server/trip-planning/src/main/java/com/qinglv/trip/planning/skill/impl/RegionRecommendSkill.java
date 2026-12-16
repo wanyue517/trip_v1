@@ -73,14 +73,31 @@ public class RegionRecommendSkill implements AgentSkill {
         boolean isGenericOpenRequest = "热门方向".equals(region) || "热门目的地".equals(region) || "热门区域".equals(region);
 
         List<KbCityProfile> dbCities = cityMasterService.findEnabledByProvince(region);
+        if (dbCities.isEmpty()) {
+            // Check exact geographic region ("西北", "东北", "西南", "华东", "华南", "华北", "华中") BEFORE broad tags!
+            List<String> geoRegions = List.of("西北", "东北", "西南", "华东", "华南", "华北", "华中");
+            String matchedGeoRegion = geoRegions.stream()
+                    .filter(r -> region.contains(r) || queryText.contains(r))
+                    .findFirst()
+                    .orElse(null);
+            if (matchedGeoRegion != null) {
+                dbCities = cityMasterService.listAllEnabled().stream()
+                        .filter(c -> matchedGeoRegion.equals(c.getRegion()))
+                        .sorted(java.util.Comparator.comparingInt((KbCityProfile c) ->
+                                c.getPopularScore() != null ? c.getPopularScore() : 70).reversed())
+                        .toList();
+            }
+        }
         List<Map<String, Object>> combos;
         if (!dbCities.isEmpty()) {
-            combos = buildCombosFromDbCities(region, dbCities, days);
+            List<KbCityProfile> destCities = filterOutOrigin(dbCities, origin);
+            combos = buildCombosFromDbCities(region, destCities, days);
         } else {
             var tagDiscovery = cityTagDiscoveryService.discoverCities(queryText, 8);
             if (tagDiscovery.hasMatches()) {
                 String tagTitle = String.join("·", tagDiscovery.matchedTagNames());
-                combos = buildCombosFromDbCities(tagTitle, tagDiscovery.rankedCities(), days);
+                List<KbCityProfile> destCities = filterOutOrigin(tagDiscovery.rankedCities(), origin);
+                combos = buildCombosFromDbCities(tagTitle, destCities, days);
             } else if (origin != null && !origin.isBlank() && (isSelfDrive || region.contains("周边") || days <= 4)) {
                 combos = buildReachableCombosFromOrigin(origin, days, isSelfDrive);
             } else {
@@ -425,6 +442,16 @@ public class RegionRecommendSkill implements AgentSkill {
                 combo("r1", region + "核心双城线", "经典顺路", List.of("成都", "重庆"), days, "交通衔接高效，核心体验集中"),
                 combo("r2", region + "轻松慢游线", "轻松节奏", List.of("南京", "苏州"), days, "减少换乘频率，留白更充足")
         );
+    }
+
+    private List<KbCityProfile> filterOutOrigin(List<KbCityProfile> cities, String origin) {
+        if (cities == null || cities.isEmpty() || origin == null || origin.isBlank()) {
+            return cities;
+        }
+        List<KbCityProfile> filtered = cities.stream()
+                .filter(c -> c.getCityName() != null && !c.getCityName().equals(origin))
+                .toList();
+        return filtered.isEmpty() ? cities : filtered;
     }
 
     private Map<String, Object> combo(String id, String title, String tag, List<String> cities, int days, String reason) {

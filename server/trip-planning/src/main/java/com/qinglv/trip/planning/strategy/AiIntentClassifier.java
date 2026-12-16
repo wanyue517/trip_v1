@@ -71,6 +71,11 @@ public class AiIntentClassifier {
             return IntentClassification.of(IntentMode.CASUAL_CHAT);
         }
 
+        // Fast deterministic pre-guard for pure Knowledge-Base / Consultation queries so LLM never misroutes them to Planning!
+        if (isPureKnowledgeConsultation(ctx, text)) {
+            return IntentClassification.of(IntentMode.TRAVEL_QA);
+        }
+
         // Primary path: Ask live AI to classify user intent across all registered strategies!
         if (modelGateway.isLiveConfigured()) {
             Optional<IntentClassification> llmResult = classifyWithLlm(ctx, text);
@@ -102,7 +107,7 @@ public class AiIntentClassifier {
                     }
                     关键规则：
                     1) 严格区分「纯咨询/查知识(TRAVEL_QA)」与「挑方向去规划(DISCOVER_DESTINATION)」：
-                       - 问「最近哪个城市值得去」「最近有什么热门景点」「A到B票价多少/哪种交通最划算」「明天下雨吗」「博物馆周一闭馆吗」「方案1和方案2差在哪」→ 必须返回 mode=TRAVEL_QA（不要跳去规划）！
+                       - 问「最近哪个城市值得去」「最近有什么热门景点」「哪些城市有大熊猫」「西北有哪些旅游城市」「A到B票价多少/哪种交通最划算」「最近哪个地方有下雪吗」「博物馆周一闭馆吗」「方案1和方案2差在哪」→ 必须返回 mode=TRAVEL_QA（直接回答事实，不要跳去规划或推荐路线卡片）！
                        - 问「帮我推荐几个沿海城市玩5天」「西安出发4天自驾去哪好」「换个暖和的方向重新推荐」→ 带有明确规划意图或出发地/天数约束，返回 mode=DISCOVER_DESTINATION（换方向时 resetPreviousDestinations=true）！
                     2) 问日本/韩国/泰国/欧洲等出境游，返回 mode=TRAVEL_QA（由顾问友好告知专注国内游并给国内平替）。
                     3) 如果用户问完全无关旅行的事（如写代码、查股票、代购车票），返回 mode=UNSUPPORTED。
@@ -129,6 +134,34 @@ public class AiIntentClassifier {
             log.debug("LLM intent classification fallback: {}", ex.getMessage());
             return Optional.empty();
         }
+    }
+
+    private boolean isPureKnowledgeConsultation(AgentSkill.SkillContext ctx, String text) {
+        boolean hasPlanningVerb = text.contains("规划") || text.contains("排一下") || text.contains("排个")
+                || text.contains("安排行程") || text.contains("生成方案") || text.contains("帮我排");
+        boolean hasDuration = text.matches(".*[1-9一二两三四五六七八九十]\\s*[天日].*");
+        if (hasPlanningVerb) {
+            return false;
+        }
+        boolean isOutbound = text.contains("日本") || text.contains("东京") || text.contains("大阪")
+                || text.contains("京都") || text.contains("韩国") || text.contains("泰国")
+                || text.contains("欧洲") || text.contains("美国") || text.contains("出国") || text.contains("出境");
+        boolean isPriceOrTransport = text.contains("票价") || text.contains("价格是多少")
+                || (text.contains("机票") && text.contains("高铁"))
+                || (text.contains("哪种") && (text.contains("划算") || text.contains("交通") || text.contains("出行")))
+                || text.contains("高铁还是") || text.contains("飞机还是") || text.contains("要多久");
+        boolean isSnowOrWeatherQa = (text.contains("下雪吗") || text.contains("有下雪") || text.contains("有雪吗")
+                || text.contains("天气") || text.contains("冷不冷") || text.contains("下雨吗") || text.contains("穿什么"))
+                && !hasDuration;
+        boolean isTrendingOrRegionConsult = (text.contains("值得去") || text.contains("热门景点") || text.contains("热门的景点")
+                || text.contains("热度") || text.contains("升温") || text.contains("推荐的景点") || text.contains("推荐的旅游城市"))
+                && !hasDuration;
+        boolean isEntityAttributeQa = (text.contains("哪些城市") || text.contains("哪几个城市") || text.contains("哪些地方")
+                || text.contains("哪里有") || text.contains("哪儿有") || text.contains("有什么城市") || text.contains("有哪些城市"))
+                && !hasDuration;
+        boolean isPoiFact = text.contains("闭馆") || text.contains("开门") || text.contains("门票")
+                || text.contains("差在哪") || text.contains("顺路吗");
+        return isOutbound || isPriceOrTransport || isSnowOrWeatherQa || isTrendingOrRegionConsult || isEntityAttributeQa || isPoiFact;
     }
 
     private IntentClassification classifyDeterministically(AgentSkill.SkillContext ctx, String text) {

@@ -43,6 +43,7 @@ public class TrendingDiscoveryTool implements KnowledgeTool {
         if (query == null || query.isBlank()) return false;
         return query.contains("值得去") || query.contains("热门") || query.contains("爆火")
                 || query.contains("最近火") || query.contains("网红") || query.contains("榜")
+                || query.contains("热度") || query.contains("升温") || query.contains("出圈")
                 || query.contains("适合去哪") || query.contains("推荐去哪");
     }
 
@@ -59,8 +60,8 @@ public class TrendingDiscoveryTool implements KnowledgeTool {
                 .limit(5)
                 .toList();
 
-        StringBuilder facts = new StringBuilder("近期动态热度 TOP 城市与爆款景点（DB 实时计算）：\n");
-        StringBuilder answer = new StringBuilder("结合近期热度与出行口碑，这几个城市最值得关注：\n");
+        StringBuilder facts = new StringBuilder("近期高热城市与热门景点（仅陈述地名与看点，严禁输出任何内部评分或权重）：\n");
+        StringBuilder answer = new StringBuilder("结合近期关注度与出行口碑，这几个地方很值得关注：\n");
         List<Map<String, String>> suggestions = new ArrayList<>();
         String origin = ctx.getMergedIntent() != null && ctx.getMergedIntent().getOrigin() != null
                 ? ctx.getMergedIntent().getOrigin()
@@ -70,10 +71,10 @@ public class TrendingDiscoveryTool implements KnowledgeTool {
         for (CityDynamicHeatService.CityHeatScore h : ranked) {
             KbCityProfile c = h.city();
             String viralText = h.topViralPoiTitle() != null
-                    ? ("近期爆款「" + h.topViralPoiTitle() + "」" + (h.topViralNote() != null ? "（" + h.topViralNote() + "）" : ""))
-                    : (c.getIntro() != null && !c.getIntro().isBlank() ? c.getIntro() : "综合口碑高");
-            facts.append(String.format("%d. %s（%s，动态综合分 %.1f，爆火拉动 %.1f）：%s\n",
-                    idx, c.getCityName(), c.getProvince(), h.totalScore(), h.viralPoiBoost(), viralText));
+                    ? ("近期热门「" + h.topViralPoiTitle() + "」" + (h.topViralNote() != null ? "（" + h.topViralNote() + "）" : ""))
+                    : (c.getIntro() != null && !c.getIntro().isBlank() ? c.getIntro() : "综合口碑不错");
+            facts.append(String.format("%d. %s（%s）：%s\n",
+                    idx, c.getCityName(), c.getProvince(), viralText));
             if (idx <= 4) {
                 answer.append(String.format("%d. **%s**：%s\n", idx, c.getCityName(), viralText));
             }
