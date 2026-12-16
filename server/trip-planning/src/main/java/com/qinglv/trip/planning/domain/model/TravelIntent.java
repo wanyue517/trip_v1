@@ -35,6 +35,8 @@ public class TravelIntent {
     @Builder.Default
     private List<String> forbiddenModes = new ArrayList<>();
     @Builder.Default
+    private List<String> preferredModes = new ArrayList<>();
+    @Builder.Default
     private String pace = "MODERATE"; // RELAXED, MODERATE, INTENSIVE
     @Builder.Default
     private List<String> interests = new ArrayList<>();

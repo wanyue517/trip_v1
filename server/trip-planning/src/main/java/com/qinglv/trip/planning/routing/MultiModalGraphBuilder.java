@@ -62,6 +62,14 @@ public class MultiModalGraphBuilder {
     }
 
     public MultiModalGraph build(String originName, List<String> destinationCities, List<String> forbiddenModes) {
+        return build(originName, destinationCities, forbiddenModes, List.of());
+    }
+
+    public MultiModalGraph build(String originName,
+                                 List<String> destinationCities,
+                                 List<String> forbiddenModes,
+                                 List<String> preferredModes) {
+        Set<String> preferredSet = normalizePreferredModes(preferredModes);
         List<String> nodes = new ArrayList<>();
         nodes.add(originName);
         for (String city : destinationCities) {
@@ -215,6 +223,26 @@ public class MultiModalGraphBuilder {
                             fromCity + "上门接送", toCity + "上门接送", charterMin, 10, minP, maxP));
                 }
 
+                // Strict preferredModes whitelist filter: when user explicitly specified transport mode(s)
+                // (e.g. "自驾" -> [DRIVE], "全程高铁" -> [HSR, INTERCITY]), strip all non-matching modes
+                // unless keeping them is required because no preferred mode is physically feasible on this leg.
+                if (!preferredSet.isEmpty()) {
+                    Map<String, TransportOption> filtered = new LinkedHashMap<>();
+                    for (Map.Entry<String, TransportOption> e : byMode.entrySet()) {
+                        String m = e.getKey();
+                        boolean match = preferredSet.contains(m)
+                                || (preferredSet.contains("DRIVE") && "FERRY".equals(m) && seaSeparated)
+                                || (preferredSet.contains("HSR") && "INTERCITY".equals(m));
+                        if (match) {
+                            filtered.put(m, e.getValue());
+                        }
+                    }
+                    if (!filtered.isEmpty()) {
+                        byMode.clear();
+                        byMode.putAll(filtered);
+                    }
+                }
+
                 // Safety net: ensure at least one feasible edge exists between any two cities
                 if (byMode.isEmpty()) {
                     String fallbackMode = seaSeparated ? "FLIGHT" : (bothHaveRail ? "HSR" : "BUS");
@@ -355,6 +383,19 @@ public class MultiModalGraphBuilder {
                 .geometryType("GREAT_CIRCLE")
                 .provider("HUB_GROUNDED_ESTIMATOR")
                 .build();
+    }
+
+    private Set<String> normalizePreferredModes(List<String> preferredModes) {
+        if (preferredModes == null || preferredModes.isEmpty()) {
+            return Set.of();
+        }
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        for (String raw : preferredModes) {
+            if (raw != null && !raw.isBlank()) {
+                set.add(TransportMode.fromCode(raw).code());
+            }
+        }
+        return set;
     }
 
     private boolean isAllowed(List<String> forbiddenModes, String mode) {

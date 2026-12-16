@@ -66,7 +66,10 @@ public class RegionRecommendSkill implements AgentSkill {
         // DB-First: 1) Province cities; 2) Tag-Graph discovery; 3) Origin reachability radius (self-drive / short trip); 4) Popular curated fallback
         String queryText = context.getLatestUserText() != null && !context.getLatestUserText().isBlank()
                 ? context.getLatestUserText() : region;
-        boolean isSelfDrive = queryText.contains("自驾") || queryText.contains("开车") || region.contains("自驾")
+        List<String> preferredModes = context.getMergedIntent().getPreferredModes() != null
+                ? context.getMergedIntent().getPreferredModes() : List.of();
+        boolean isSelfDrive = preferredModes.contains("DRIVE")
+                || queryText.contains("自驾") || queryText.contains("开车") || region.contains("自驾")
                 || (context.getMergedIntent().getForbiddenModes() != null
                 && context.getMergedIntent().getForbiddenModes().contains("FLIGHT")
                 && context.getMergedIntent().getForbiddenModes().contains("RAIL"));

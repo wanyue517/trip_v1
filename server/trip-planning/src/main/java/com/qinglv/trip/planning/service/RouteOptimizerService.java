@@ -66,9 +66,11 @@ public class RouteOptimizerService {
         int travelers = intent.getTravelers() != null ? intent.getTravelers() : 1;
         boolean roundTrip = "ROUND_TRIP".equals(intent.getReturnMode());
         List<String> forbidden = intent.getForbiddenModes() == null ? List.of() : intent.getForbiddenModes();
-        boolean allowFlight = !forbidden.contains("FLIGHT");
-        boolean allowRail = !forbidden.contains("RAIL");
-        boolean allowDrive = !forbidden.contains("DRIVE");
+        List<String> preferred = intent.getPreferredModes() == null ? List.of() : intent.getPreferredModes();
+        boolean allowFlight = !forbidden.contains("FLIGHT") && (preferred.isEmpty() || preferred.contains("FLIGHT"));
+        boolean allowRail = !forbidden.contains("RAIL") && !forbidden.contains("HSR")
+                && (preferred.isEmpty() || preferred.contains("HSR") || preferred.contains("INTERCITY") || preferred.contains("TRAIN"));
+        boolean allowDrive = !forbidden.contains("DRIVE") && (preferred.isEmpty() || preferred.contains("DRIVE"));
 
         List<PlanPayload> candidates = new ArrayList<>();
 
@@ -91,18 +93,17 @@ public class RouteOptimizerService {
             for (List<String> cityCombo : expandedProvinceRoutes) {
                 idx++;
                 // Solve multi-modal graph (jointly optimizes city visiting order + per-leg transport mode!)
-                List<SolvedMultiModalRoute> solvedList = solveMultiModalCandidates(originName, cityCombo, forbidden, roundTrip, idx == 1 ? 3 : 2);
+                List<SolvedMultiModalRoute> solvedList = solveMultiModalCandidates(originName, cityCombo, forbidden, preferred, roundTrip, idx == 1 ? 3 : 2);
                 for (SolvedMultiModalRoute solved : solvedList) {
                     candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
                 }
             }
-            applyUserTransportPreferenceBoost(candidates, intent);
             return pruneAndSort(candidates);
         }
 
         // 1. Primary Multi-Modal Graph Solver (Held-Karp State-Space DP + Pareto Frontier)
         // Jointly optimizes BOTH city visiting sequence AND per-leg transport mode (e.g. Flight + HSR + Sleeper mix)!
-        List<SolvedMultiModalRoute> solvedPrimary = solveMultiModalCandidates(originName, cleanedMustVisit, forbidden, roundTrip, 5);
+        List<SolvedMultiModalRoute> solvedPrimary = solveMultiModalCandidates(originName, cleanedMustVisit, forbidden, preferred, roundTrip, 5);
         for (SolvedMultiModalRoute solved : solvedPrimary) {
             candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
         }
@@ -117,7 +118,7 @@ public class RouteOptimizerService {
         if (cleanedMustVisit.size() <= 2 && !enRouteCities.isEmpty() && totalDays >= 4) {
             List<String> expanded = new ArrayList<>(cleanedMustVisit);
             expanded.add(enRouteCities.get(0).getName());
-            List<SolvedMultiModalRoute> solvedExpanded = solveMultiModalCandidates(originName, expanded, forbidden, roundTrip, 2);
+            List<SolvedMultiModalRoute> solvedExpanded = solveMultiModalCandidates(originName, expanded, forbidden, preferred, roundTrip, 2);
             for (SolvedMultiModalRoute solved : solvedExpanded) {
                 SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
                         "EN_ROUTE_" + solved.strategyCode(), "顺路串联", solved.budgetOptimized(),
@@ -131,7 +132,7 @@ public class RouteOptimizerService {
             List<String> loopCities = new ArrayList<>(cleanedMustVisit);
             loopCities.add(enRouteCities.get(0).getName());
             loopCities.add(enRouteCities.get(1).getName());
-            List<SolvedMultiModalRoute> solvedLoop = solveMultiModalCandidates(originName, loopCities, forbidden, roundTrip, 2);
+            List<SolvedMultiModalRoute> solvedLoop = solveMultiModalCandidates(originName, loopCities, forbidden, preferred, roundTrip, 2);
             for (SolvedMultiModalRoute solved : solvedLoop) {
                 SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
                         "REGIONAL_LOOP_" + solved.strategyCode(), "多城环线", solved.budgetOptimized(),
@@ -154,25 +155,7 @@ public class RouteOptimizerService {
             ));
         }
 
-        applyUserTransportPreferenceBoost(candidates, intent);
         return pruneAndSort(candidates);
-    }
-
-    private void applyUserTransportPreferenceBoost(List<PlanPayload> candidates, TravelIntent intent) {
-        if (candidates == null || candidates.isEmpty() || intent == null) {
-            return;
-        }
-        boolean preferDrive = intent.getInterests() != null && intent.getInterests().contains("自驾");
-        if (!preferDrive) {
-            return;
-        }
-        for (PlanPayload p : candidates) {
-            boolean allDrive = p.getLegs() != null && !p.getLegs().isEmpty()
-                    && p.getLegs().stream().allMatch(l -> "DRIVE".equalsIgnoreCase(l.getMode()) || "FERRY".equalsIgnoreCase(l.getMode()));
-            if ("SELF_DRIVE".equals(p.getStrategy()) || allDrive) {
-                p.setScore(p.getScore() + 18.0);
-            }
-        }
     }
 
     /**
@@ -182,12 +165,13 @@ public class RouteOptimizerService {
     private List<SolvedMultiModalRoute> solveMultiModalCandidates(String originName,
                                                                   List<String> destinations,
                                                                   List<String> forbiddenModes,
+                                                                  List<String> preferredModes,
                                                                   boolean roundTrip,
                                                                   int maxResults) {
         if (destinations == null || destinations.isEmpty()) {
             return List.of();
         }
-        MultiModalGraph graph = graphBuilder.build(originName, destinations, forbiddenModes);
+        MultiModalGraph graph = graphBuilder.build(originName, destinations, forbiddenModes, preferredModes);
         List<RouteObjectiveStrategy> sortedStrategies = objectiveStrategies.stream()
                 .sorted(Comparator.comparingInt(RouteObjectiveStrategy::priority))
                 .toList();

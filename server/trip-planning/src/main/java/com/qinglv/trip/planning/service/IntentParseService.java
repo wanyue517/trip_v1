@@ -96,20 +96,8 @@ public class IntentParseService {
             if (text.contains("环线") || text.contains("环岛") || text.contains("往返") || text.contains("来回")) {
                 intent.setReturnMode("ROUND_TRIP");
             }
-            // Explicit self-drive request (without asking for flight/HSR) forbids FLIGHT and records 自驾 preference
-            if ((text.contains("自驾") || text.contains("开车去"))
-                    && !text.contains("飞机") && !text.contains("直飞") && !text.contains("高铁") && !text.contains("落地租车")) {
-                List<String> forbidden = new ArrayList<>(intent.getForbiddenModes() == null ? List.of() : intent.getForbiddenModes());
-                if (!forbidden.contains("FLIGHT")) {
-                    forbidden.add("FLIGHT");
-                }
-                intent.setForbiddenModes(forbidden);
-                List<String> interests = new ArrayList<>(intent.getInterests() == null ? List.of() : intent.getInterests());
-                if (!interests.contains("自驾")) {
-                    interests.add("自驾");
-                }
-                intent.setInterests(interests);
-            }
+            // First-class transport whitelist (preferredModes): replaces ad-hoc blacklisting
+            applyPreferredTransportModes(intent, text);
             // Explicit date/holiday in the latest message ALWAYS overrides previous default dates,
             // but NEVER overwrites an explicit numeric day count (e.g. "周末3天" stays 3 days)
             boolean hasExplicitDays = DAYS_NUM_PATTERN.matcher(text).find();
@@ -126,6 +114,45 @@ public class IntentParseService {
 
         recalculateMissingAndAssumptions(intent);
         return intent;
+    }
+
+    private void applyPreferredTransportModes(TravelIntent intent, String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        if (text.contains("不限交通") || text.contains("交通不限") || text.contains("都可以") || text.contains("随便什么交通")) {
+            intent.setPreferredModes(new ArrayList<>());
+            return;
+        }
+        LinkedHashSet<String> detected = new LinkedHashSet<>();
+        if ((text.contains("自驾") || text.contains("开车去") || text.contains("自己开车"))
+                && !text.contains("不自驾") && !text.contains("不开车") && !text.contains("落地租车")) {
+            detected.add("DRIVE");
+        }
+        if ((text.contains("全程高铁") || text.contains("高铁为主") || text.contains("只坐高铁")
+                || text.contains("坐高铁") || text.contains("动车为主") || text.contains("换高铁") || text.contains("改高铁")
+                || text.contains("偏好高铁"))
+                && !text.contains("不坐高铁")) {
+            detected.add("HSR");
+            detected.add("INTERCITY");
+        }
+        if ((text.contains("包车") || text.contains("拼车")) && !text.contains("不包车")) {
+            detected.add("CHARTER");
+        }
+        if ((text.contains("直飞") || text.contains("坐飞机") || text.contains("换飞机") || text.contains("改飞") || text.contains("飞过去"))
+                && !text.contains("不坐飞机") && !text.contains("不要飞机")) {
+            detected.add("FLIGHT");
+        }
+        if ((text.contains("卧铺") || text.contains("绿皮") || text.contains("普通火车"))
+                && !text.contains("不坐火车")) {
+            detected.add("TRAIN");
+        }
+        if (!detected.isEmpty()) {
+            intent.setPreferredModes(new ArrayList<>(detected));
+            if (intent.getForbiddenModes() != null) {
+                intent.getForbiddenModes().removeAll(detected);
+            }
+        }
     }
 
     private void normalizeMustVisitToMasterCities(TravelIntent intent) {
@@ -592,7 +619,8 @@ public class IntentParseService {
                 .travelersAssumed(prev.getTravelersAssumed())
                 .budgetMax(prev.getBudgetMax())
                 .budgetScope(prev.getBudgetScope())
-                .forbiddenModes(new ArrayList<>(prev.getForbiddenModes()))
+                .forbiddenModes(new ArrayList<>(prev.getForbiddenModes() == null ? List.of() : prev.getForbiddenModes()))
+                .preferredModes(new ArrayList<>(prev.getPreferredModes() == null ? List.of() : prev.getPreferredModes()))
                 .pace(prev.getPace())
                 .interests(new ArrayList<>(prev.getInterests()))
                 .missingFields(new ArrayList<>(prev.getMissingFields()))
