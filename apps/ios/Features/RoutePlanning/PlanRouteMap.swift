@@ -127,19 +127,16 @@ struct PlanRouteMap: View {
             }
 
             ForEach(Array(plan.payload.nodes.enumerated()), id: \.element.id) { idx, node in
-                Annotation(node.name, coordinate: CLLocationCoordinate2D(latitude: node.latitude, longitude: node.longitude)) {
-                    VStack(spacing: 2) {
-                        Text("\(idx + 1). \(node.name)")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(node.source == "ai_recommended" ? AppColor.secondary : AppColor.primary)
-                            .clipShape(Capsule())
-                        Circle()
-                            .fill(node.source == "ai_recommended" ? AppColor.mintTeal : AppColor.skyBlue)
-                            .frame(width: 9, height: 9)
-                    }
+                Annotation("", coordinate: CLLocationCoordinate2D(latitude: node.latitude, longitude: node.longitude)) {
+                    Text("\(idx + 1)")
+                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(node.source == "ai_recommended" ? AppColor.secondary : AppColor.primary)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                        .shadow(color: AppColor.textPrimary.opacity(0.18), radius: 4, x: 0, y: 2)
+                        .accessibilityLabel("\(idx + 1). \(node.name)")
                 }
             }
         }
