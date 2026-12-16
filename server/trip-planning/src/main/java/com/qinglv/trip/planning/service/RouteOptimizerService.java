@@ -12,6 +12,7 @@ import com.qinglv.trip.planning.domain.model.PlanLeg;
 import com.qinglv.trip.planning.domain.model.PlanNode;
 import com.qinglv.trip.planning.domain.model.PlanPayload;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.quality.PlanQualityGateService;
 import com.qinglv.trip.planning.routing.HeldKarpMultiModalSolver;
 import com.qinglv.trip.planning.routing.MultiModalEdge;
 import com.qinglv.trip.planning.routing.MultiModalGraph;
@@ -51,6 +52,7 @@ public class RouteOptimizerService {
     private final List<RouteObjectiveStrategy> objectiveStrategies;
     private final CityDynamicHeatService cityDynamicHeatService;
     private final CorridorCityDiscoveryService corridorDiscoveryService;
+    private final PlanQualityGateService planQualityGateService;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
@@ -98,7 +100,7 @@ public class RouteOptimizerService {
                     candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
                 }
             }
-            return pruneAndSort(candidates);
+            return pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent));
         }
 
         // 1. Primary Multi-Modal Graph Solver (Held-Karp State-Space DP + Pareto Frontier)
@@ -155,7 +157,7 @@ public class RouteOptimizerService {
             ));
         }
 
-        return pruneAndSort(candidates);
+        return pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent));
     }
 
     /**
@@ -393,8 +395,11 @@ public class RouteOptimizerService {
         return switch (mode) {
             case "FLIGHT" -> "飞机";
             case "HSR" -> "高铁";
+            case "INTERCITY" -> "城际轨交";
             case "TRAIN" -> "火车";
             case "DRIVE" -> "自驾";
+            case "CHARTER" -> "包车";
+            case "FERRY" -> "轮渡";
             default -> "大巴";
         };
     }

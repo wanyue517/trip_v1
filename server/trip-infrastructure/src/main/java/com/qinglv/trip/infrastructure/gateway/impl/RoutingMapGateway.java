@@ -127,8 +127,8 @@ public class RoutingMapGateway implements MapGateway {
                 log.warn("Amap reverse geocode failed ({}), falling back to nearest city", ex.getMessage());
             }
         }
-        // Fallback: find nearest city in catalog
-        return mockMapGateway.listPopularCities().stream()
+        // Fallback: find nearest city across all DB cities in kb_city_profile
+        return mockMapGateway.listAllCities().stream()
                 .min((a, b) -> Double.compare(
                         Math.hypot(a.getLatitude() - latitude, a.getLongitude() - longitude),
                         Math.hypot(b.getLatitude() - latitude, b.getLongitude() - longitude)));

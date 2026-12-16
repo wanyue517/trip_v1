@@ -7,6 +7,7 @@ import com.qinglv.trip.infrastructure.model.TransportOption;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.fare.FareQuote;
 import com.qinglv.trip.planning.fare.RouteFareService;
+import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.service.CityHubService;
 import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.service.IntercityCorridorService;
@@ -57,6 +58,7 @@ public class MultiModalGraphBuilder {
     private final MapGateway mapGateway;
     private final RouteFareService routeFareService;
     private final IntercityCorridorService intercityCorridorService;
+    private final EntityGroundingService entityGroundingService;
 
     private record Coord(double lat, double lng) {
     }
@@ -470,6 +472,10 @@ public class MultiModalGraphBuilder {
     private Coord resolveCoord(String cityName, Optional<KbCityProfile> dbCity) {
         if (dbCity.isPresent() && dbCity.get().getLatitude() != null && dbCity.get().getLongitude() != null) {
             return new Coord(dbCity.get().getLatitude(), dbCity.get().getLongitude());
+        }
+        Optional<EntityGroundingService.GroundedCity> grounded = entityGroundingService.ground(cityName);
+        if (grounded.isPresent()) {
+            return new Coord(grounded.get().latitude(), grounded.get().longitude());
         }
         Optional<PlaceCandidate> mapPlace = mapGateway.findByNameOrCode(cityName);
         if (mapPlace.isPresent() && mapPlace.get().getLatitude() != 0.0) {

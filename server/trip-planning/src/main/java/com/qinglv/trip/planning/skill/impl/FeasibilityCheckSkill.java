@@ -41,6 +41,13 @@ public class FeasibilityCheckSkill implements AgentSkill {
         String reason = context.getConflictReason() != null
                 ? context.getConflictReason()
                 : "当前时间或预算与目的地跨度存在明显冲突，强行安排会大部分时间都在赶路。";
+        List<Map<String, String>> suggestions = (context.getConflictAlternatives() != null && !context.getConflictAlternatives().isEmpty())
+                ? context.getConflictAlternatives()
+                : List.of(
+                        Map.of("label", "仍然这样规划", "prompt", "我确定都想去，仍然按当前城市规划"),
+                        Map.of("label", "拉长到 6 天", "prompt", "把游玩天数拉长到6天重新规划"),
+                        Map.of("label", "改去高铁2小时周边", "prompt", "改去从出发地高铁2小时内可达的周边城市玩2天")
+                );
         List<AgentBlock> blocks = List.of(
                 AgentBlock.builder()
                         .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
@@ -50,11 +57,7 @@ public class FeasibilityCheckSkill implements AgentSkill {
                 AgentBlock.builder()
                         .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
                         .blockType("FOLLOWUP_SUGGESTIONS")
-                        .payload(Map.of("suggestions", List.of(
-                                Map.of("label", "仍然这样规划", "prompt", "我确定都想去，仍然按当前城市规划"),
-                                Map.of("label", "拉长到 6 天", "prompt", "把游玩天数拉长到6天重新规划"),
-                                Map.of("label", "改去高铁2小时周边", "prompt", "改去从出发地高铁2小时内可达的周边城市玩2天")
-                        )))
+                        .payload(Map.of("suggestions", suggestions))
                         .build()
         );
         return SkillResult.builder().blocks(blocks).summaryText(reason).build();

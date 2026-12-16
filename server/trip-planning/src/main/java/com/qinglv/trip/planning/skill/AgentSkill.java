@@ -45,6 +45,7 @@ public interface AgentSkill {
         private QueryDomain queryDomain;
         private List<String> compareCandidates;
         private String conflictReason;
+        private List<Map<String, String>> conflictAlternatives;
     }
 
     @Data

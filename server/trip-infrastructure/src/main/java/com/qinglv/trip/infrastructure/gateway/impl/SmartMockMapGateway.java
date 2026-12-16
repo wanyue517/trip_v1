@@ -2,9 +2,17 @@ package com.qinglv.trip.infrastructure.gateway.impl;
 
 import com.qinglv.trip.infrastructure.gateway.MapGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -12,66 +20,82 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+/**
+ * 100% DB-backed city catalog gateway powered by kb_city_profile (all 355 China cities).
+ * Zero hardcoded legacy 19/30-city Java maps.
+ */
+@Slf4j
 @Component
 public class SmartMockMapGateway implements MapGateway {
 
-    private final Map<String, PlaceCandidate> cityCatalog = new LinkedHashMap<>();
+    private static final long CACHE_TTL_SECONDS = 300;
 
-    public SmartMockMapGateway() {
-        register("420100", "武汉", "湖北省", "华中", 30.5928, 114.3055,
-                List.of("黄鹤楼", "东湖绿道", "粮道街过早"), List.of("美食", "历史", "江景"));
-        register("510100", "成都", "四川省", "西南", 30.5728, 104.0668,
-                List.of("大熊猫繁育研究基地", "人民公园茶馆", "锦里与宽窄巷子"), List.of("美食", "熊猫", "轻松", "人文"));
-        register("500100", "重庆", "重庆市", "西南", 29.5630, 106.5516,
-                List.of("洪崖洞夜景", "李子坝轻轨", "鹅岭二厂"), List.of("美食", "夜景", "摄影", "城市漫步"));
-        register("511100", "乐山", "四川省", "西南", 29.5521, 103.7656,
-                List.of("乐山大佛", "张公桥跷脚牛肉", "苏稽古镇"), List.of("美食", "历史", "顺路推荐", "自然"));
-        register("510181", "都江堰", "四川省", "西南", 30.9887, 103.6472,
-                List.of("都江堰水利工程", "青城山", "南桥蓝眼泪"), List.of("自然", "历史", "轻松"));
-        register("610100", "西安", "陕西省", "西北", 34.3416, 108.9398,
-                List.of("秦始皇兵马俑", "大唐不夜城", "西安城墙"), List.of("历史", "美食", "人文"));
-        register("320100", "南京", "江苏省", "华东", 32.0603, 118.7969,
-                List.of("中山陵", "夫子庙秦淮河", "老门东"), List.of("历史", "人文", "美食"));
-        register("320500", "苏州", "江苏省", "华东", 31.2989, 120.5853,
-                List.of("拙政园", "平江路", "苏州博物馆"), List.of("园林", "人文", "轻松", "摄影"));
-        register("330100", "杭州", "浙江省", "华东", 30.2741, 120.1551,
-                List.of("西湖十景", "灵隐寺", "龙井村"), List.of("自然", "轻松", "摄影"));
-        register("310100", "上海", "上海市", "华东", 31.2304, 121.4737,
-                List.of("外滩", "武康路", "豫园"), List.of("都市", "美食", "摄影"));
-        register("110100", "北京", "北京市", "华北", 39.9042, 116.4074,
-                List.of("故宫博物院", "颐和园", "什刹海"), List.of("历史", "人文", "亲子"));
-        register("430100", "长沙", "湖南省", "华中", 28.2282, 112.9388,
-                List.of("岳麓山", "橘子洲头", "坡子街"), List.of("美食", "夜景", "轻松"));
-        register("532900", "大理", "云南省", "西南", 25.6065, 100.2676,
-                List.of("洱海生态廊道", "大理古城", "喜洲古镇"), List.of("自然", "治愈", "摄影", "轻松"));
-        register("530700", "丽江", "云南省", "西南", 26.8550, 100.2277,
-                List.of("玉龙雪山", "丽江古城", "束河古镇"), List.of("自然", "摄影", "人文"));
-        register("530100", "昆明", "云南省", "西南", 25.0389, 102.7183,
-                List.of("滇池海埂", "翠湖公园", "斗南花市"), List.of("自然", "轻松", "美食"));
-        register("350200", "厦门", "福建省", "华东", 24.4798, 118.0894,
-                List.of("鼓浪屿", "环岛路", "沙坡尾"), List.of("海滨", "轻松", "美食", "摄影"));
-        register("440100", "广州", "广东省", "华南", 23.1291, 113.2644,
-                List.of("沙面岛", "永庆坊", "早茶文化"), List.of("美食", "人文", "轻松"));
-        register("321000", "扬州", "江苏省", "华东", 32.3942, 119.4129,
-                List.of("瘦西湖", "东关街", "个园"), List.of("美食", "园林", "顺路推荐", "轻松"));
-        register("420500", "宜昌", "湖北省", "华中", 30.6919, 111.2865,
-                List.of("三峡大坝", "三峡人家", "清江画廊"), List.of("自然", "顺路推荐"));
+    private final DataSource dataSource;
+    private volatile Map<String, PlaceCandidate> cityCatalog = Map.of();
+    private volatile Instant lastLoadedAt = Instant.EPOCH;
+
+    @Autowired(required = false)
+    public SmartMockMapGateway(DataSource dataSource) {
+        this.dataSource = dataSource;
     }
 
-    private void register(String code, String name, String province, String region,
-                          double lat, double lng, List<String> highlights, List<String> tags) {
-        cityCatalog.put(name, PlaceCandidate.builder()
-                .cityCode(code)
-                .name(name)
-                .province(province)
-                .region(region)
-                .latitude(lat)
-                .longitude(lng)
-                .crs("GCJ-02")
-                .source("OFFICIAL_CATALOG")
-                .highlights(highlights)
-                .tags(tags)
-                .build());
+    public SmartMockMapGateway() {
+        this.dataSource = null;
+    }
+
+    public synchronized void refreshCatalog() {
+        if (dataSource == null) {
+            return;
+        }
+        String sql = "SELECT city_code, adcode, city_name, province, region, latitude, longitude, intro, popular_score "
+                + "FROM kb_city_profile WHERE enabled = TRUE ORDER BY popular_score DESC, city_name ASC";
+        Map<String, PlaceCandidate> loaded = new LinkedHashMap<>();
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String name = rs.getString("city_name");
+                if (name == null || name.isBlank()) continue;
+                String code = rs.getString("adcode");
+                if (code == null || code.isBlank()) {
+                    code = rs.getString("city_code");
+                }
+                double lat = rs.getDouble("latitude");
+                double lng = rs.getDouble("longitude");
+                String province = rs.getString("province");
+                String region = rs.getString("region");
+                String intro = rs.getString("intro");
+                loaded.put(name, PlaceCandidate.builder()
+                        .cityCode(code != null ? code : "")
+                        .name(name)
+                        .province(province != null ? province : "")
+                        .region(region != null ? region : "")
+                        .latitude(lat)
+                        .longitude(lng)
+                        .crs("GCJ-02")
+                        .source("DB_CITY_MASTER")
+                        .highlights(intro != null && !intro.isBlank() ? List.of(intro) : List.of())
+                        .tags(region != null && !region.isBlank() ? List.of(region) : List.of())
+                        .build());
+            }
+            if (!loaded.isEmpty()) {
+                this.cityCatalog = loaded;
+                this.lastLoadedAt = Instant.now();
+            }
+        } catch (Exception ex) {
+            log.debug("DB city catalog load skipped (table may not be migrated yet): {}", ex.getMessage());
+        }
+    }
+
+    private Map<String, PlaceCandidate> catalog() {
+        if (cityCatalog.isEmpty() || Instant.now().isAfter(lastLoadedAt.plusSeconds(CACHE_TTL_SECONDS))) {
+            refreshCatalog();
+        }
+        return cityCatalog;
+    }
+
+    public List<PlaceCandidate> listAllCities() {
+        return new ArrayList<>(catalog().values());
     }
 
     @Override
@@ -81,10 +105,10 @@ public class SmartMockMapGateway implements MapGateway {
         }
         String normalized = keyword.trim().toLowerCase(Locale.ROOT);
         List<PlaceCandidate> result = new ArrayList<>();
-        for (PlaceCandidate candidate : cityCatalog.values()) {
+        for (PlaceCandidate candidate : catalog().values()) {
             if (candidate.getName().toLowerCase(Locale.ROOT).contains(normalized)
                     || candidate.getProvince().toLowerCase(Locale.ROOT).contains(normalized)
-                    || candidate.getCityCode().equals(normalized)) {
+                    || candidate.getCityCode().equalsIgnoreCase(normalized)) {
                 result.add(candidate);
             }
         }
@@ -96,57 +120,61 @@ public class SmartMockMapGateway implements MapGateway {
         if (query == null || query.isBlank()) {
             return Optional.empty();
         }
+        Map<String, PlaceCandidate> map = catalog();
         String cleaned = query.trim().replace("市", "");
-        if (cityCatalog.containsKey(cleaned)) {
-            return Optional.of(cityCatalog.get(cleaned));
+        if (map.containsKey(cleaned)) {
+            return Optional.of(map.get(cleaned));
         }
-        return cityCatalog.values().stream()
-                .filter(c -> c.getCityCode().equals(cleaned) || c.getName().contains(cleaned))
+        return map.values().stream()
+                .filter(c -> c.getCityCode().equalsIgnoreCase(cleaned)
+                        || c.getName().equals(cleaned)
+                        || (cleaned.length() >= 2 && c.getName().contains(cleaned)))
                 .findFirst();
     }
 
     @Override
     public List<PlaceCandidate> listPopularCities() {
-        List<String> popular = List.of("武汉", "成都", "重庆", "西安", "北京", "上海", "南京", "苏州", "杭州", "长沙", "大理", "厦门");
-        List<PlaceCandidate> out = new ArrayList<>();
-        for (String name : popular) {
-            PlaceCandidate c = cityCatalog.get(name);
-            if (c != null) {
-                out.add(c);
-            }
-        }
-        return out;
+        List<PlaceCandidate> all = new ArrayList<>(catalog().values());
+        return all.subList(0, Math.min(16, all.size()));
     }
 
     @Override
     public List<PlaceCandidate> findEnRouteCandidates(String fromCity, String toCity, List<String> excludedCities) {
-        Set<String> excluded = excludedCities == null ? Set.of() : Set.copyOf(excludedCities);
-        List<String> candidateNames = new ArrayList<>();
-        if ((eq(fromCity, "成都") && eq(toCity, "重庆")) || (eq(fromCity, "重庆") && eq(toCity, "成都"))) {
-            candidateNames.add("乐山");
-            candidateNames.add("都江堰");
-        } else if ((eq(fromCity, "武汉") && eq(toCity, "成都")) || (eq(fromCity, "武汉") && eq(toCity, "重庆"))) {
-            candidateNames.add("宜昌");
-        } else if ((eq(fromCity, "南京") && eq(toCity, "苏州")) || (eq(fromCity, "南京") && eq(toCity, "上海"))) {
-            candidateNames.add("扬州");
-        } else if ((eq(fromCity, "昆明") && eq(toCity, "丽江")) || (eq(fromCity, "丽江") && eq(toCity, "昆明"))) {
-            candidateNames.add("大理");
-        } else if (eq(toCity, "成都")) {
-            candidateNames.add("乐山");
+        Optional<PlaceCandidate> fromOpt = findByNameOrCode(fromCity);
+        Optional<PlaceCandidate> toOpt = findByNameOrCode(toCity);
+        if (fromOpt.isEmpty() || toOpt.isEmpty()) {
+            return List.of();
         }
-        List<PlaceCandidate> result = new ArrayList<>();
-        for (String name : candidateNames) {
-            if (!excluded.contains(name) && !eq(name, fromCity) && !eq(name, toCity)) {
-                PlaceCandidate place = cityCatalog.get(name);
-                if (place != null) {
-                    result.add(place);
-                }
+        PlaceCandidate from = fromOpt.get();
+        PlaceCandidate to = toOpt.get();
+        Set<String> excluded = excludedCities == null ? Set.of() : Set.copyOf(excludedCities);
+        double direct = haversineKm(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
+        if (direct < 120.0) {
+            return List.of();
+        }
+        record Scored(PlaceCandidate city, double detourKm) {}
+        List<Scored> matches = new ArrayList<>();
+        for (PlaceCandidate c : catalog().values()) {
+            if (c.getName().equals(from.getName()) || c.getName().equals(to.getName())) continue;
+            if (excluded.contains(c.getName())) continue;
+            double d1 = haversineKm(from.getLatitude(), from.getLongitude(), c.getLatitude(), c.getLongitude());
+            double d2 = haversineKm(c.getLatitude(), c.getLongitude(), to.getLatitude(), to.getLongitude());
+            double detour = (d1 + d2) - direct;
+            if (d1 >= 60.0 && d2 >= 60.0 && detour <= Math.max(120.0, direct * 0.25)) {
+                matches.add(new Scored(c, detour));
             }
         }
-        return result;
+        matches.sort(Comparator.comparingDouble(Scored::detourKm));
+        return matches.stream().limit(4).map(Scored::city).toList();
     }
 
-    private boolean eq(String a, String b) {
-        return a != null && b != null && a.replace("市", "").equals(b.replace("市", ""));
+    private double haversineKm(double lat1, double lon1, double lat2, double lon2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 }

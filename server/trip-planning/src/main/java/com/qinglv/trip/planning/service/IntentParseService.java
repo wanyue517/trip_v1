@@ -7,6 +7,7 @@ import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
 import com.qinglv.trip.planning.mapper.CityPoiHeatMapper;
+import com.qinglv.trip.planning.quality.EntityGroundingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -68,6 +69,7 @@ public class IntentParseService {
     private final ModelGateway modelGateway;
     private final CityMasterService cityMasterService;
     private final CityPoiHeatMapper cityPoiHeatMapper;
+    private final EntityGroundingService entityGroundingService;
     private final ChineseDateHolidayResolver holidayResolver;
     private final ObjectMapper objectMapper;
 
@@ -79,19 +81,43 @@ public class IntentParseService {
         }
 
         if (text != null && !text.isBlank()) {
-            boolean llmApplied = tryApplyLlmExtraction(intent, text);
-            if (!llmApplied || intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
-                applyNaturalLanguage(intent, text);
-            }
-            // Apply un-forbid & un-exclude rules even when LLM extraction succeeded
+            boolean isFreshPlanningTurn = previous == null
+                    || previous.getMustVisit() == null
+                    || previous.getMustVisit().isEmpty();
+
+            // Deterministic Rule Fast-Path: run grounded rule parser first
+            applyNaturalLanguage(intent, text);
             applyModeUnforbidAndCityUnexclude(intent, text);
-            // Reverse POI-to-city lookup (e.g. "想去小西天玩3天" -> "临汾")
             if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
                 resolveCityFromMentionedPoi(intent, text);
             }
-            // Fold scenic spots / county-level cities in mustVisit into canonical kb_city_profile cities
-            // (e.g. "敦煌"->"酒泉", "平遥"->"晋中", "茶卡盐湖"->"海西", "四姑娘山"->"阿坝") & deduplicate
             normalizeMustVisitToMasterCities(intent);
+
+            boolean fastPathSatisfied = isFreshPlanningTurn
+                    && intent.getOrigin() != null && !intent.getOrigin().isBlank()
+                    && intent.getDays() != null && intent.getDays() > 0
+                    && intent.getMustVisit() != null && !intent.getMustVisit().isEmpty()
+                    && !hasAmbiguousMultiTurnMarkers(text);
+
+            if (!fastPathSatisfied) {
+                boolean llmApplied = tryApplyLlmExtraction(intent, text);
+                if (!llmApplied || intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
+                    applyNaturalLanguage(intent, text);
+                }
+                applyModeUnforbidAndCityUnexclude(intent, text);
+                if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
+                    resolveCityFromMentionedPoi(intent, text);
+                }
+                normalizeMustVisitToMasterCities(intent);
+            } else {
+                com.qinglv.trip.common.trace.AiTraceContext.recordSpan(
+                        "INTENT", "RuleFastPath", text,
+                        "规则直通解析命中（跳过LLM）: origin=" + intent.getOrigin()
+                                + ", mustVisit=" + intent.getMustVisit()
+                                + ", days=" + intent.getDays(),
+                        "OK", 0);
+            }
+
             // Loop / ring-route keywords automatically set ROUND_TRIP
             if (text.contains("环线") || text.contains("环岛") || text.contains("往返") || text.contains("来回")) {
                 intent.setReturnMode("ROUND_TRIP");
@@ -172,16 +198,10 @@ public class IntentParseService {
         for (String raw : intent.getMustVisit()) {
             if (raw == null || raw.isBlank()) continue;
             String trimmed = raw.trim();
-            Optional<String> canonical = cityMasterService.resolveCanonicalCityName(trimmed);
-            if (canonical.isEmpty() && trimmed.length() >= 2) {
-                String byPoi = cityPoiHeatMapper.findCityNameByPoiKeyword(trimmed);
-                if (byPoi != null && !byPoi.isBlank()) {
-                    canonical = Optional.of(byPoi);
-                }
-            }
-            if (canonical.isPresent()) {
-                String city = canonical.get();
-                if (!city.equals(trimmed)) {
+            Optional<EntityGroundingService.GroundedCity> grounded = entityGroundingService.ground(trimmed);
+            if (grounded.isPresent()) {
+                String city = grounded.get().cityName();
+                if (grounded.get().foldedFromLandmark()) {
                     interests.add(trimmed); // preserve landmark/county preference for POI scoring
                 }
                 if (normOrigin == null || !city.equals(normOrigin)) {
@@ -196,6 +216,11 @@ public class IntentParseService {
         }
         intent.setMustVisit(new ArrayList<>(normalizedCities));
         intent.setInterests(new ArrayList<>(interests));
+    }
+
+    private boolean hasAmbiguousMultiTurnMarkers(String text) {
+        return text.contains("或者") || text.contains("还是去") || text.contains("换成")
+                || text.contains("替换") || text.contains("顺便") || text.contains("尽量");
     }
 
     public void applyDefaultOriginFromLocation(TravelIntent intent, String currentCity) {
