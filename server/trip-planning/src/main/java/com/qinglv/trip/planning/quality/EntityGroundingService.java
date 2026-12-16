@@ -7,15 +7,22 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Single authoritative DB-First entity grounding gateway.
- * Resolves prefecture cities, county-level cities, composite names, and landmark POIs
- * strictly against kb_city_profile and kb_city_guide_entry — NEVER silently falling back to Xi'an coordinates.
+ * Single authoritative DB-First Dual-Level Entity Grounding Gateway.
+ * Supports two node levels anchored to kb_city_profile:
+ * - CITY: prefecture-level hub city from kb_city_profile
+ * - SCENIC_ANCHOR: independent major scenic destination (is_route_anchor = 1)
+ *   carrying its own coordinates while anchored to parentCityName (city_id).
+ * NEVER silently falls back to Xi'an coordinates.
  */
 @Service
 @RequiredArgsConstructor
 public class EntityGroundingService {
+
+    private static final Pattern BRACKET_SUFFIX = Pattern.compile("^([^()（）]+)[(（]([^()（）]+)[)）]$");
 
     private final CityMasterService cityMasterService;
     private final CityPoiHeatMapper cityPoiHeatMapper;
@@ -32,14 +39,106 @@ public class EntityGroundingService {
     ) {
     }
 
+    public record GroundedStop(
+            String nodeType,
+            String displayName,
+            String rawName,
+            String parentCityName,
+            Long cityId,
+            String province,
+            double latitude,
+            double longitude
+    ) {
+        public boolean isScenicAnchor() {
+            return "SCENIC_ANCHOR".equals(nodeType);
+        }
+    }
+
+    /**
+     * Resolves a stop token into either a SCENIC_ANCHOR (e.g. "华山(渭南)", "郎木寺(甘南)")
+     * or a CITY (e.g. "天水", "兰州").
+     */
+    public Optional<GroundedStop> groundStop(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = rawToken.trim();
+        String coreName = trimmed;
+        String bracketHint = null;
+        Matcher m = BRACKET_SUFFIX.matcher(trimmed);
+        if (m.matches()) {
+            coreName = m.group(1).trim();
+            bracketHint = m.group(2).trim();
+        }
+
+        // 1. Check independent SCENIC_ANCHOR first (e.g. 华山, 拉卜楞寺, 郎木寺, 若尔盖, 九寨沟, 稻城亚丁)
+        if (coreName.length() >= 2) {
+            CityPoiHeatMapper.ScenicAnchorRow anchor = cityPoiHeatMapper.findRouteAnchorByKeyword(coreName);
+            if (anchor != null && anchor.getCityName() != null) {
+                Optional<KbCityProfile> parentProfile = cityMasterService.findByName(anchor.getCityName());
+                double lat = anchor.getLatitude() != null
+                        ? anchor.getLatitude()
+                        : parentProfile.map(KbCityProfile::getLatitude).orElse(0.0);
+                double lng = anchor.getLongitude() != null
+                        ? anchor.getLongitude()
+                        : parentProfile.map(KbCityProfile::getLongitude).orElse(0.0);
+                if (lat != 0.0 && lng != 0.0) {
+                    String shortName = anchor.getAnchorName() != null && !anchor.getAnchorName().isBlank()
+                            ? anchor.getAnchorName().trim() : coreName;
+                    String parentCity = anchor.getCityName().trim();
+                    String display = shortName.contains(parentCity)
+                            ? shortName
+                            : shortName + "(" + parentCity + ")";
+                    return Optional.of(new GroundedStop(
+                            "SCENIC_ANCHOR",
+                            display,
+                            shortName,
+                            parentCity,
+                            anchor.getCityId() != null ? anchor.getCityId() : parentProfile.map(KbCityProfile::getId).orElse(null),
+                            parentProfile.map(KbCityProfile::getProvince).orElse("中国"),
+                            lat,
+                            lng
+                    ));
+                }
+            }
+        }
+
+        // 2. Fallback to prefecture-level CITY grounding
+        Optional<GroundedCity> cityOpt = ground(coreName);
+        if (cityOpt.isEmpty() && bracketHint != null) {
+            cityOpt = ground(bracketHint);
+        }
+        return cityOpt.map(c -> new GroundedStop(
+                "CITY",
+                c.cityName(),
+                c.cityName(),
+                c.cityName(),
+                c.cityId(),
+                c.province(),
+                c.latitude(),
+                c.longitude()
+        ));
+    }
+
     public Optional<GroundedCity> ground(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             return Optional.empty();
         }
         String trimmed = rawToken.trim();
-        Optional<String> canonical = cityMasterService.resolveCanonicalCityName(trimmed);
-        if (canonical.isEmpty() && trimmed.length() >= 2) {
-            String byPoi = cityPoiHeatMapper.findCityNameByPoiKeyword(trimmed);
+        String coreName = trimmed;
+        String bracketHint = null;
+        Matcher m = BRACKET_SUFFIX.matcher(trimmed);
+        if (m.matches()) {
+            coreName = m.group(1).trim();
+            bracketHint = m.group(2).trim();
+        }
+
+        Optional<String> canonical = cityMasterService.resolveCanonicalCityName(coreName);
+        if (canonical.isEmpty() && bracketHint != null) {
+            canonical = cityMasterService.resolveCanonicalCityName(bracketHint);
+        }
+        if (canonical.isEmpty() && coreName.length() >= 2) {
+            String byPoi = cityPoiHeatMapper.findCityNameByPoiKeyword(coreName);
             if (byPoi != null && !byPoi.isBlank()) {
                 canonical = Optional.of(byPoi);
             }
@@ -52,7 +151,7 @@ public class EntityGroundingService {
             return Optional.empty();
         }
         KbCityProfile c = profileOpt.get();
-        boolean folded = !c.getCityName().equals(trimmed.replace("市", ""));
+        boolean folded = !c.getCityName().equals(coreName.replace("市", ""));
         return Optional.of(new GroundedCity(
                 c.getId(),
                 c.getCityName(),

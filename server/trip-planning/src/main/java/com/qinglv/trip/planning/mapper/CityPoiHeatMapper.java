@@ -165,4 +165,71 @@ public interface CityPoiHeatMapper {
               AND (r.valid_until IS NULL OR r.valid_until >= CURRENT_DATE)
             """)
     List<PoiHeatRow> findActivePoiHeatRowsByCity(@Param("cityId") Long cityId);
+
+    class ScenicAnchorRow {
+        private Long poiId;
+        private Long cityId;
+        private String cityName;
+        private String anchorName;
+        private String title;
+        private Double latitude;
+        private Double longitude;
+        private BigDecimal baseScore;
+
+        public Long getPoiId() { return poiId; }
+        public void setPoiId(Long poiId) { this.poiId = poiId; }
+        public Long getCityId() { return cityId; }
+        public void setCityId(Long cityId) { this.cityId = cityId; }
+        public String getCityName() { return cityName; }
+        public void setCityName(String cityName) { this.cityName = cityName; }
+        public String getAnchorName() { return anchorName; }
+        public void setAnchorName(String anchorName) { this.anchorName = anchorName; }
+        public String getTitle() { return title; }
+        public void setTitle(String title) { this.title = title; }
+        public Double getLatitude() { return latitude; }
+        public void setLatitude(Double latitude) { this.latitude = latitude; }
+        public Double getLongitude() { return longitude; }
+        public void setLongitude(Double longitude) { this.longitude = longitude; }
+        public BigDecimal getBaseScore() { return baseScore; }
+        public void setBaseScore(BigDecimal baseScore) { this.baseScore = baseScore; }
+    }
+
+    @Select("""
+            SELECT e.id AS poiId,
+                   e.city_id AS cityId,
+                   e.city_name AS cityName,
+                   COALESCE(NULLIF(e.anchor_name, ''), e.title) AS anchorName,
+                   e.title AS title,
+                   e.latitude AS latitude,
+                   e.longitude AS longitude,
+                   e.base_score AS baseScore
+            FROM kb_city_guide_entry e
+            WHERE e.enabled = TRUE
+              AND e.is_route_anchor = 1
+              AND (e.anchor_name = #{kw}
+                   OR e.anchor_name LIKE CONCAT('%', #{kw}, '%')
+                   OR e.title LIKE CONCAT('%', #{kw}, '%'))
+            ORDER BY CASE WHEN e.anchor_name = #{kw} THEN 0
+                          WHEN e.anchor_name LIKE CONCAT('%', #{kw}, '%') THEN 1
+                          ELSE 2 END,
+                     e.base_score DESC
+            LIMIT 1
+            """)
+    ScenicAnchorRow findRouteAnchorByKeyword(@Param("kw") String kw);
+
+    @Select("""
+            SELECT e.id AS poiId,
+                   e.city_id AS cityId,
+                   e.city_name AS cityName,
+                   COALESCE(NULLIF(e.anchor_name, ''), e.title) AS anchorName,
+                   e.title AS title,
+                   e.latitude AS latitude,
+                   e.longitude AS longitude,
+                   e.base_score AS baseScore
+            FROM kb_city_guide_entry e
+            WHERE e.enabled = TRUE
+              AND e.is_route_anchor = 1
+            ORDER BY e.base_score DESC
+            """)
+    List<ScenicAnchorRow> findAllRouteAnchors();
 }

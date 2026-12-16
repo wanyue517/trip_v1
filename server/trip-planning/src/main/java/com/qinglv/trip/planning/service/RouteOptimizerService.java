@@ -12,6 +12,7 @@ import com.qinglv.trip.planning.domain.model.PlanLeg;
 import com.qinglv.trip.planning.domain.model.PlanNode;
 import com.qinglv.trip.planning.domain.model.PlanPayload;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.quality.PlanQualityGateService;
 import com.qinglv.trip.planning.routing.HeldKarpMultiModalSolver;
 import com.qinglv.trip.planning.routing.MultiModalEdge;
@@ -52,6 +53,7 @@ public class RouteOptimizerService {
     private final List<RouteObjectiveStrategy> objectiveStrategies;
     private final CityDynamicHeatService cityDynamicHeatService;
     private final CorridorCityDiscoveryService corridorDiscoveryService;
+    private final EntityGroundingService entityGroundingService;
     private final PlanQualityGateService planQualityGateService;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
@@ -281,7 +283,8 @@ public class RouteOptimizerService {
 
         for (PlanNode n : nodes) {
             if (!"VISIT".equals(n.getRole())) continue;
-            KbCityCostProfile cost = intelligenceService.getOrDefaultCostProfile(n.getName());
+            String cityKey = (n.getParentCityName() != null && !n.getParentCityName().isBlank()) ? n.getParentCityName() : n.getName();
+            KbCityCostProfile cost = intelligenceService.getOrDefaultCostProfile(cityKey);
             int nights = Math.max(0, n.getStayNights());
             int paidNights = nights;
             if (remainingSleeperCredit > 0 && paidNights > 0) {
@@ -298,7 +301,7 @@ public class RouteOptimizerService {
             foodMin = foodMin.add(dailyMin.multiply(BigDecimal.valueOf((long) stayDays * travelers)));
             foodMax = foodMax.add(dailyMax.multiply(BigDecimal.valueOf((long) stayDays * travelers)));
 
-            for (KbDynamicAdvisory adv : intelligenceService.findActiveAdvisories(n.getName(), refDate)) {
+            for (KbDynamicAdvisory adv : intelligenceService.findActiveAdvisories(cityKey, refDate)) {
                 advisoryPenaltyTotal += (adv.getScorePenalty() != null ? adv.getScorePenalty() : 20);
                 warnings.add("【动态提示】" + adv.getTargetName() + "：" + adv.getSummary());
             }
@@ -1086,6 +1089,34 @@ public class RouteOptimizerService {
 
     private PlanNode toPlanNode(String key, String cityName, String role, String source,
                                 boolean required, int stayNights, String recReason) {
+        Optional<EntityGroundingService.GroundedStop> stopOpt = entityGroundingService.groundStop(cityName);
+        if (stopOpt.isPresent() && stopOpt.get().isScenicAnchor()) {
+            EntityGroundingService.GroundedStop stop = stopOpt.get();
+            Optional<KbCityProfile> parentProf = cityMasterService.findByName(stop.parentCityName());
+            String coverImageUrl = parentProf.map(KbCityProfile::getCoverImageUrl)
+                    .filter(u -> u != null && !u.isBlank()).orElse(null);
+            List<String> highlights = ("ORIGIN".equals(role) || "RETURN".equals(role))
+                    ? List.of()
+                    : List.of(stop.rawName() + "核心景区", stop.parentCityName() + "特色风光");
+            return PlanNode.builder()
+                    .key(key)
+                    .cityCode(parentProf.map(KbCityProfile::getCityCode).orElse("ANCHOR-" + Math.abs(stop.rawName().hashCode() % 900000)))
+                    .name(stop.displayName())
+                    .nodeType("SCENIC_ANCHOR")
+                    .parentCityName(stop.parentCityName())
+                    .province(stop.province())
+                    .role(role)
+                    .source(source)
+                    .required(required)
+                    .stayNights(stayNights)
+                    .latitude(stop.latitude())
+                    .longitude(stop.longitude())
+                    .crs("GCJ02")
+                    .highlights(highlights)
+                    .recommendationReason(recReason)
+                    .coverImageUrl(coverImageUrl)
+                    .build();
+        }
         PlaceCandidate p = cityMasterService.findByName(cityName)
                 .filter(c -> c.getLatitude() != null && c.getLongitude() != null)
                 .map(c -> PlaceCandidate.builder()
@@ -1124,6 +1155,8 @@ public class RouteOptimizerService {
                 .key(key)
                 .cityCode(p.getCityCode())
                 .name(p.getName())
+                .nodeType("CITY")
+                .parentCityName(p.getName())
                 .province(p.getProvince())
                 .role(role)
                 .source(source)

@@ -269,4 +269,35 @@ class GoldenTravelBenchmarkTest {
         assertThat(blocksJson).contains("FOLLOWUP_SUGGESTIONS");
         assertThat(blocksJson).contains("自驾");
     }
+
+    @Test
+    void category8_dualLevelScenicAnchorAndDbClassicRouteCoreference() throws Exception {
+        // 8a. "西安附近的自驾环线" must route to DB-backed REGION_RECOMMEND_LIST (never free-text LLM invention)
+        MvcResult loginRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"linxia\",\"password\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = objectMapper.readTree(loginRes.getResponse().getContentAsString())
+                .path("data").path("accessToken").asText();
+
+        MvcResult convRes = mockMvc.perform(post("/api/v1/ai/conversations")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"黄金用例-双级节点与经典环线衔接\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String convId = objectMapper.readTree(convRes.getResponse().getContentAsString())
+                .path("data").path("conversationId").asText();
+
+        MvcResult turn1 = mockMvc.perform(post("/api/v1/ai/conversations/" + convId + "/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"西安附近的自驾环线\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String t1Blocks = objectMapper.readTree(turn1.getResponse().getContentAsString())
+                .path("data").path("assistantMessage").path("blocks").toString();
+        assertThat(t1Blocks).contains("REGION_RECOMMEND_LIST");
+    }
 }

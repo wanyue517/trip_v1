@@ -82,10 +82,18 @@ public class MultiModalGraphBuilder {
         int n = nodes.size();
         List<Coord> coords = new ArrayList<>(n);
         List<KbCityProfile> profiles = new ArrayList<>(n);
-        for (String city : nodes) {
-            Optional<KbCityProfile> prof = cityMasterService.findByName(city);
+        List<String> hubCityNames = new ArrayList<>(n);
+        for (String stop : nodes) {
+            Optional<EntityGroundingService.GroundedStop> grounded = entityGroundingService.groundStop(stop);
+            String parentCity = grounded.map(EntityGroundingService.GroundedStop::parentCityName).orElse(stop);
+            hubCityNames.add(parentCity);
+            Optional<KbCityProfile> prof = cityMasterService.findByName(parentCity);
             profiles.add(prof.orElse(null));
-            coords.add(resolveCoord(city, prof));
+            if (grounded.isPresent()) {
+                coords.add(new Coord(grounded.get().latitude(), grounded.get().longitude()));
+            } else {
+                coords.add(resolveCoord(stop, prof));
+            }
         }
 
         List<List<List<MultiModalEdge>>> adj = new ArrayList<>(n);
@@ -104,8 +112,10 @@ public class MultiModalGraphBuilder {
         for (int u = 0; u < n; u++) {
             for (int v = 0; v < n; v++) {
                 if (u == v) continue;
-                String fromCity = nodes.get(u);
-                String toCity = nodes.get(v);
+                String fromCity = hubCityNames.get(u);
+                String toCity = hubCityNames.get(v);
+                String fromLabel = nodes.get(u);
+                String toLabel = nodes.get(v);
                 double distKm = haversineKm(coords.get(u).lat(), coords.get(u).lng(), coords.get(v).lat(), coords.get(v).lng());
 
                 boolean fromHasDbHubs = cityHubService.hasAnyDbHub(fromCity);
@@ -292,7 +302,7 @@ public class MultiModalGraphBuilder {
                     double fatigue = computeFatigue(mode, transitMin, accessMin, distKm);
 
                     MultiModalEdge edge = new MultiModalEdge(
-                            u, v, fromCity, toCity, mode, opt, fromHub, toHub,
+                            u, v, fromLabel, toLabel, mode, opt, fromHub, toHub,
                             distKm, doorToDoorMin, doorToDoorCost, effectiveCost, fatigue, overnightSleeper
                     );
                     parallelEdges.add(edge);

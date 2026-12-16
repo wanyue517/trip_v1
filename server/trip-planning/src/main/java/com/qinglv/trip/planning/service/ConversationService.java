@@ -19,6 +19,7 @@ import com.qinglv.trip.planning.dto.SendMessageRequest;
 import com.qinglv.trip.planning.mapper.AiConversationMapper;
 import com.qinglv.trip.planning.mapper.AiMessageMapper;
 import com.qinglv.trip.planning.mapper.IntentSnapshotMapper;
+import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.skill.AgentSkill;
 import com.qinglv.trip.planning.strategy.IntentStrategyDispatcher;
 import com.qinglv.trip.planning.vo.AgentMessageVO;
@@ -48,6 +49,7 @@ public class ConversationService {
     private final PlanningConvert planningConvert;
     private final IntentStrategyDispatcher strategyDispatcher;
     private final AiTraceService aiTraceService;
+    private final EntityGroundingService entityGroundingService;
     private final ModelGateway modelGateway;
     private final JsonCodec jsonCodec;
 
@@ -306,20 +308,9 @@ public class ConversationService {
     }
 
     private Map<String, Object> resolveCoreferenceWidgetResponse(Long conversationId, String text, Map<String, Object> existing) {
-        if ((existing != null && !existing.isEmpty()) || text == null || text.isBlank()) {
+        if ((existing != null && !existing.isEmpty()) || text == null || text.isBlank() || text.contains("方案")) {
             return existing;
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:选|按|去|看)?第\\s*([1-9一二三四])\\s*(?:个|组|条|套)?(?:方向|组合|路线)?").matcher(text);
-        if (!m.find() || text.contains("方案")) {
-            return existing;
-        }
-        int targetIdx = switch (m.group(1)) {
-            case "一" -> 1;
-            case "二" -> 2;
-            case "三" -> 3;
-            case "四" -> 4;
-            default -> Integer.parseInt(m.group(1));
-        };
         AiMessage lastAssistant = messageMapper.selectOne(new LambdaQueryWrapper<AiMessage>()
                 .eq(AiMessage::getConversationId, conversationId)
                 .eq(AiMessage::getRole, "ASSISTANT")
@@ -330,17 +321,60 @@ public class ConversationService {
         }
         try {
             List<AgentBlock> blocks = jsonCodec.fromJson(lastAssistant.getBlocksJson(), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+
+            // 1. Match against structured REGION_RECOMMEND_LIST (by ordinal "第N条" OR by name/region keyword like "甘南这一条" / "秦岭线")
+            java.util.regex.Matcher ordMatcher = java.util.regex.Pattern.compile("(?:选|按|去|看|走)?第\\s*([1-9一二三四])\\s*(?:个|组|条|套)?(?:方向|组合|路线)?").matcher(text);
+            int targetIdx = -1;
+            if (ordMatcher.find()) {
+                targetIdx = switch (ordMatcher.group(1)) {
+                    case "一" -> 1;
+                    case "二" -> 2;
+                    case "三" -> 3;
+                    case "四" -> 4;
+                    default -> Integer.parseInt(ordMatcher.group(1));
+                };
+            }
+            boolean looksLikeRouteSelection = targetIdx > 0
+                    || text.contains("这一条") || text.contains("那一条") || text.contains("这个方向")
+                    || text.contains("这条") || text.contains("那条") || text.contains("按")
+                    || text.contains("就走") || text.contains("想走") || text.contains("规划一下");
+
             for (AgentBlock b : blocks) {
                 if ("REGION_RECOMMEND_LIST".equals(b.getBlockType()) && b.getPayload() != null) {
                     Object combosObj = b.getPayload().get("combos");
-                    if (combosObj instanceof List<?> combos && targetIdx >= 1 && targetIdx <= combos.size()) {
-                        Object picked = combos.get(targetIdx - 1);
-                        if (picked instanceof Map<?, ?> comboMap && comboMap.get("cities") instanceof List<?> cities && !cities.isEmpty()) {
+                    if (combosObj instanceof List<?> combos && !combos.isEmpty()) {
+                        Map<?, ?> matchedCombo = null;
+                        if (targetIdx >= 1 && targetIdx <= combos.size() && combos.get(targetIdx - 1) instanceof Map<?, ?> cm) {
+                            matchedCombo = cm;
+                        } else if (looksLikeRouteSelection) {
+                            int bestScore = 0;
+                            for (Object item : combos) {
+                                if (!(item instanceof Map<?, ?> cm)) continue;
+                                String title = String.valueOf(cm.get("title"));
+                                String reason = String.valueOf(cm.get("reason"));
+                                String citiesStr = String.valueOf(cm.get("cities"));
+                                int score = scoreCoreferenceMatch(text, title, citiesStr, reason);
+                                if (score > bestScore) {
+                                    bestScore = score;
+                                    matchedCombo = cm;
+                                }
+                            }
+                            if (bestScore < 2) {
+                                matchedCombo = null;
+                            }
+                        }
+                        if (matchedCombo != null && matchedCombo.get("cities") instanceof List<?> cities && !cities.isEmpty()) {
                             Map<String, Object> synthetic = new java.util.LinkedHashMap<>();
                             synthetic.put("field", "mustVisit");
                             synthetic.put("values", cities);
-                            if (comboMap.get("days") != null) {
-                                synthetic.put("days", comboMap.get("days"));
+                            if (matchedCombo.get("days") != null) {
+                                synthetic.put("days", matchedCombo.get("days"));
+                            }
+                            if (Boolean.TRUE.equals(matchedCombo.get("roundTrip"))) {
+                                synthetic.put("roundTrip", true);
+                            }
+                            if (matchedCombo.get("transportMode") != null) {
+                                synthetic.put("transportMode", matchedCombo.get("transportMode"));
                             }
                             synthetic.put("replace", true);
                             return synthetic;
@@ -348,9 +382,80 @@ public class ConversationService {
                     }
                 }
             }
+
+            // 2. Universal fallback: match named arrow route chains ("A→B→C→D") in the previous ASSISTANT TEXT block
+            if (looksLikeRouteSelection && lastAssistant.getContent() != null && lastAssistant.getContent().contains("→")) {
+                Map<String, Object> fromArrowChain = matchArrowChainInText(lastAssistant.getContent(), text);
+                if (fromArrowChain != null) {
+                    return fromArrowChain;
+                }
+            }
         } catch (Exception ignored) {
         }
         return existing;
+    }
+
+    private int scoreCoreferenceMatch(String userText, String title, String citiesStr, String reason) {
+        String normUser = userText.replace("甘蓝", "甘南");
+        int score = 0;
+        // Match 2-char Chinese tokens from title/cities against userText
+        String combined = (title == null ? "" : title) + " " + (citiesStr == null ? "" : citiesStr);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[\\u4e00-\\u9fa5]{2,4}").matcher(combined);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        while (m.find()) {
+            String tok = m.group();
+            if (tok.equals("方向") || tok.equals("环线") || tok.equals("自驾") || tok.equals("秘境") || tok.equals("人文")) {
+                continue;
+            }
+            if (seen.add(tok) && normUser.contains(tok)) {
+                score += (title != null && title.contains(tok)) ? 3 : 2;
+            }
+        }
+        return score;
+    }
+
+    private Map<String, Object> matchArrowChainInText(String assistantText, String userText) {
+        String[] lines = assistantText.split("\\r?\\n");
+        String bestChain = null;
+        int bestScore = 0;
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (!line.contains("→")) continue;
+            String header = i > 0 ? lines[i - 1].trim() : "";
+            int score = scoreCoreferenceMatch(userText, header, line, "");
+            if (score > bestScore) {
+                bestScore = score;
+                bestChain = line;
+            }
+        }
+        if (bestChain == null || bestScore < 2) {
+            return null;
+        }
+        // Extract segment containing A→B→C before any Chinese comma/period
+        String chainPart = bestChain.split("[，。,；;]")[0].trim();
+        String[] rawStops = chainPart.split("\\s*[→\\->]+\\s*");
+        if (rawStops.length < 3) {
+            return null;
+        }
+        String first = rawStops[0].trim();
+        String last = rawStops[rawStops.length - 1].trim();
+        boolean isLoop = first.equals(last);
+        java.util.LinkedHashSet<String> groundedStops = new java.util.LinkedHashSet<>();
+        for (int i = 1; i < (isLoop ? rawStops.length - 1 : rawStops.length); i++) {
+            String stop = rawStops[i].trim();
+            entityGroundingService.groundStop(stop).ifPresent(gs -> groundedStops.add(gs.displayName()));
+        }
+        if (groundedStops.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> synthetic = new java.util.LinkedHashMap<>();
+        synthetic.put("field", "mustVisit");
+        synthetic.put("values", new java.util.ArrayList<>(groundedStops));
+        if (isLoop) {
+            synthetic.put("roundTrip", true);
+        }
+        synthetic.put("replace", true);
+        return synthetic;
     }
 
     private AiConversation requireOwnedConversation(Long ownerId, Long conversationId) {

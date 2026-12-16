@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 public class IntentParseService {
 
     private static final Pattern ORIGIN_PATTERN = Pattern.compile("从([\\u4e00-\\u9fa5]{2,5}?)(?:出发|走|坐|飞|去)");
+    private static final Pattern NEARBY_ORIGIN_PATTERN = Pattern.compile("([\\u4e00-\\u9fa5]{2,4}?)(?:附近|周边)");
     private static final Pattern EXCLUDE_PATTERN = Pattern.compile("(?:不去|排除|不要去|去掉|移除)([\\u4e00-\\u9fa5]{2,5})");
     private static final Pattern DAYS_NUM_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:天|日)");
     private static final Pattern BUDGET_PATTERN = Pattern.compile("(?:预算|控制在|不超过|大概)?\\s*(\\d{3,5})\\s*(?:元|块|以内|左右)?");
@@ -198,21 +199,42 @@ public class IntentParseService {
         for (String raw : intent.getMustVisit()) {
             if (raw == null || raw.isBlank()) continue;
             String trimmed = raw.trim();
-            Optional<EntityGroundingService.GroundedCity> grounded = entityGroundingService.ground(trimmed);
-            if (grounded.isPresent()) {
-                String city = grounded.get().cityName();
-                if (grounded.get().foldedFromLandmark()) {
-                    interests.add(trimmed); // preserve landmark/county preference for POI scoring
-                }
-                if (normOrigin == null || !city.equals(normOrigin)) {
-                    normalizedCities.add(city);
+            // Dual-level grounding: preserve independent SCENIC_ANCHOR stops as "anchorName(parentCity)"
+            // (e.g. "拉卜楞寺(甘南)", "郎木寺(甘南)", "若尔盖(阿坝)", "华山(渭南)"), fold normal POIs to CITY
+            Optional<EntityGroundingService.GroundedStop> stopOpt = entityGroundingService.groundStop(trimmed);
+            if (stopOpt.isPresent()) {
+                EntityGroundingService.GroundedStop stop = stopOpt.get();
+                if (stop.isScenicAnchor()) {
+                    interests.add(stop.rawName());
+                    if (normOrigin == null || !stop.displayName().equals(normOrigin)) {
+                        normalizedCities.add(stop.displayName());
+                    }
+                } else {
+                    if (!stop.displayName().equals(trimmed)) {
+                        interests.add(trimmed);
+                    }
+                    if (normOrigin == null || !stop.displayName().equals(normOrigin)) {
+                        normalizedCities.add(stop.displayName());
+                    }
                 }
             } else {
-                // Keep unknown token only if it isn't equal to origin
                 if (normOrigin == null || !trimmed.equals(normOrigin)) {
                     normalizedCities.add(trimmed);
                 }
             }
+        }
+        // If a SCENIC_ANCHOR stop already covers a parent city (e.g. "拉卜楞寺(甘南)" / "郎木寺(甘南)"),
+        // remove redundant bare parent city ("甘南") so the route stays crisp and non-duplicated!
+        Set<String> anchorParentCities = new LinkedHashSet<>();
+        for (String s : normalizedCities) {
+            int lp = s.indexOf('(');
+            int rp = s.lastIndexOf(')');
+            if (lp > 0 && rp > lp) {
+                anchorParentCities.add(s.substring(lp + 1, rp).trim());
+            }
+        }
+        if (!anchorParentCities.isEmpty()) {
+            normalizedCities.removeAll(anchorParentCities);
         }
         intent.setMustVisit(new ArrayList<>(normalizedCities));
         intent.setInterests(new ArrayList<>(interests));
@@ -371,6 +393,15 @@ public class IntentParseService {
                 }
             }
             intent.setMustVisit(new ArrayList<>(merged));
+            if (Boolean.TRUE.equals(resp.get("roundTrip"))) {
+                intent.setReturnMode("ROUND_TRIP");
+            }
+            if (resp.get("transportMode") != null && !String.valueOf(resp.get("transportMode")).isBlank()) {
+                String tm = String.valueOf(resp.get("transportMode")).trim().toUpperCase();
+                if (intent.getPreferredModes() == null || intent.getPreferredModes().isEmpty()) {
+                    intent.setPreferredModes(new ArrayList<>(List.of(tm)));
+                }
+            }
             if (intent.getDays() == null && resp.get("days") != null) {
                 try {
                     int d = Integer.parseInt(String.valueOf(resp.get("days")));
@@ -428,6 +459,15 @@ public class IntentParseService {
                 intent.setOrigin(place.getName());
                 intent.setOriginCode(place.getCityCode());
             });
+        } else if (intent.getOrigin() == null || intent.getOrigin().isBlank()) {
+            Matcher nearbyMatcher = NEARBY_ORIGIN_PATTERN.matcher(text);
+            if (nearbyMatcher.find()) {
+                String candidate = nearbyMatcher.group(1);
+                mapGateway.findByNameOrCode(candidate).ifPresent(place -> {
+                    intent.setOrigin(place.getName());
+                    intent.setOriginCode(place.getCityCode());
+                });
+            }
         }
 
         Set<String> excluded = new LinkedHashSet<>(intent.getExcluded());

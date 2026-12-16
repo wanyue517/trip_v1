@@ -89,6 +89,21 @@ public class AiIntentClassifier {
             return IntentClassification.of(IntentMode.INSIST_PLAN);
         }
 
+        // 0.5 DB-First Loop / Nearby Self-Drive Discovery Guard:
+        // Requests like "西安附近的自驾环线" / "成都周边自驾" MUST route to DB-backed DISCOVER_DESTINATION
+        // (kb_classic_route + kb_city_profile) instead of pure free-text LLM Q&A!
+        boolean asksLoopOrNearbySelfDrive = (text.contains("环线") || text.contains("环岛")
+                || (text.contains("自驾") && (text.contains("附近") || text.contains("周边") || text.contains("路线") || text.contains("线路"))))
+                && (ctx.getMergedIntent() == null
+                || ctx.getMergedIntent().getMustVisit() == null
+                || ctx.getMergedIntent().getMustVisit().isEmpty());
+        if (asksLoopOrNearbySelfDrive) {
+            String origin = ctx.getMergedIntent() != null && ctx.getMergedIntent().getOrigin() != null
+                    ? ctx.getMergedIntent().getOrigin() : ctx.getCurrentCity();
+            String label = (origin != null && !origin.isBlank() ? origin + "附近" : "") + "自驾环线";
+            return new IntentClassification(IntentMode.DISCOVER_DESTINATION, false, label, 0.96);
+        }
+
         // 1. Evaluate Commitment Gate & Domain deterministically
         boolean hasCommitment = hasExplicitPlanningCommitment(text);
         QueryDomain detectedDomain = detectQueryDomain(text);

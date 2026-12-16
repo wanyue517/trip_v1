@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
+import com.qinglv.trip.planning.domain.entity.KbClassicRoute;
 import com.qinglv.trip.planning.domain.model.AgentBlock;
 import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.service.CityTagDiscoveryService;
+import com.qinglv.trip.planning.service.ClassicRouteService;
 import com.qinglv.trip.planning.skill.AgentSkill;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -30,6 +32,7 @@ public class RegionRecommendSkill implements AgentSkill {
     private final ObjectMapper objectMapper;
     private final CityMasterService cityMasterService;
     private final CityTagDiscoveryService cityTagDiscoveryService;
+    private final ClassicRouteService classicRouteService;
 
     @Override
     public String skillId() {
@@ -91,8 +94,22 @@ public class RegionRecommendSkill implements AgentSkill {
                         .toList();
             }
         }
-        List<Map<String, Object>> combos;
-        if (!dbCities.isEmpty()) {
+        List<Map<String, Object>> combos = new ArrayList<>();
+
+        // 0. DB-First Classic Route Catalog (kb_classic_route):
+        // Guarantees self-drive loops & flagship regional corridors come 100% from DB with grounded CITY + SCENIC_ANCHOR stops!
+        if (!isGenericOpenRequest && (isSelfDrive || queryText.contains("环线") || queryText.contains("环岛")
+                || region.contains("环线") || region.contains("甘南") || region.contains("川西")
+                || region.contains("青甘") || region.contains("河西") || region.contains("秦岭"))) {
+            String modeFilter = isSelfDrive ? "DRIVE" : null;
+            List<KbClassicRoute> classicRoutes = classicRouteService.findMatchingRoutes(
+                    origin, region + " " + queryText, modeFilter, 4);
+            for (KbClassicRoute r : classicRoutes) {
+                combos.add(classicRouteService.toRecommendCombo(r, context.getMergedIntent().getDays()));
+            }
+        }
+
+        if (combos.isEmpty() && !dbCities.isEmpty()) {
             List<KbCityProfile> destCities = filterOutOrigin(dbCities, origin);
             if (isSelfDrive && origin != null && !origin.isBlank()) {
                 java.util.Set<String> preferred = destCities.stream().map(KbCityProfile::getCityName).collect(java.util.stream.Collectors.toSet());
@@ -100,14 +117,14 @@ public class RegionRecommendSkill implements AgentSkill {
             } else {
                 combos = buildCombosFromDbCities(region, destCities, days);
             }
-        } else if (origin != null && !origin.isBlank() && (isSelfDrive || region.contains("周边"))) {
+        } else if (combos.isEmpty() && origin != null && !origin.isBlank() && (isSelfDrive || region.contains("周边"))) {
             // Hard-constrain by drivable/reachable radius from origin FIRST, then boost tag-matched cities (e.g. "风景好")!
             var tagDiscovery = cityTagDiscoveryService.discoverCities(queryText, 40);
             java.util.Set<String> tagPreferred = tagDiscovery.hasMatches()
                     ? tagDiscovery.rankedCities().stream().map(KbCityProfile::getCityName).collect(java.util.stream.Collectors.toSet())
                     : java.util.Set.of();
             combos = buildReachableCombosFromOrigin(origin, days, isSelfDrive, tagPreferred);
-        } else {
+        } else if (combos.isEmpty()) {
             var tagDiscovery = cityTagDiscoveryService.discoverCities(queryText, 8);
             if (tagDiscovery.hasMatches()) {
                 String tagTitle = String.join("·", tagDiscovery.matchedTagNames());
