@@ -112,7 +112,7 @@ public struct CurvedCityRouteFlow: View {
 
                 Image(systemName: visual.symbol)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(visual.tint)
+                    .foregroundStyle(visual.color)
                     .padding(.horizontal, 5)
                     .background(AppColor.surfaceCard)
             }
