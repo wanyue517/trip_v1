@@ -132,6 +132,18 @@ public interface CityPoiHeatMapper {
     List<PoiFactRow> findAllActivePoiFacts();
 
     @Select("""
+            SELECT e.city_name
+            FROM kb_city_guide_entry e
+            WHERE e.enabled = TRUE
+              AND e.city_name IS NOT NULL
+              AND (e.title LIKE CONCAT('%', #{kw}, '%') OR e.summary LIKE CONCAT('%', #{kw}, '%'))
+            ORDER BY CASE WHEN e.title LIKE CONCAT('%', #{kw}, '%') THEN 0 ELSE 1 END,
+                     e.base_score DESC
+            LIMIT 1
+            """)
+    String findCityNameByPoiKeyword(@Param("kw") String kw);
+
+    @Select("""
             SELECT e.city_id AS cityId,
                    e.id AS poiId,
                    e.title AS poiTitle,

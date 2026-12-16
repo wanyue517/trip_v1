@@ -89,18 +89,72 @@ public class IntentParseService {
             if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
                 resolveCityFromMentionedPoi(intent, text);
             }
-            // Explicit date/holiday in the latest message ALWAYS overrides previous default dates
+            // Fold scenic spots / county-level cities in mustVisit into canonical kb_city_profile cities
+            // (e.g. "敦煌"->"酒泉", "平遥"->"晋中", "茶卡盐湖"->"海西", "四姑娘山"->"阿坝") & deduplicate
+            normalizeMustVisitToMasterCities(intent);
+            // Loop / ring-route keywords automatically set ROUND_TRIP
+            if (text.contains("环线") || text.contains("环岛") || text.contains("往返") || text.contains("来回")) {
+                intent.setReturnMode("ROUND_TRIP");
+            }
+            // Explicit date/holiday in the latest message ALWAYS overrides previous default dates,
+            // but NEVER overwrites an explicit numeric day count (e.g. "周末3天" stays 3 days)
+            boolean hasExplicitDays = DAYS_NUM_PATTERN.matcher(text).find();
             holidayResolver.resolve(text).ifPresent(range -> {
                 intent.setStartDate(range.startDate().toString());
-                intent.setEndDate(range.endDate().toString());
-                if (intent.getDays() == null || intent.getDays() <= 0 || text.contains("周末") || text.contains("国庆") || text.contains("五一")) {
+                if (!hasExplicitDays && (intent.getDays() == null || intent.getDays() <= 0 || text.contains("周末") || text.contains("国庆") || text.contains("五一"))) {
+                    intent.setEndDate(range.endDate().toString());
                     intent.setDays(range.days());
+                } else if (intent.getDays() != null && intent.getDays() > 0) {
+                    intent.setEndDate(range.startDate().plusDays(Math.max(1, intent.getDays()) - 1L).toString());
                 }
             });
         }
 
         recalculateMissingAndAssumptions(intent);
         return intent;
+    }
+
+    private void normalizeMustVisitToMasterCities(TravelIntent intent) {
+        if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
+            return;
+        }
+        String normOrigin = intent.getOrigin() == null ? null
+                : cityMasterService.resolveCanonicalCityName(intent.getOrigin()).orElse(intent.getOrigin().replace("市", "").trim());
+        if (normOrigin != null && !normOrigin.isBlank()) {
+            intent.setOrigin(normOrigin);
+        }
+
+        LinkedHashSet<String> normalizedCities = new LinkedHashSet<>();
+        LinkedHashSet<String> interests = new LinkedHashSet<>(
+                intent.getInterests() == null ? List.of() : intent.getInterests());
+
+        for (String raw : intent.getMustVisit()) {
+            if (raw == null || raw.isBlank()) continue;
+            String trimmed = raw.trim();
+            Optional<String> canonical = cityMasterService.resolveCanonicalCityName(trimmed);
+            if (canonical.isEmpty() && trimmed.length() >= 2) {
+                String byPoi = cityPoiHeatMapper.findCityNameByPoiKeyword(trimmed);
+                if (byPoi != null && !byPoi.isBlank()) {
+                    canonical = Optional.of(byPoi);
+                }
+            }
+            if (canonical.isPresent()) {
+                String city = canonical.get();
+                if (!city.equals(trimmed)) {
+                    interests.add(trimmed); // preserve landmark/county preference for POI scoring
+                }
+                if (normOrigin == null || !city.equals(normOrigin)) {
+                    normalizedCities.add(city);
+                }
+            } else {
+                // Keep unknown token only if it isn't equal to origin
+                if (normOrigin == null || !trimmed.equals(normOrigin)) {
+                    normalizedCities.add(trimmed);
+                }
+            }
+        }
+        intent.setMustVisit(new ArrayList<>(normalizedCities));
+        intent.setInterests(new ArrayList<>(interests));
     }
 
     public void applyDefaultOriginFromLocation(TravelIntent intent, String currentCity) {

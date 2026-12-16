@@ -51,6 +51,42 @@ public class CityMasterService {
                 .last("LIMIT 1")));
     }
 
+    /**
+     * Resolves a raw destination token (which may be a prefecture city, county-level city,
+     * composite name like "迪庆香格里拉", or landmark mentioned in city intro) to its
+     * canonical kb_city_profile.city_name strictly from the DB.
+     */
+    public Optional<String> resolveCanonicalCityName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        String norm = normalizeCity(raw);
+        Optional<KbCityProfile> exact = findByName(norm);
+        if (exact.isPresent()) {
+            return Optional.of(exact.get().getCityName());
+        }
+        // Check if raw starts with or contains a canonical city name (e.g. "迪庆香格里拉" -> "迪庆", "白山长白山" -> "白山")
+        List<KbCityProfile> all = listAllEnabled();
+        for (KbCityProfile c : all) {
+            String cn = c.getCityName();
+            if (cn != null && cn.length() >= 2 && (norm.startsWith(cn) || norm.endsWith(cn))) {
+                return Optional.of(cn);
+            }
+        }
+        // Check kb_city_profile.intro (e.g. "敦煌" -> 酒泉, "顺德" -> 佛山, "平遥" -> 晋中, "青海湖" -> 海南藏族自治州)
+        if (norm.length() >= 2) {
+            KbCityProfile byIntro = cityProfileMapper.selectOne(new LambdaQueryWrapper<KbCityProfile>()
+                    .eq(KbCityProfile::getEnabled, true)
+                    .like(KbCityProfile::getIntro, norm)
+                    .orderByDesc(KbCityProfile::getPopularScore)
+                    .last("LIMIT 1"));
+            if (byIntro != null) {
+                return Optional.of(byIntro.getCityName());
+            }
+        }
+        return Optional.empty();
+    }
+
     public Long resolveCityId(String cityName) {
         return findByName(cityName).map(KbCityProfile::getId).orElse(null);
     }

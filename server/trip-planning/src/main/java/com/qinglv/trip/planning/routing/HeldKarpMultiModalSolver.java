@@ -59,7 +59,7 @@ public class HeldKarpMultiModalSolver {
 
         // Base transitions: Origin (0) -> destination j (node j+1)
         for (int j = 0; j < k; j++) {
-            BestEdge best = pickBestEdge(graph, 0, j + 1, objective, penalties);
+            BestEdge best = pickBestEdge(graph, 0, j + 1, objective, penalties, null);
             if (best != null) {
                 int mask = 1 << j;
                 dp[mask][j] = best.weight();
@@ -73,9 +73,10 @@ public class HeldKarpMultiModalSolver {
             for (int u = 0; u < k; u++) {
                 double curWeight = dp[mask][u];
                 if (Double.isInfinite(curWeight)) continue;
+                String prevMode = prevEdge[mask][u] != null ? prevEdge[mask][u].mode() : null;
                 for (int v = 0; v < k; v++) {
                     if ((mask & (1 << v)) != 0) continue;
-                    BestEdge best = pickBestEdge(graph, u + 1, v + 1, objective, penalties);
+                    BestEdge best = pickBestEdge(graph, u + 1, v + 1, objective, penalties, prevMode);
                     if (best == null) continue;
                     int nextMask = mask | (1 << v);
                     double candidate = curWeight + best.weight();
@@ -96,7 +97,8 @@ public class HeldKarpMultiModalSolver {
         for (int last = 0; last < k; last++) {
             if (Double.isInfinite(dp[fullMask][last])) continue;
             if (roundTrip) {
-                BestEdge ret = pickBestEdge(graph, last + 1, 0, objective, penalties);
+                String lastMode = prevEdge[fullMask][last] != null ? prevEdge[fullMask][last].mode() : null;
+                BestEdge ret = pickBestEdge(graph, last + 1, 0, objective, penalties, lastMode);
                 if (ret == null) continue;
                 double total = dp[fullMask][last] + ret.weight();
                 if (total < bestTotal) {
@@ -150,9 +152,10 @@ public class HeldKarpMultiModalSolver {
         for (int step = 0; step < k; step++) {
             List<BeamState> next = new ArrayList<>();
             for (BeamState state : beam) {
+                String prevMode = state.legs().isEmpty() ? null : state.legs().get(state.legs().size() - 1).mode();
                 for (int cand = 1; cand <= k; cand++) {
                     if (state.visited().contains(cand)) continue;
-                    BestEdge best = pickBestEdge(graph, state.lastNode(), cand, objective, penalties);
+                    BestEdge best = pickBestEdge(graph, state.lastNode(), cand, objective, penalties, prevMode);
                     if (best == null) continue;
                     List<Integer> v2 = new ArrayList<>(state.visited());
                     v2.add(cand);
@@ -171,7 +174,8 @@ public class HeldKarpMultiModalSolver {
         MultiModalEdge winnerReturn = null;
         for (BeamState state : beam) {
             if (roundTrip) {
-                BestEdge ret = pickBestEdge(graph, state.lastNode(), 0, objective, penalties);
+                String lastMode = state.legs().isEmpty() ? null : state.legs().get(state.legs().size() - 1).mode();
+                BestEdge ret = pickBestEdge(graph, state.lastNode(), 0, objective, penalties, lastMode);
                 if (ret == null) continue;
                 if (state.weight() + ret.weight() < winnerTotal) {
                     winnerTotal = state.weight() + ret.weight();
@@ -197,12 +201,13 @@ public class HeldKarpMultiModalSolver {
     }
 
     private BestEdge pickBestEdge(MultiModalGraph graph, int u, int v,
-                                  RouteObjectiveStrategy objective, Set<String> penalties) {
+                                  RouteObjectiveStrategy objective, Set<String> penalties,
+                                  String prevMode) {
         MultiModalEdge bestEdge = null;
         double bestWeight = Double.POSITIVE_INFINITY;
         for (MultiModalEdge e : graph.edgesBetween(u, v)) {
             if (!objective.acceptsEdge(e)) continue;
-            double w = objective.edgeWeight(e, graph);
+            double w = objective.edgeWeight(e, graph) + computeModeSwitchPenalty(prevMode, e.mode());
             if (penalties.contains(edgeKey(e))) {
                 w = w * PENALTY_FACTOR + 0.35;
             }
@@ -212,6 +217,35 @@ public class HeldKarpMultiModalSolver {
             }
         }
         return bestEdge == null ? null : new BestEdge(bestEdge, bestWeight);
+    }
+
+    /**
+     * Penalizes unrealistic mid-trip transport mode oscillation (e.g. driving to a city,
+     * abandoning the car to take a bus, or constantly switching between charter/bus/drive).
+     */
+    private double computeModeSwitchPenalty(String prevMode, String curMode) {
+        if (prevMode == null || curMode == null || prevMode.equals(curMode)) {
+            return 0.0;
+        }
+        // Seamless rail/metro transitions have zero penalty
+        if (("HSR".equals(prevMode) && "INTERCITY".equals(curMode))
+                || ("INTERCITY".equals(prevMode) && "HSR".equals(curMode))) {
+            return 0.0;
+        }
+        // Driving across a ferry corridor is natural
+        if (("DRIVE".equals(prevMode) && "FERRY".equals(curMode))
+                || ("FERRY".equals(prevMode) && "DRIVE".equals(curMode))) {
+            return 0.05;
+        }
+        // Switching out of or into DRIVE mid-trip is heavily penalized (you can't drop a personal car mid-route)
+        if ("DRIVE".equals(prevMode)) {
+            return 0.65;
+        }
+        if ("DRIVE".equals(curMode)) {
+            return 0.45;
+        }
+        // Mild cohesion bonus for keeping CHARTER / BUS / HSR consistent across consecutive legs
+        return 0.16;
     }
 
     private SolvedMultiModalRoute toSolvedRoute(RouteObjectiveStrategy objective,

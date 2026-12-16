@@ -121,7 +121,10 @@ public class MultiModalGraphBuilder {
                     if ("DRIVE".equals(mode) && seaSeparated) {
                         continue;
                     }
-                    byMode.putIfAbsent(mode, opt);
+                    // Ground mock gateway options to the true kb_city_profile haversine distance
+                    // (eliminates legacy 520km / 149m / ¥218 fallback when cities aren't in the old 30-city map)
+                    TransportOption grounded = groundMockOptionToDistance(fromCity, toCity, mode, distKm, opt);
+                    byMode.putIfAbsent(mode, grounded);
                 }
 
                 // 1. FLIGHT: ensure hub-grounded flight exists on >= 450km corridors (or >= 320km sea-separated)
@@ -274,6 +277,41 @@ public class MultiModalGraphBuilder {
         double avgMin = edgeCount > 0 ? totalMin / edgeCount : 180.0;
         double avgCost = edgeCount > 0 ? totalCost / edgeCount : 300.0;
         return new MultiModalGraph(nodes, adj, avgMin, avgCost);
+    }
+
+    private TransportOption groundMockOptionToDistance(String fromCity, String toCity, String mode,
+                                                       double distKm, TransportOption opt) {
+        String provider = opt.getProvider() == null ? "" : opt.getProvider();
+        boolean isMock = provider.isBlank()
+                || "RAIL_REFERENCE_CATALOG".equals(provider)
+                || "AVIATION_ESTIMATOR".equals(provider)
+                || "ROAD_ESTIMATOR".equals(provider);
+        if (!isMock || distKm <= 1.0) {
+            return opt;
+        }
+        double routeKm = Math.max(40.0, distKm * 1.18);
+        return switch (mode) {
+            case "HSR" -> {
+                double speed = distKm > 500.0 ? 250.0 : 210.0;
+                int dur = Math.max(35, (int) Math.round(routeKm / speed * 60.0));
+                BigDecimal minP = BigDecimal.valueOf(Math.max(45, Math.round(routeKm * 0.43)));
+                BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(25, Math.round(routeKm * 0.12))));
+                yield buildOption(fromCity, toCity, "HSR", opt.getFromStation(), opt.getToStation(), dur, 35, minP, maxP);
+            }
+            case "FLIGHT" -> {
+                int dur = Math.max(70, (int) Math.round(distKm / 740.0 * 60.0) + 40);
+                BigDecimal minP = BigDecimal.valueOf(Math.max(380, Math.round(distKm * 0.52)));
+                BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(260, Math.round(distKm * 0.28))));
+                yield buildOption(fromCity, toCity, "FLIGHT", opt.getFromStation(), opt.getToStation(), dur, 95, minP, maxP);
+            }
+            case "DRIVE" -> {
+                int dur = Math.max(45, (int) Math.round(routeKm / 82.0 * 60.0));
+                BigDecimal minP = BigDecimal.valueOf(Math.max(65, Math.round(routeKm * 0.80)));
+                BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(50, Math.round(routeKm * 0.18))));
+                yield buildOption(fromCity, toCity, "DRIVE", opt.getFromStation(), opt.getToStation(), dur, 10, minP, maxP);
+            }
+            default -> opt;
+        };
     }
 
     private TransportOption applyLiveOrCachedFare(String fromCity, String toCity, String modeCode, TransportOption fallback) {
