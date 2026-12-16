@@ -11,6 +11,9 @@ public final class SpeechCaptureManager {
 
     private let audio = SpeechAudioWorker()
     private var activeSessionToken = UUID()
+    private var committedSegments: [String] = []
+    private var currentUtterance = ""
+    private var lastPartialAt: Date?
 
     public init() {}
 
@@ -32,6 +35,9 @@ public final class SpeechCaptureManager {
     public func startListening() {
         let token = UUID()
         activeSessionToken = token
+        committedSegments = []
+        currentUtterance = ""
+        lastPartialAt = nil
         transcript = ""
         isListening = true
 
@@ -63,6 +69,9 @@ public final class SpeechCaptureManager {
     public func cancel() {
         isListening = false
         activeSessionToken = UUID()
+        committedSegments = []
+        currentUtterance = ""
+        lastPartialAt = nil
         transcript = ""
         stopAudioEngineAsync(deactivateSession: false)
     }
@@ -75,13 +84,64 @@ public final class SpeechCaptureManager {
     }
 
     private func startEngineAsync(sessionToken: UUID) {
-        audio.start { [weak self] text, finished in
+        audio.start { [weak self] text, isFinal, hasError in
             Task { @MainActor in
                 guard let self, self.activeSessionToken == sessionToken else { return }
-                if let text { self.transcript = text }
-                if finished { self.stopListening() }
+                self.mergeIncomingTranscript(text, isFinal: isFinal)
+                if hasError {
+                    self.stopListening()
+                }
             }
         }
+    }
+
+    /// Preserves prior sentences when iOS SFSpeechRecognizer resets its partial buffer after a pause.
+    private func mergeIncomingTranscript(_ rawText: String?, isFinal: Bool) {
+        let now = Date()
+        let incoming = (rawText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if incoming.isEmpty {
+            if !currentUtterance.isEmpty {
+                committedSegments.append(currentUtterance)
+                currentUtterance = ""
+            }
+            rebuildTranscript()
+            return
+        }
+
+        if !currentUtterance.isEmpty {
+            let pauseElapsed = lastPartialAt.map { now.timeIntervalSince($0) } ?? 0
+            let sharedPrefixLen = commonPrefixLength(currentUtterance, incoming)
+            let looksLikeResetAfterPause =
+                (pauseElapsed >= 0.7 && sharedPrefixLen == 0)
+                || (currentUtterance.count >= 4 && incoming.count + 2 < currentUtterance.count && sharedPrefixLen < 2)
+                || (currentUtterance.count >= 5 && sharedPrefixLen == 0 && !incoming.contains(currentUtterance))
+
+            if looksLikeResetAfterPause {
+                committedSegments.append(currentUtterance)
+            }
+        }
+
+        currentUtterance = incoming
+        lastPartialAt = now
+
+        if isFinal && !currentUtterance.isEmpty {
+            committedSegments.append(currentUtterance)
+            currentUtterance = ""
+        }
+        rebuildTranscript()
+    }
+
+    private func rebuildTranscript() {
+        var parts = committedSegments
+        if !currentUtterance.isEmpty {
+            parts.append(currentUtterance)
+        }
+        transcript = parts.joined(separator: "，")
+    }
+
+    private func commonPrefixLength(_ a: String, _ b: String) -> Int {
+        zip(a, b).prefix { $0 == $1 }.count
     }
 
     private func stopAudioEngineAsync(deactivateSession: Bool) {
@@ -116,14 +176,14 @@ private final class SpeechAudioWorker: @unchecked Sendable {
         }
     }
 
-    func start(update: @escaping @Sendable (String?, Bool) -> Void) {
+    func start(update: @escaping @Sendable (String?, Bool, Bool) -> Void) {
         queue.async { [self] in
             teardown(deactivateSession: false)
             if recognizer == nil {
                 recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
             }
             guard let recognizer, recognizer.isAvailable else {
-                update(nil, true)
+                update(nil, false, true)
                 return
             }
             do {
@@ -135,7 +195,7 @@ private final class SpeechAudioWorker: @unchecked Sendable {
                 input.removeTap(onBus: 0)
                 let format = input.outputFormat(forBus: 0)
                 guard format.channelCount > 0, format.sampleRate > 0 else {
-                    update(nil, true)
+                    update(nil, false, true)
                     return
                 }
 
@@ -153,11 +213,11 @@ private final class SpeechAudioWorker: @unchecked Sendable {
                     try eng.start()
                 }
                 task = recognizer.recognitionTask(with: request) { result, error in
-                    update(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true)
+                    update(result?.bestTranscription.formattedString, result?.isFinal == true, error != nil)
                 }
             } catch {
                 teardown(deactivateSession: true)
-                update(nil, true)
+                update(nil, false, true)
             }
         }
     }
