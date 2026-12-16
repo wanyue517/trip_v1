@@ -625,14 +625,14 @@ public struct AIChatView: View {
             } else {
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("说说你的旅行想法…", text: $vm.inputText, axis: .vertical)
-                        .font(.system(size: 16))
+                        .font(AppFont.bodyMd)
                         .foregroundStyle(inkPrimary)
                         .lineLimit(1...4)
                         .focused($isInputFocused)
                         .submitLabel(.send)
                         .onSubmit { sendCurrentInput() }
-                        .padding(.vertical, 10)
-                        .padding(.leading, 16)
+                        .frame(minHeight: 40, alignment: .center)
+                        .padding(.leading, 18)
 
                     if vm.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Button {
@@ -642,26 +642,26 @@ public struct AIChatView: View {
                             }
                         } label: {
                             VoiceGlow()
+                                .frame(width: 40, height: 40)
                         }
                         .buttonStyle(.plain)
-                        .padding(.trailing, 6)
-                        .padding(.bottom, 6)
                     } else {
                         Button(action: sendCurrentInput) {
                             Image(systemName: "arrow.up")
-                                .font(.system(size: 16, weight: .bold))
+                                .font(AppFont.cardTitle)
                                 .foregroundStyle(.white)
-                                .frame(width: 44, height: 44)
-                                .background(brandDark)
+                                .frame(width: 40, height: 40)
+                                .background(AppColor.primaryGradient)
                                 .clipShape(Circle())
+                                .shadow(color: AppColor.shadowPrimary, radius: 6, x: 0, y: 2)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("发送")
                         .disabled(vm.isSending)
-                        .padding(.trailing, 6)
-                        .padding(.bottom, 6)
                     }
                 }
+                .padding(.vertical, 6)
+                .padding(.trailing, 6)
                 .frame(minHeight: 52)
                 .background(AppColor.surfaceCard)
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
