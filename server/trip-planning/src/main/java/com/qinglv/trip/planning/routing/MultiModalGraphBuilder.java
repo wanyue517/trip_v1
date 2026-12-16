@@ -5,6 +5,8 @@ import com.qinglv.trip.infrastructure.gateway.TransportGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.infrastructure.model.TransportOption;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
+import com.qinglv.trip.planning.fare.FareQuote;
+import com.qinglv.trip.planning.fare.RouteFareService;
 import com.qinglv.trip.planning.service.CityHubService;
 import com.qinglv.trip.planning.service.CityMasterService;
 import lombok.RequiredArgsConstructor;
@@ -16,17 +18,43 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
+/**
+ * Hub-grounded 8-mode multimodal transport graph builder with 3-tier fare resolution
+ * (L1 Live Commercial API -> L2 kb_route_fare_cache -> L3 Hub-grounded Estimator).
+ */
 @Service
 @RequiredArgsConstructor
 public class MultiModalGraphBuilder {
 
     private static final double SLEEPER_HOTEL_SAVING_CNY = 240.0;
 
+    private static final Set<String> ISLAND_OR_SEA_ISOLATED = Set.of(
+            "三沙", "海口", "三亚", "儋州", "文昌", "琼海", "万宁", "五指山",
+            "台北", "新北", "桃园", "台中", "台南", "高雄", "花莲"
+    );
+
+    private static final Set<String> HAINAN_CITIES = Set.of(
+            "海口", "三亚", "儋州", "文昌", "琼海", "万宁", "五指山"
+    );
+
+    private static final Set<String> TAIWAN_CITIES = Set.of(
+            "台北", "新北", "桃园", "台中", "台南", "高雄", "花莲"
+    );
+
+    private static final Set<String> FERRY_PORT_CITIES = Set.of(
+            "海口", "湛江", "北海", "三亚", "三沙", "大连", "烟台", "威海",
+            "舟山", "宁波", "上海", "珠海", "深圳", "香港", "澳门", "厦门", "福州"
+    );
+
+    private static final Set<String> SCENIC_CHARTER_REGIONS = Set.of("西南", "西北");
+
     private final TransportGateway transportGateway;
     private final CityHubService cityHubService;
     private final CityMasterService cityMasterService;
     private final MapGateway mapGateway;
+    private final RouteFareService routeFareService;
 
     private record Coord(double lat, double lng) {
     }
@@ -41,8 +69,11 @@ public class MultiModalGraphBuilder {
         }
         int n = nodes.size();
         List<Coord> coords = new ArrayList<>(n);
+        List<KbCityProfile> profiles = new ArrayList<>(n);
         for (String city : nodes) {
-            coords.add(resolveCoord(city));
+            Optional<KbCityProfile> prof = cityMasterService.findByName(city);
+            profiles.add(prof.orElse(null));
+            coords.add(resolveCoord(city, prof));
         }
 
         List<List<List<MultiModalEdge>>> adj = new ArrayList<>(n);
@@ -65,58 +96,127 @@ public class MultiModalGraphBuilder {
                 String toCity = nodes.get(v);
                 double distKm = haversineKm(coords.get(u).lat(), coords.get(u).lng(), coords.get(v).lat(), coords.get(v).lng());
 
+                boolean fromHasDbHubs = cityHubService.hasAnyDbHub(fromCity);
+                boolean toHasDbHubs = cityHubService.hasAnyDbHub(toCity);
+                boolean bothCanFly = (!fromHasDbHubs || cityHubService.hasRealAirport(fromCity))
+                        && (!toHasDbHubs || cityHubService.hasRealAirport(toCity));
+                boolean bothHaveRail = (!fromHasDbHubs || cityHubService.hasRealRailStation(fromCity))
+                        && (!toHasDbHubs || cityHubService.hasRealRailStation(toCity));
+                boolean seaSeparated = isSeaSeparated(fromCity, toCity);
+                boolean ferryCorridor = isFerryCorridor(fromCity, toCity, distKm);
+
                 List<TransportOption> rawOptions = transportGateway.queryOptions(fromCity, toCity, forbiddenModes);
-                // Deduplicate by mode (keeping best/first option per mode) and filter unrealistic short flights
                 Map<String, TransportOption> byMode = new LinkedHashMap<>();
                 for (TransportOption opt : rawOptions) {
                     if (opt == null || opt.getMode() == null) continue;
-                    String mode = opt.getMode().trim().toUpperCase();
-                    if ("FLIGHT".equals(mode) && distKm < 320.0) {
-                        continue; // Never fly under 320km
+                    String mode = TransportMode.fromCode(opt.getMode()).code();
+                    if ("FLIGHT".equals(mode) && (distKm < 320.0 || !bothCanFly)) {
+                        continue;
                     }
-                    // Normalize RAIL -> HSR for graph consistency
-                    String graphMode = "RAIL".equals(mode) ? "HSR" : mode;
-                    byMode.putIfAbsent(graphMode, opt);
+                    if (("HSR".equals(mode) || "TRAIN".equals(mode)) && (!bothHaveRail || seaSeparated)) {
+                        continue;
+                    }
+                    if ("DRIVE".equals(mode) && seaSeparated) {
+                        continue;
+                    }
+                    byMode.putIfAbsent(mode, opt);
                 }
 
-                boolean railAllowed = forbiddenModes == null || (!forbiddenModes.contains("RAIL") && !forbiddenModes.contains("TRAIN"));
-                // Synthesize real-world overnight sleeper TRAIN parallel edge on >= 450km corridors when not already present
-                if (railAllowed && distKm >= 450.0 && !byMode.containsKey("TRAIN")) {
-                    int sleeperMin = Math.max(420, (int) Math.round(distKm / 105.0 * 60.0));
-                    BigDecimal sleeperMinPrice = BigDecimal.valueOf(Math.max(120, Math.round(distKm * 0.24)));
-                    BigDecimal sleeperMaxPrice = BigDecimal.valueOf(Math.max(180, Math.round(distKm * 0.34)));
-                    byMode.put("TRAIN", TransportOption.builder()
-                            .mode("TRAIN")
-                            .fromStation(fromCity + "站")
-                            .toStation(toCity + "站")
-                            .durationMinutes(sleeperMin)
-                            .transferBufferMinutes(35)
-                            .priceMin(sleeperMinPrice)
-                            .priceMax(sleeperMaxPrice)
-                            .verification("ESTIMATED")
-                            .geometryType("GREAT_CIRCLE")
-                            .build());
+                // 1. FLIGHT: ensure hub-grounded flight exists on >= 450km corridors (or >= 320km sea-separated)
+                if (isAllowed(forbiddenModes, "FLIGHT") && bothCanFly
+                        && (distKm >= 450.0 || (seaSeparated && distKm >= 220.0))
+                        && !byMode.containsKey("FLIGHT")) {
+                    int flightMin = Math.max(70, (int) Math.round(distKm / 740.0 * 60.0) + 40);
+                    BigDecimal minP = BigDecimal.valueOf(Math.max(380, Math.round(distKm * 0.52)));
+                    BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(260, Math.round(distKm * 0.28))));
+                    byMode.put("FLIGHT", buildOption(fromCity, toCity, "FLIGHT",
+                            fromCity + "机场", toCity + "机场", flightMin, 95, minP, maxP));
                 }
 
-                // Ensure at least one HSR/TRAIN fallback if gateway returned empty
+                // 2. INTERCITY: metropolitan / cross-border rail & metro (<= 160km, land-connected)
+                if (isAllowed(forbiddenModes, "INTERCITY") && !seaSeparated && distKm <= 160.0
+                        && (bothHaveRail || isCrossBorderPair(fromCity, toCity))) {
+                    int icMin = Math.max(25, (int) Math.round(distKm / 120.0 * 60.0));
+                    BigDecimal minP = BigDecimal.valueOf(Math.max(12, Math.round(distKm * 0.35)));
+                    BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(15, Math.round(distKm * 0.15))));
+                    byMode.putIfAbsent("INTERCITY", buildOption(fromCity, toCity, "INTERCITY",
+                            fromCity + "城际站", toCity + "城际站", icMin, 15, minP, maxP));
+                }
+
+                // 3. TRAIN (including overnight sleeper on >= 450km rail corridors)
+                if (isAllowed(forbiddenModes, "TRAIN") && !seaSeparated && bothHaveRail && distKm >= 380.0
+                        && !byMode.containsKey("TRAIN")) {
+                    int sleeperMin = Math.max(360, (int) Math.round(distKm / 105.0 * 60.0));
+                    BigDecimal sleeperMinPrice = BigDecimal.valueOf(Math.max(110, Math.round(distKm * 0.24)));
+                    BigDecimal sleeperMaxPrice = BigDecimal.valueOf(Math.max(170, Math.round(distKm * 0.34)));
+                    byMode.put("TRAIN", buildOption(fromCity, toCity, "TRAIN",
+                            fromCity + "站", toCity + "站", sleeperMin, 35, sleeperMinPrice, sleeperMaxPrice));
+                }
+
+                // 4. FERRY / CRUISE: sea & island corridors (e.g. 海口↔湛江/北海, 三亚↔三沙, 大连↔烟台/威海, 珠澳港, 舟山)
+                if (isAllowed(forbiddenModes, "FERRY") && ferryCorridor && !byMode.containsKey("FERRY")) {
+                    boolean isXisha = "三沙".equals(fromCity) || "三沙".equals(toCity);
+                    int ferryMin = isXisha ? 720 : Math.max(55, (int) Math.round(distKm / 38.0 * 60.0));
+                    BigDecimal minP = isXisha ? BigDecimal.valueOf(1800) : BigDecimal.valueOf(Math.max(45, Math.round(distKm * 0.75)));
+                    BigDecimal maxP = isXisha ? BigDecimal.valueOf(3600) : minP.add(BigDecimal.valueOf(Math.max(40, Math.round(distKm * 0.45))));
+                    byMode.put("FERRY", buildOption(fromCity, toCity, "FERRY",
+                            fromCity + "客运港", toCity + "客运港", ferryMin, 45, minP, maxP));
+                }
+
+                // 5. BUS: intercity coach / scenic shuttle (<= 550km land-connected, especially vital when HSR is absent)
+                if (isAllowed(forbiddenModes, "BUS") && !seaSeparated
+                        && (distKm <= 380.0 || (!bothHaveRail && distKm <= 600.0))
+                        && !byMode.containsKey("BUS")) {
+                    int busMin = Math.max(55, (int) Math.round(distKm / 72.0 * 60.0));
+                    BigDecimal minP = BigDecimal.valueOf(Math.max(30, Math.round(distKm * 0.28)));
+                    BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(20, Math.round(distKm * 0.12))));
+                    byMode.put("BUS", buildOption(fromCity, toCity, "BUS",
+                            fromCity + "客运站", toCity + "客运站", busMin, 25, minP, maxP));
+                }
+
+                // 6. DRIVE: road-trip / self-driving up to 1200km on land-connected corridors
+                if (isAllowed(forbiddenModes, "DRIVE") && !seaSeparated && distKm <= 1200.0
+                        && !byMode.containsKey("DRIVE")) {
+                    int driveMin = Math.max(55, (int) Math.round(distKm / 82.0 * 60.0));
+                    BigDecimal minP = BigDecimal.valueOf(Math.max(70, Math.round(distKm * 0.85)));
+                    BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(60, Math.round(distKm * 0.20))));
+                    byMode.put("DRIVE", buildOption(fromCity, toCity, "DRIVE",
+                            fromCity + "市区", toCity + "市区", driveMin, 10, minP, maxP));
+                }
+
+                // 7. CHARTER: private car / carpool (especially for plateau/remote/scenic regions or non-HSR corridors)
+                boolean scenicCharter = !bothHaveRail
+                        || isScenicCharterCity(profiles.get(u))
+                        || isScenicCharterCity(profiles.get(v));
+                if (isAllowed(forbiddenModes, "CHARTER") && !seaSeparated && scenicCharter && distKm <= 900.0
+                        && !byMode.containsKey("CHARTER")) {
+                    int charterMin = Math.max(55, (int) Math.round(distKm / 78.0 * 60.0));
+                    // Per-person carpool/charter estimate (assuming 2-4 travelers sharing)
+                    BigDecimal minP = BigDecimal.valueOf(Math.max(90, Math.round(distKm * 0.55)));
+                    BigDecimal maxP = BigDecimal.valueOf(Math.max(160, Math.round(distKm * 1.05)));
+                    byMode.put("CHARTER", buildOption(fromCity, toCity, "CHARTER",
+                            fromCity + "上门接送", toCity + "上门接送", charterMin, 10, minP, maxP));
+                }
+
+                // Safety net: ensure at least one feasible edge exists between any two cities
                 if (byMode.isEmpty()) {
-                    byMode.put("HSR", TransportOption.builder()
-                            .mode("HSR")
-                            .fromStation(fromCity + "站")
-                            .toStation(toCity + "站")
-                            .durationMinutes(Math.max(45, (int) Math.round(distKm / 210.0 * 60.0)))
-                            .transferBufferMinutes(30)
-                            .priceMin(BigDecimal.valueOf(Math.max(50, Math.round(distKm * 0.42))))
-                            .priceMax(BigDecimal.valueOf(Math.max(80, Math.round(distKm * 0.52))))
-                            .verification("ESTIMATED")
-                            .geometryType("GREAT_CIRCLE")
-                            .build());
+                    String fallbackMode = seaSeparated ? "FLIGHT" : (bothHaveRail ? "HSR" : "BUS");
+                    int dur = "FLIGHT".equals(fallbackMode)
+                            ? Math.max(85, (int) Math.round(distKm / 720.0 * 60.0) + 45)
+                            : ("HSR".equals(fallbackMode)
+                            ? Math.max(45, (int) Math.round(distKm / 210.0 * 60.0))
+                            : Math.max(60, (int) Math.round(distKm / 72.0 * 60.0)));
+                    BigDecimal minP = BigDecimal.valueOf(Math.max(50, Math.round(distKm * ("FLIGHT".equals(fallbackMode) ? 0.55 : 0.38))));
+                    BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(40, Math.round(distKm * 0.18))));
+                    byMode.put(fallbackMode, buildOption(fromCity, toCity, fallbackMode,
+                            fromCity + "枢纽", toCity + "枢纽", dur,
+                            TransportMode.fromCode(fallbackMode).defaultTransferBufferMinutes(), minP, maxP));
                 }
 
                 List<MultiModalEdge> parallelEdges = new ArrayList<>();
                 for (Map.Entry<String, TransportOption> entry : byMode.entrySet()) {
                     String mode = entry.getKey();
-                    TransportOption opt = entry.getValue();
+                    TransportOption opt = applyLiveOrCachedFare(fromCity, toCity, mode, entry.getValue());
                     boolean budgetMode = "TRAIN".equals(mode) || "BUS".equals(mode);
 
                     CityHubService.ResolvedHub fromHub = cityHubService.selectBestHub(
@@ -127,13 +227,13 @@ public class MultiModalGraphBuilder {
                     int accessMin = fromHub.accessMinutes() + toHub.accessMinutes();
                     int bufferMin = opt.getTransferBufferMinutes() != null
                             ? opt.getTransferBufferMinutes()
-                            : ("FLIGHT".equals(mode) ? 90 : ("DRIVE".equals(mode) ? 10 : 30));
+                            : TransportMode.fromCode(mode).defaultTransferBufferMinutes();
                     int transitMin = opt.getDurationMinutes() != null ? opt.getDurationMinutes() : 120;
                     int doorToDoorMin = transitMin + bufferMin + accessMin;
 
                     double fareMin = opt.getPriceMin() != null ? opt.getPriceMin().doubleValue() : 150.0;
                     double fareMax = opt.getPriceMax() != null ? opt.getPriceMax().doubleValue() : fareMin * 1.2;
-                    double avgFare = Math.max(30.0, (fareMin + fareMax) / 2.0 + fromHub.fareAdjustment() + toHub.fareAdjustment());
+                    double avgFare = Math.max(20.0, (fareMin + fareMax) / 2.0 + fromHub.fareAdjustment() + toHub.fareAdjustment());
                     double accessCost = fromHub.accessCost().add(toHub.accessCost()).doubleValue();
                     double doorToDoorCost = avgFare + accessCost;
 
@@ -162,19 +262,119 @@ public class MultiModalGraphBuilder {
         return new MultiModalGraph(nodes, adj, avgMin, avgCost);
     }
 
+    private TransportOption applyLiveOrCachedFare(String fromCity, String toCity, String modeCode, TransportOption fallback) {
+        TransportMode mode = TransportMode.fromCode(modeCode);
+        Optional<FareQuote> resolved = routeFareService.resolveFare(fromCity, toCity, mode, null);
+        if (resolved.isEmpty()) {
+            return fallback;
+        }
+        FareQuote q = resolved.get();
+        return TransportOption.builder()
+                .fromCity(fromCity)
+                .toCity(toCity)
+                .mode(mode.code())
+                .fromStation(q.fromStation() != null ? q.fromStation() : fallback.getFromStation())
+                .toStation(q.toStation() != null ? q.toStation() : fallback.getToStation())
+                .durationMinutes(q.durationMinutes())
+                .transferBufferMinutes(fallback.getTransferBufferMinutes())
+                .priceMin(q.priceMin())
+                .priceMax(q.priceMax())
+                .provider(q.provider())
+                .verification(q.verification())
+                .geometryType(fallback.getGeometryType())
+                .build();
+    }
+
+    private TransportOption buildOption(String fromCity, String toCity, String mode,
+                                        String fromStation, String toStation,
+                                        int durationMin, int bufferMin,
+                                        BigDecimal minPrice, BigDecimal maxPrice) {
+        return TransportOption.builder()
+                .fromCity(fromCity)
+                .toCity(toCity)
+                .mode(mode)
+                .fromStation(fromStation)
+                .toStation(toStation)
+                .durationMinutes(durationMin)
+                .transferBufferMinutes(bufferMin)
+                .priceMin(minPrice)
+                .priceMax(maxPrice)
+                .verification("ESTIMATED")
+                .geometryType("GREAT_CIRCLE")
+                .provider("HUB_GROUNDED_ESTIMATOR")
+                .build();
+    }
+
+    private boolean isAllowed(List<String> forbiddenModes, String mode) {
+        if (forbiddenModes == null || forbiddenModes.isEmpty()) {
+            return true;
+        }
+        for (String f : forbiddenModes) {
+            if (f == null) continue;
+            if (mode.equalsIgnoreCase(f) || TransportMode.fromCode(f).code().equals(mode)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isSeaSeparated(String a, String b) {
+        if ("三沙".equals(a) || "三沙".equals(b)) return true;
+        boolean aHainan = HAINAN_CITIES.contains(a);
+        boolean bHainan = HAINAN_CITIES.contains(b);
+        if (aHainan != bHainan) return true;
+        boolean aTaiwan = TAIWAN_CITIES.contains(a);
+        boolean bTaiwan = TAIWAN_CITIES.contains(b);
+        return aTaiwan != bTaiwan;
+    }
+
+    private boolean isFerryCorridor(String a, String b, double distKm) {
+        if ("三沙".equals(a) || "三沙".equals(b)) {
+            return "三亚".equals(a) || "三亚".equals(b);
+        }
+        if ((HAINAN_CITIES.contains(a) && ("湛江".equals(b) || "北海".equals(b)))
+                || (HAINAN_CITIES.contains(b) && ("湛江".equals(a) || "北海".equals(a)))) {
+            return true;
+        }
+        if (("大连".equals(a) && ("烟台".equals(b) || "威海".equals(b)))
+                || ("大连".equals(b) && ("烟台".equals(a) || "威海".equals(a)))) {
+            return true;
+        }
+        if (FERRY_PORT_CITIES.contains(a) && FERRY_PORT_CITIES.contains(b) && distKm <= 320.0) {
+            return ("舟山".equals(a) || "舟山".equals(b))
+                    || ("香港".equals(a) || "香港".equals(b))
+                    || ("澳门".equals(a) || "澳门".equals(b));
+        }
+        return false;
+    }
+
+    private boolean isCrossBorderPair(String a, String b) {
+        return ("深圳".equals(a) && "香港".equals(b)) || ("香港".equals(a) && "深圳".equals(b))
+                || ("珠海".equals(a) && "澳门".equals(b)) || ("澳门".equals(a) && "珠海".equals(b));
+    }
+
+    private boolean isScenicCharterCity(KbCityProfile p) {
+        if (p == null) return false;
+        if (p.getRegion() != null && SCENIC_CHARTER_REGIONS.contains(p.getRegion())) return true;
+        return "内蒙古".equals(p.getProvince()) || "海南".equals(p.getProvince());
+    }
+
     private double computeFatigue(String mode, int transitMin, int accessMin, double distKm) {
         double hours = transitMin / 60.0;
         return switch (mode) {
+            case "INTERCITY" -> 0.85 + hours * 0.22 + accessMin * 0.006;
             case "HSR" -> 1.0 + hours * 0.28 + accessMin * 0.008;
             case "FLIGHT" -> 1.35 + hours * 0.25 + accessMin * 0.015;
             case "TRAIN" -> 1.45 + hours * 0.22 + accessMin * 0.01;
+            case "CHARTER" -> 1.15 + hours * 0.26;
+            case "FERRY" -> 1.30 + hours * 0.24 + accessMin * 0.01;
+            case "BUS" -> 1.65 + hours * 0.40 + accessMin * 0.01;
             case "DRIVE" -> (hours > 5.0 ? 2.8 : 1.3) + hours * 0.45 + (distKm > 600 ? 1.5 : 0.0);
             default -> 1.6 + hours * 0.35 + accessMin * 0.01;
         };
     }
 
-    private Coord resolveCoord(String cityName) {
-        Optional<KbCityProfile> dbCity = cityMasterService.findByName(cityName);
+    private Coord resolveCoord(String cityName, Optional<KbCityProfile> dbCity) {
         if (dbCity.isPresent() && dbCity.get().getLatitude() != null && dbCity.get().getLongitude() != null) {
             return new Coord(dbCity.get().getLatitude(), dbCity.get().getLongitude());
         }

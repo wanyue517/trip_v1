@@ -32,3 +32,8 @@ trip:
     amap-web-key: ${AMAP_WEB_KEY:}
     planning-worker-threads: 2
     planning-step-delay-ms: 180
+  fare:
+    rail-api-url: ${FARE_RAIL_API_URL:}
+    rail-api-key: ${FARE_RAIL_API_KEY:}
+    flight-api-url: ${FARE_FLIGHT_API_URL:}
+    flight-api-key: ${FARE_FLIGHT_API_KEY:}

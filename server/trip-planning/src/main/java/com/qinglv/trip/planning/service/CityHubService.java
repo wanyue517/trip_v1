@@ -63,8 +63,42 @@ public class CityHubService {
                     .in(KbCityHub::getHubType, List.of("HSR", "TRAIN")));
         } else if ("BUS".equalsIgnoreCase(mode)) {
             wrapper.eq(KbCityHub::getHubType, "BUS");
+        } else if ("FERRY".equalsIgnoreCase(mode)) {
+            wrapper.eq(KbCityHub::getHubType, "PORT");
         }
         return hubMapper.selectList(wrapper);
+    }
+
+    public boolean hasAnyDbHub(String cityName) {
+        if (cityName == null || cityName.isBlank()) return false;
+        String normalizedCity = normalizeCityName(cityName);
+        Long count = hubMapper.selectCount(new LambdaQueryWrapper<KbCityHub>()
+                .eq(KbCityHub::getCityName, normalizedCity)
+                .eq(KbCityHub::getEnabled, true));
+        return count != null && count > 0;
+    }
+
+    public boolean hasRealAirport(String cityName) {
+        if (cityName == null || cityName.isBlank()) return false;
+        String normalizedCity = normalizeCityName(cityName);
+        Long count = hubMapper.selectCount(new LambdaQueryWrapper<KbCityHub>()
+                .eq(KbCityHub::getCityName, normalizedCity)
+                .eq(KbCityHub::getEnabled, true)
+                .eq(KbCityHub::getHubType, "AIRPORT"));
+        return count != null && count > 0;
+    }
+
+    public boolean hasRealRailStation(String cityName) {
+        if (cityName == null || cityName.isBlank()) return false;
+        String normalizedCity = normalizeCityName(cityName);
+        List<KbCityHub> hubs = hubMapper.selectList(new LambdaQueryWrapper<KbCityHub>()
+                .eq(KbCityHub::getCityName, normalizedCity)
+                .eq(KbCityHub::getEnabled, true)
+                .in(KbCityHub::getHubType, List.of("HSR", "TRAIN")));
+        return hubs.stream().anyMatch(h -> {
+            String n = h.getHubName() == null ? "" : h.getHubName();
+            return !n.contains("汽车") && !n.contains("客运") && !n.contains("邮轮") && !n.contains("码头") && !n.contains("建设中") && !n.contains("在建");
+        });
     }
 
     /**
@@ -72,7 +106,7 @@ public class CityHubService {
      * door-to-door total cost (estimated fare adjustment + urban access cost) and access time.
      *
      * @param cityName        City name
-     * @param mode            RAIL / FLIGHT / BUS / DRIVE
+     * @param mode            HSR / TRAIN / FLIGHT / DRIVE / CHARTER / BUS / FERRY / INTERCITY
      * @param budgetOptimized true for BUDGET_COMFORT, false for EFFICIENCY / EN_ROUTE_DEPTH
      * @param preferredName   Optional station name hint from transport gateway
      * @param fallbackLat     City center latitude fallback
@@ -84,7 +118,39 @@ public class CityHubService {
                                      String preferredName,
                                      Double fallbackLat,
                                      Double fallbackLng) {
-        List<KbCityHub> hubs = findEnabledHubs(cityName, mode);
+        String normalizedCity = normalizeCityName(cityName);
+        String upperMode = mode == null ? "HSR" : mode.trim().toUpperCase();
+
+        if ("DRIVE".equals(upperMode) || "CHARTER".equals(upperMode)) {
+            return new ResolvedHub(
+                    preferredName != null && !preferredName.isBlank() ? preferredName : normalizedCity + "市区",
+                    upperMode,
+                    "CORE",
+                    fallbackLat,
+                    fallbackLng,
+                    null,
+                    0,
+                    BigDecimal.ZERO,
+                    0,
+                    BigDecimal.ZERO,
+                    0.0
+            );
+        }
+        if ("FERRY".equals(upperMode)) {
+            String portName = preferredName != null && !preferredName.isBlank() ? preferredName : normalizedCity + "客运港";
+            return new ResolvedHub(portName, "PORT", "MAIN", fallbackLat, fallbackLng, null, 20, BigDecimal.valueOf(5), 20, BigDecimal.valueOf(30), 0.0);
+        }
+        if ("BUS".equals(upperMode)) {
+            List<KbCityHub> busHubs = findEnabledHubs(cityName, "BUS");
+            if (!busHubs.isEmpty()) {
+                return toResolvedHub(busHubs.get(0), budgetOptimized);
+            }
+            String busName = preferredName != null && !preferredName.isBlank() ? preferredName : normalizedCity + "客运站";
+            return new ResolvedHub(busName, "BUS", "CORE", fallbackLat, fallbackLng, null, 15, BigDecimal.valueOf(3), 15, BigDecimal.valueOf(20), 0.0);
+        }
+
+        String lookupMode = "INTERCITY".equals(upperMode) ? "HSR" : upperMode;
+        List<KbCityHub> hubs = findEnabledHubs(cityName, lookupMode);
         if (!hubs.isEmpty()) {
             KbCityHub selected = hubs.stream()
                     .min(Comparator.comparingDouble(h -> doorToDoorPenalty(h, budgetOptimized)))
@@ -93,8 +159,7 @@ public class CityHubService {
         }
 
         // Fallback: live MapGateway POI lookup cached per (cityName, mode) to avoid redundant HTTP calls
-        String normalizedCity = normalizeCityName(cityName);
-        String cacheKey = normalizedCity + "|" + (mode == null ? "RAIL" : mode.toUpperCase());
+        String cacheKey = normalizedCity + "|" + lookupMode;
         return liveHubCache.computeIfAbsent(cacheKey, k -> {
             String suffix = "FLIGHT".equalsIgnoreCase(mode) ? "机场"
                     : ("TRAIN".equalsIgnoreCase(mode) ? "火车站" : "高铁站");

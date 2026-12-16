@@ -21,7 +21,7 @@ public class RoadTripRouteObjective implements RouteObjectiveStrategy {
 
     @Override
     public boolean acceptsEdge(MultiModalEdge edge) {
-        return "DRIVE".equals(edge.mode()) && edge.distanceKm() <= 1400.0;
+        return ("DRIVE".equals(edge.mode()) || "FERRY".equals(edge.mode())) && edge.distanceKm() <= 1400.0;
     }
 
     @Override

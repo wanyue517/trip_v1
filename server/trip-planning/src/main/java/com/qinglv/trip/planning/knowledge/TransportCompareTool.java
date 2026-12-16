@@ -85,21 +85,26 @@ public class TransportCompareTool implements KnowledgeTool {
         StringBuilder answer = new StringBuilder(String.format("从**%s**到**%s**，各出行方式参考对比如下：\n", from, to));
 
         for (MultiModalEdge e : sorted) {
-            String modeCn = e.overnightSleeper() ? "夕发朝至卧铺" : modeLabel(e.mode());
+            String modeCn = com.qinglv.trip.planning.routing.TransportMode.labelOf(e.mode(), e.overnightSleeper());
             int inVeh = e.option() != null && e.option().getDurationMinutes() != null
                     ? e.option().getDurationMinutes() : e.doorToDoorMinutes();
             String dur = formatMinutes(inVeh);
             String door = formatMinutes(e.doorToDoorMinutes());
-            String line = String.format("- %s（%s → %s）：单程参考 ¥%d–%d，车程/飞行约 %s（含进出站约 %s）\n",
-                    modeCn, e.fromHub().hubName(), e.toHub().hubName(),
+            String verification = e.option() != null ? e.option().getVerification() : "ESTIMATED";
+            boolean live = "LIVE_VERIFIED".equalsIgnoreCase(verification) || "CACHED_VERIFIED".equalsIgnoreCase(verification);
+            String priceLabel = live ? "实时参考" : "预估区间";
+            String line = String.format("- %s（%s → %s）：单程%s ¥%d–%d，车程/航程约 %s（门到门约 %s）\n",
+                    modeCn, e.fromHub().hubName(), e.toHub().hubName(), priceLabel,
                     e.fareMin().intValue(), e.fareMax().intValue(), dur, door);
             facts.append(line);
             answer.append(line);
         }
 
         String summary = String.format("综合来看：追求性价比首选**%s**（¥%d起），追求省时首选**%s**（门到门约 %s）。",
-                cheapest.overnightSleeper() ? "夕发朝至卧铺" : modeLabel(cheapest.mode()), cheapest.fareMin().intValue(),
-                modeLabel(fastest.mode()), formatMinutes(fastest.doorToDoorMinutes()));
+                com.qinglv.trip.planning.routing.TransportMode.labelOf(cheapest.mode(), cheapest.overnightSleeper()),
+                cheapest.fareMin().intValue(),
+                com.qinglv.trip.planning.routing.TransportMode.labelOf(fastest.mode(), fastest.overnightSleeper()),
+                formatMinutes(fastest.doorToDoorMinutes()));
         facts.append(summary);
         answer.append("\n").append(summary);
 
