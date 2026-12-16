@@ -7,6 +7,8 @@ import com.qinglv.trip.planning.domain.model.PlanLeg;
 import com.qinglv.trip.planning.domain.model.PlanNode;
 import com.qinglv.trip.planning.domain.model.PlanPayload;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.fare.BufferedScheduleSelector;
+import com.qinglv.trip.planning.fare.FareQuote;
 import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.quality.FeasibilityGateService;
 import com.qinglv.trip.planning.quality.PlanQualityGateService;
@@ -299,5 +301,25 @@ class GoldenTravelBenchmarkTest {
         String t1Blocks = objectMapper.readTree(turn1.getResponse().getContentAsString())
                 .path("data").path("assistantMessage").path("blocks").toString();
         assertThat(t1Blocks).contains("REGION_RECOMMEND_LIST");
+    }
+
+    @Test
+    void category9_bufferedScheduleSelectorAppliesLowPriceClusterAndFastToleranceWindow() {
+        List<BufferedScheduleSelector.ScheduleOption> schedules = List.of(
+                // Low-price cluster: ¥68 (3 AM), ¥78 (19:00 practical), then jump to ¥263+
+                new BufferedScheduleSelector.ScheduleOption("K101", "西安站", "成都站", 640, new java.math.BigDecimal("68"), 3, true),
+                new BufferedScheduleSelector.ScheduleOption("K165", "西安站", "成都站", 610, new java.math.BigDecimal("78"), 19, true),
+                // Fastest window: 190m (¥340) vs 198m (¥263, within +20m tolerance -> pick ¥263!)
+                new BufferedScheduleSelector.ScheduleOption("G2201", "西安北", "成都东", 190, new java.math.BigDecimal("340"), 9, true),
+                new BufferedScheduleSelector.ScheduleOption("G2203", "西安北", "成都东", 198, new java.math.BigDecimal("263"), 10, true)
+        );
+        Optional<FareQuote> quote = BufferedScheduleSelector.select(schedules, "ALIYUN_12306_LIVE");
+        assertThat(quote).isPresent();
+        // Low-price cluster picks practical ¥78 (not 3 AM ¥68)
+        assertThat(quote.get().priceMin()).isEqualByComparingTo("78");
+        // Fastest tolerance window picks ¥263 / 198m (not ¥340 / 190m)
+        assertThat(quote.get().priceMax()).isEqualByComparingTo("263");
+        assertThat(quote.get().durationMinutes()).isEqualTo(198);
+        assertThat(quote.get().sampleServiceNo()).isEqualTo("G2203");
     }
 }

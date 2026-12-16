@@ -7,6 +7,7 @@ import com.qinglv.trip.planning.mapper.KbRouteFareCacheMapper;
 import com.qinglv.trip.planning.routing.TransportMode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -30,6 +31,9 @@ public class RouteFareService {
 
     private final KbRouteFareCacheMapper cacheMapper;
     private final List<FareProvider> providers;
+
+    @Value("${trip.fare.live-enabled:false}")
+    private boolean liveEnabled;
 
     public Optional<FareQuote> resolveFare(String fromCity, String toCity, TransportMode mode, String travelDate) {
         if (fromCity == null || toCity == null || mode == null) {
@@ -62,13 +66,15 @@ public class RouteFareService {
             log.debug("Fare cache lookup skipped: {}", ex.getMessage());
         }
 
-        // L1: Query matching configured live FareProvider on-demand
-        for (FareProvider provider : providers) {
-            if (provider.supports(mode) && provider.isConfigured()) {
-                Optional<FareQuote> live = provider.queryLiveFare(fromCity, toCity, mode, normalizedDate);
-                if (live.isPresent()) {
-                    upsertCache(fromCity, toCity, mode, normalizedDate, live.get());
-                    return live;
+        // L1: Query matching configured live FareProvider on-demand (only when trip.fare.live-enabled=true)
+        if (liveEnabled) {
+            for (FareProvider provider : providers) {
+                if (provider.supports(mode) && provider.isConfigured()) {
+                    Optional<FareQuote> live = provider.queryLiveFare(fromCity, toCity, mode, normalizedDate);
+                    if (live.isPresent()) {
+                        upsertCache(fromCity, toCity, mode, normalizedDate, live.get());
+                        return live;
+                    }
                 }
             }
         }
