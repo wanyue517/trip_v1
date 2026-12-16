@@ -946,8 +946,11 @@ private struct PlanCandidateListSection: View {
         ("RAIL", "铁路"),
         ("TRAIN", "火车"),
         ("BUS", "大巴"),
+        ("INTERCITY", "城际/地铁"),
         ("OVERNIGHT_SLEEPER", "火车卧铺"),
         ("DRIVE", "自驾"),
+        ("CHARTER", "包车/拼车"),
+        ("FERRY", "轮渡"),
         ("TRANSFER", "中转"),
         ("MULTI_CITY", "顺路多玩")
     ]
@@ -960,6 +963,9 @@ private struct PlanCandidateListSection: View {
         case "BUS": return !modes.isDisjoint(with: ["BUS", "COACH"])
         case "TRAIN": return !modes.isDisjoint(with: ["TRAIN", "SLEEPER"])
         case "DRIVE": return !modes.isDisjoint(with: ["DRIVE", "CAR"])
+        case "CHARTER": return !modes.isDisjoint(with: ["CHARTER", "CARPOOL"])
+        case "FERRY": return !modes.isDisjoint(with: ["FERRY", "SHIP", "CRUISE"])
+        case "INTERCITY": return !modes.isDisjoint(with: ["INTERCITY", "METRO", "SUBWAY"])
         case "HSR", "FLIGHT", "RAIL": return modes.contains(filter)
         case "TRANSFER": return plan.payload.transferCount > 0
         case "MULTI_CITY": return plan.payload.recommendedExtraCityCount > 0

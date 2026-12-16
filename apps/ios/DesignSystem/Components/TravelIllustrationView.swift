@@ -70,9 +70,10 @@ public enum TravelIllustrationScene: String, CaseIterable, Sendable {
             return .hotel
         }
         if let mode = primaryMode?.uppercased() {
-            if mode == "DRIVE" { return .road }
+            if mode == "DRIVE" || mode == "CHARTER" || mode == "BUS" { return .road }
             if mode == "FLIGHT" { return .plane }
-            if mode == "HSR" || mode == "TRAIN" || mode == "RAIL" { return .train }
+            if mode == "FERRY" || mode == "SHIP" || mode == "CRUISE" { return .coast }
+            if mode == "HSR" || mode == "TRAIN" || mode == "RAIL" || mode == "INTERCITY" { return .train }
         }
         return .journey
     }

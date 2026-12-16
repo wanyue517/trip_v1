@@ -367,6 +367,12 @@ public struct TransportModeVisual {
             return .init(label: "大巴", symbol: "bus.fill", color: AppColor.orange, isDashed: false)
         case "DRIVE", "CAR":
             return .init(label: "自驾", symbol: "car.fill", color: AppColor.secondary, isDashed: false)
+        case "CHARTER", "CARPOOL":
+            return .init(label: "包车/拼车", symbol: "car.2.fill", color: AppColor.secondary, isDashed: false)
+        case "FERRY", "SHIP", "CRUISE":
+            return .init(label: "轮渡", symbol: "ferry.fill", color: AppColor.primary, isDashed: true)
+        case "INTERCITY", "METRO", "SUBWAY":
+            return .init(label: "城际/地铁", symbol: "tram.fill.tunnel", color: AppColor.primary, isDashed: false)
         default:
             return .init(label: "待定", symbol: "questionmark.circle", color: AppColor.textSecondary, isDashed: true)
         }

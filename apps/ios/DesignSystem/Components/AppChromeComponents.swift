@@ -88,19 +88,19 @@ public struct TransportArtworkView: View {
         if m.contains("HSR") || m.contains("RAIL") || m.contains("高铁") {
             return "transport_hsr"
         }
-        if m.contains("METRO") || m.contains("SUBWAY") || m.contains("地铁") {
+        if m.contains("INTERCITY") || m.contains("METRO") || m.contains("SUBWAY") || m.contains("地铁") || m.contains("城际") {
             return "transport_metro"
         }
         if m.contains("BUS") || m.contains("COACH") || m.contains("大巴") || m.contains("巴士") {
             return "transport_bus"
         }
-        if m.contains("TAXI") || m.contains("打车") || m.contains("出租") {
+        if m.contains("CHARTER") || m.contains("CARPOOL") || m.contains("包车") || m.contains("拼车") || m.contains("TAXI") || m.contains("打车") || m.contains("出租") {
             return "transport_taxi"
         }
         if m.contains("DRIVE") || m.contains("CAR") || m.contains("自驾") {
             return "transport_car"
         }
-        if m.contains("FERRY") || m.contains("SHIP") || m.contains("渡轮") || m.contains("船") {
+        if m.contains("FERRY") || m.contains("SHIP") || m.contains("CRUISE") || m.contains("渡轮") || m.contains("轮渡") || m.contains("邮轮") || m.contains("船") {
             return "transport_ferry"
         }
         if m.contains("EBIKE") || m.contains("BIKE") || m.contains("电瓶") || m.contains("骑行") {
