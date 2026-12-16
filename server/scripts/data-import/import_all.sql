@@ -16,3 +16,4 @@ SOURCE 05_batch_central_china.sql;
 SOURCE 06_batch_south_china.sql;
 SOURCE 07_batch_southwest.sql;
 SOURCE 08_batch_northwest.sql;
+SOURCE 09_intercity_corridors.sql;

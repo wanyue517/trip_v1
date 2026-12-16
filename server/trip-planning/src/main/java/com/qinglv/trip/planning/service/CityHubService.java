@@ -149,6 +149,10 @@ public class CityHubService {
             return new ResolvedHub(busName, "BUS", "CORE", fallbackLat, fallbackLng, null, 15, BigDecimal.valueOf(3), 15, BigDecimal.valueOf(20), 0.0);
         }
 
+        if ("INTERCITY".equals(upperMode) && preferredName != null && !preferredName.isBlank()) {
+            return new ResolvedHub(preferredName, "INTERCITY", "CORE", fallbackLat, fallbackLng, null, 12, BigDecimal.valueOf(4), 12, BigDecimal.valueOf(18), 0.0);
+        }
+
         String lookupMode = "INTERCITY".equals(upperMode) ? "HSR" : upperMode;
         List<KbCityHub> hubs = findEnabledHubs(cityName, lookupMode);
         if (!hubs.isEmpty()) {

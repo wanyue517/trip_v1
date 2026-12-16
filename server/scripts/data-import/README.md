@@ -14,7 +14,8 @@
 | `06_batch_south_china.sql` | 华南（粤桂琼港澳） | 45 城 / 225 景点 / 76 枢纽 |
 | `07_batch_southwest.sql` | 西南（渝川贵云藏） | 54 城 / 270 景点 / 98 枢纽 |
 | `08_batch_northwest.sql` | 西北（陕甘青宁新） | 51 城 / 255 景点 / 85 枢纽 |
-| `import_all.sql` | MySQL `SOURCE` 一键导入入口 | 按序执行 `00`~`08` |
+| `09_intercity_corridors.sql` | 全国真实跨城地铁与城际轨交白名单 | 25 条（广佛/沪苏/西咸/杭绍/深港等） |
+| `import_all.sql` | MySQL `SOURCE` 一键导入入口 | 按序执行 `00`~`09` |
 | `import_all.ps1` | Windows PowerShell 一键导入脚本 | 自动 UTF-8 管道导入 |
 
 ## 一键导入方式（MySQL 8）

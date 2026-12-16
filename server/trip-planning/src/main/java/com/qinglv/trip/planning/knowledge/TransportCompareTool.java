@@ -85,7 +85,7 @@ public class TransportCompareTool implements KnowledgeTool {
         StringBuilder answer = new StringBuilder(String.format("从**%s**到**%s**，各出行方式参考对比如下：\n", from, to));
 
         for (MultiModalEdge e : sorted) {
-            String modeCn = com.qinglv.trip.planning.routing.TransportMode.labelOf(e.mode(), e.overnightSleeper());
+            String modeCn = resolveDisplayMode(e);
             int inVeh = e.option() != null && e.option().getDurationMinutes() != null
                     ? e.option().getDurationMinutes() : e.doorToDoorMinutes();
             String dur = formatMinutes(inVeh);
@@ -101,9 +101,9 @@ public class TransportCompareTool implements KnowledgeTool {
         }
 
         String summary = String.format("综合来看：追求性价比首选**%s**（¥%d起），追求省时首选**%s**（门到门约 %s）。",
-                com.qinglv.trip.planning.routing.TransportMode.labelOf(cheapest.mode(), cheapest.overnightSleeper()),
+                resolveDisplayMode(cheapest),
                 cheapest.fareMin().intValue(),
-                com.qinglv.trip.planning.routing.TransportMode.labelOf(fastest.mode(), fastest.overnightSleeper()),
+                resolveDisplayMode(fastest),
                 formatMinutes(fastest.doorToDoorMinutes()));
         facts.append(summary);
         answer.append("\n").append(summary);
@@ -149,6 +149,17 @@ public class TransportCompareTool implements KnowledgeTool {
             return List.of(ctx.getMergedIntent().getOrigin(), ctx.getMergedIntent().getMustVisit().get(0));
         }
         return List.of();
+    }
+
+    private String resolveDisplayMode(MultiModalEdge e) {
+        String provider = e.option() != null ? e.option().getProvider() : null;
+        if (provider != null && provider.startsWith("CROSS_CITY_METRO:")) {
+            return "跨城地铁·" + provider.substring("CROSS_CITY_METRO:".length());
+        }
+        if (provider != null && provider.startsWith("INTERCITY_RAIL:")) {
+            return "城际铁路·" + provider.substring("INTERCITY_RAIL:".length());
+        }
+        return com.qinglv.trip.planning.routing.TransportMode.labelOf(e.mode(), e.overnightSleeper());
     }
 
     private String modeLabel(String mode) {

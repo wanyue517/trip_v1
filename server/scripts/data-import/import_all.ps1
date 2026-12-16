@@ -24,7 +24,8 @@ $files = @(
     "05_batch_central_china.sql",
     "06_batch_south_china.sql",
     "07_batch_southwest.sql",
-    "08_batch_northwest.sql"
+    "08_batch_northwest.sql",
+    "09_intercity_corridors.sql"
 )
 
 if (-not $Password) {

@@ -9,6 +9,7 @@ import com.qinglv.trip.planning.fare.FareQuote;
 import com.qinglv.trip.planning.fare.RouteFareService;
 import com.qinglv.trip.planning.service.CityHubService;
 import com.qinglv.trip.planning.service.CityMasterService;
+import com.qinglv.trip.planning.service.IntercityCorridorService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -55,6 +56,7 @@ public class MultiModalGraphBuilder {
     private final CityMasterService cityMasterService;
     private final MapGateway mapGateway;
     private final RouteFareService routeFareService;
+    private final IntercityCorridorService intercityCorridorService;
 
     private record Coord(double lat, double lng) {
     }
@@ -133,14 +135,26 @@ public class MultiModalGraphBuilder {
                             fromCity + "机场", toCity + "机场", flightMin, 95, minP, maxP));
                 }
 
-                // 2. INTERCITY: metropolitan / cross-border rail & metro (<= 160km, land-connected)
-                if (isAllowed(forbiddenModes, "INTERCITY") && !seaSeparated && distKm <= 160.0
-                        && (bothHaveRail || isCrossBorderPair(fromCity, toCity))) {
-                    int icMin = Math.max(25, (int) Math.round(distKm / 120.0 * 60.0));
-                    BigDecimal minP = BigDecimal.valueOf(Math.max(12, Math.round(distKm * 0.35)));
-                    BigDecimal maxP = minP.add(BigDecimal.valueOf(Math.max(15, Math.round(distKm * 0.15))));
-                    byMode.putIfAbsent("INTERCITY", buildOption(fromCity, toCity, "INTERCITY",
-                            fromCity + "城际站", toCity + "城际站", icMin, 15, minP, maxP));
+                // 2. INTERCITY: strictly whitelist-grounded cross-city metro & intercity rail (never guessed by distance)
+                if (isAllowed(forbiddenModes, "INTERCITY") && !seaSeparated) {
+                    intercityCorridorService.findBestCorridor(fromCity, toCity).ifPresent(corridor -> {
+                        int buffer = corridor.isCrossCityMetro() ? 10 : 15;
+                        String prefix = corridor.isCrossCityMetro() ? "CROSS_CITY_METRO:" : "INTERCITY_RAIL:";
+                        byMode.put("INTERCITY", TransportOption.builder()
+                                .fromCity(fromCity)
+                                .toCity(toCity)
+                                .mode("INTERCITY")
+                                .fromStation(corridor.fromStation() != null ? corridor.fromStation() : fromCity + "轨交站")
+                                .toStation(corridor.toStation() != null ? corridor.toStation() : toCity + "轨交站")
+                                .durationMinutes(corridor.durationMinutes())
+                                .transferBufferMinutes(buffer)
+                                .priceMin(corridor.fareMin())
+                                .priceMax(corridor.fareMax())
+                                .verification("LIVE_VERIFIED")
+                                .geometryType("GREAT_CIRCLE")
+                                .provider(prefix + corridor.lineName())
+                                .build());
+                    });
                 }
 
                 // 3. TRAIN (including overnight sleeper on >= 450km rail corridors)

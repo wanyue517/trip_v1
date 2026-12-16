@@ -12,4 +12,5 @@ DELETE FROM kb_city_guide_entry;
 DELETE FROM kb_city_hub;
 DELETE FROM kb_city_cost_profile;
 DELETE FROM kb_city_weather_daily;
+DELETE FROM kb_intercity_corridor;
 DELETE FROM kb_city_profile;
