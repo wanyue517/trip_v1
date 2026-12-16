@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Search, ChevronRight, Trash2 } from 'lucide-vue-next'
-import { adminApi, type CityProfileItem } from '@/lib/api'
+import { Plus, Search, ChevronRight, Trash2, CloudSun, Snowflake, CloudRain, Sun } from 'lucide-vue-next'
+import { adminApi, type CityProfileItem, type AdminCityRealtimeWeather } from '@/lib/api'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -11,6 +11,7 @@ import Badge from '@/components/ui/Badge.vue'
 
 const router = useRouter()
 const cities = ref<CityProfileItem[]>([])
+const weatherMap = ref<Record<string, AdminCityRealtimeWeather>>({})
 const filterProvince = ref('')
 const keyword = ref('')
 const showCreate = ref(false)
@@ -26,10 +27,22 @@ const form = ref({
 })
 
 async function load() {
-  cities.value = await adminApi.listCities(
-    filterProvince.value.trim() || undefined,
-    keyword.value.trim() || undefined
-  )
+  const [cityList, weatherList] = await Promise.all([
+    adminApi.listCities(
+      filterProvince.value.trim() || undefined,
+      keyword.value.trim() || undefined
+    ),
+    adminApi.listRealtimeWeather(
+      keyword.value.trim() || undefined,
+      filterProvince.value.trim() || undefined
+    ).catch(() => [] as AdminCityRealtimeWeather[])
+  ])
+  cities.value = cityList
+  const map: Record<string, AdminCityRealtimeWeather> = {}
+  for (const w of weatherList) {
+    map[w.cityName] = w
+  }
+  weatherMap.value = map
 }
 
 async function createCity() {
@@ -145,6 +158,21 @@ onMounted(load)
             </Button>
             <ChevronRight class="h-4 w-4 text-muted-foreground" />
           </div>
+        </div>
+        <div
+          v-if="weatherMap[c.cityName]"
+          class="mt-3 flex items-center justify-between rounded-md bg-muted/50 px-2.5 py-1.5 text-xs"
+        >
+          <div class="flex items-center gap-1.5 font-medium">
+            <Snowflake v-if="weatherMap[c.cityName].isSnowing" class="h-3.5 w-3.5 text-sky-500" />
+            <CloudRain v-else-if="weatherMap[c.cityName].isRainy" class="h-3.5 w-3.5 text-blue-500" />
+            <Sun v-else-if="weatherMap[c.cityName].isWarm" class="h-3.5 w-3.5 text-amber-500" />
+            <CloudSun v-else class="h-3.5 w-3.5 text-slate-500" />
+            <span>{{ weatherMap[c.cityName].weatherText }}</span>
+          </div>
+          <span class="font-mono text-muted-foreground">
+            {{ weatherMap[c.cityName].tempMin ?? '--' }}° ~ {{ weatherMap[c.cityName].tempMax ?? '--' }}°
+          </span>
         </div>
         <div class="mt-3 flex items-center justify-between text-xs text-muted-foreground">
           <span>热度 {{ c.popularScore }}</span>

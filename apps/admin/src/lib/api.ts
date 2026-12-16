@@ -832,5 +832,82 @@ export const adminApi = {
     if (url.startsWith('http://') || url.startsWith('https://')) return url
     const base = getApiBaseUrl().replace(/\/+$/, '')
     return url.startsWith('/') ? `${base}${url}` : `${base}/${url}`
+  },
+
+  listRealtimeWeather(keyword?: string, province?: string) {
+    const qs = new URLSearchParams()
+    if (keyword) qs.set('keyword', keyword)
+    if (province) qs.set('province', province)
+    const s = qs.toString()
+    return request<AdminCityRealtimeWeather[]>(`/api/v1/admin/weather/realtime${s ? `?${s}` : ''}`)
+  },
+
+  listWeatherHistory(params?: { cityName?: string; scope?: 'ALL' | 'FORECAST' | 'HISTORY'; limit?: number }) {
+    const qs = new URLSearchParams()
+    if (params?.cityName) qs.set('cityName', params.cityName)
+    if (params?.scope) qs.set('scope', params.scope)
+    if (params?.limit) qs.set('limit', String(params.limit))
+    const s = qs.toString()
+    return request<AdminWeatherDailyRecord[]>(`/api/v1/admin/weather/history${s ? `?${s}` : ''}`)
+  },
+
+  updateWeatherDaily(
+    id: string,
+    payload: {
+      weatherText?: string
+      tempMin?: number
+      tempMax?: number
+      precipitationMm?: number
+      snowfallCm?: number
+    }
+  ) {
+    return request<AdminWeatherDailyRecord>(`/api/v1/admin/weather/daily/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    })
+  },
+
+  refreshAllWeather() {
+    return request<{ updatedCities: number }>('/api/v1/admin/weather/refresh', {
+      method: 'POST'
+    })
   }
+}
+
+export interface AdminCityRealtimeWeather {
+  cityId: string
+  cityName: string
+  province: string
+  region?: string | null
+  dailyId?: string | null
+  forecastDate?: string | null
+  weatherCode?: number | null
+  weatherText: string
+  currentTemp?: number | null
+  tempMin?: number | null
+  tempMax?: number | null
+  precipitationMm?: number | null
+  snowfallCm?: number | null
+  isSnowing: boolean
+  isRainy: boolean
+  isWarm: boolean
+  source: string
+  updatedAt?: string | null
+}
+
+export interface AdminWeatherDailyRecord {
+  id: string
+  cityId?: string | null
+  cityName: string
+  province: string
+  forecastDate: string
+  isHistory: boolean
+  weatherCode?: number | null
+  weatherText: string
+  tempMin?: number | null
+  tempMax?: number | null
+  precipitationMm?: number | null
+  snowfallCm?: number | null
+  source?: string | null
+  updatedAt?: string | null
 }

@@ -117,6 +117,7 @@ public class CityWeatherService {
             updatedCities += fetchAndSaveBatch(batch);
         }
         deriveWeatherTagsAndAdvisories();
+        realtimeCache.clear();
         return updatedCities;
     }
 
@@ -354,6 +355,203 @@ public class CityWeatherService {
         adv.setSource("OPEN_METEO");
         adv.setCreatedAt(now);
         advisoryMapper.insert(adv);
+    }
+
+    /**
+     * Admin API: returns current/today weather overview for all enabled cities.
+     */
+    public List<Map<String, Object>> listAllCitiesRealtime(String keyword, String province) {
+        LambdaQueryWrapper<KbCityProfile> cityQw = new LambdaQueryWrapper<KbCityProfile>()
+                .eq(KbCityProfile::getEnabled, true)
+                .orderByDesc(KbCityProfile::getPopularScore);
+        if (province != null && !province.isBlank()) {
+            cityQw.like(KbCityProfile::getProvince, province.trim());
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            String kw = keyword.trim();
+            cityQw.and(w -> w.like(KbCityProfile::getCityName, kw).or().like(KbCityProfile::getProvince, kw));
+        }
+        List<KbCityProfile> cities = cityProfileMapper.selectList(cityQw);
+        if (cities.isEmpty()) {
+            return List.of();
+        }
+
+        LocalDate today = LocalDate.now();
+        List<KbCityWeatherDaily> allRows = weatherDailyMapper.selectList(
+                new LambdaQueryWrapper<KbCityWeatherDaily>()
+                        .ge(KbCityWeatherDaily::getForecastDate, today.minusDays(1))
+                        .le(KbCityWeatherDaily::getForecastDate, today.plusDays(6))
+                        .orderByAsc(KbCityWeatherDaily::getForecastDate)
+        );
+        Map<Long, KbCityWeatherDaily> bestByCityId = new LinkedHashMap<>();
+        for (KbCityWeatherDaily row : allRows) {
+            if (row.getCityId() == null) continue;
+            KbCityWeatherDaily cur = bestByCityId.get(row.getCityId());
+            if (cur == null || today.equals(row.getForecastDate())) {
+                bestByCityId.put(row.getCityId(), row);
+            }
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (KbCityProfile city : cities) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("cityId", String.valueOf(city.getId()));
+            item.put("cityName", city.getCityName());
+            item.put("province", city.getProvince());
+            item.put("region", city.getRegion());
+
+            CachedWeather cached = realtimeCache.get(city.getCityName());
+            KbCityWeatherDaily daily = bestByCityId.get(city.getId());
+
+            if (cached != null && cached.expiresAtMs() > System.currentTimeMillis() && cached.payload() != null) {
+                item.put("weatherText", cached.payload().getOrDefault("weatherText", daily != null ? daily.getWeatherText() : "暂无"));
+                item.put("currentTemp", cached.payload().get("currentTemp"));
+                item.put("source", "LIVE_CACHE");
+            } else if (daily != null) {
+                item.put("weatherText", daily.getWeatherText() != null ? daily.getWeatherText() : "暂无");
+                if (daily.getTempMin() != null && daily.getTempMax() != null) {
+                    BigDecimal mid = daily.getTempMin().add(daily.getTempMax()).divide(BigDecimal.valueOf(2), 1, java.math.RoundingMode.HALF_UP);
+                    item.put("currentTemp", mid);
+                }
+                item.put("source", daily.getSource() != null ? daily.getSource() : "DB");
+            } else {
+                item.put("weatherText", "暂无数据");
+                item.put("currentTemp", null);
+                item.put("source", "NONE");
+            }
+
+            if (daily != null) {
+                item.put("dailyId", String.valueOf(daily.getId()));
+                item.put("forecastDate", daily.getForecastDate() != null ? daily.getForecastDate().toString() : null);
+                item.put("weatherCode", daily.getWeatherCode());
+                item.put("tempMin", daily.getTempMin());
+                item.put("tempMax", daily.getTempMax());
+                item.put("precipitationMm", daily.getPrecipMm());
+                item.put("snowfallCm", daily.getSnowfallCm());
+                boolean snow = (daily.getSnowfallCm() != null && daily.getSnowfallCm().doubleValue() > 0)
+                        || (daily.getWeatherText() != null && daily.getWeatherText().contains("雪"));
+                boolean rain = (daily.getPrecipMm() != null && daily.getPrecipMm().doubleValue() >= 2.0)
+                        || (daily.getWeatherText() != null && daily.getWeatherText().contains("雨"));
+                boolean warm = daily.getTempMax() != null && daily.getTempMax().doubleValue() >= 20.0;
+                item.put("isSnowing", snow);
+                item.put("isRainy", rain);
+                item.put("isWarm", warm);
+                item.put("updatedAt", daily.getUpdatedAt() != null ? daily.getUpdatedAt().toString() : null);
+            } else {
+                item.put("isSnowing", false);
+                item.put("isRainy", false);
+                item.put("isWarm", false);
+            }
+            result.add(item);
+        }
+        return result;
+    }
+
+    /**
+     * Admin API: returns stored 7-day forecast & historical weather records from kb_city_weather_daily.
+     * scope = ALL | FORECAST | HISTORY
+     */
+    public List<Map<String, Object>> listWeatherHistory(String cityName, String scope, int limit) {
+        int safeLimit = Math.max(10, Math.min(limit, 500));
+        LocalDate today = LocalDate.now();
+        List<KbCityProfile> allCities = cityProfileMapper.selectList(null);
+        Map<Long, KbCityProfile> cityById = allCities.stream()
+                .collect(Collectors.toMap(KbCityProfile::getId, c -> c, (a, b) -> a));
+
+        LambdaQueryWrapper<KbCityWeatherDaily> qw = new LambdaQueryWrapper<>();
+        if (cityName != null && !cityName.isBlank()) {
+            String kw = cityName.trim();
+            List<Long> matchedIds = allCities.stream()
+                    .filter(c -> (c.getCityName() != null && c.getCityName().contains(kw))
+                            || (c.getProvince() != null && c.getProvince().contains(kw)))
+                    .map(KbCityProfile::getId)
+                    .toList();
+            if (matchedIds.isEmpty()) {
+                return List.of();
+            }
+            qw.in(KbCityWeatherDaily::getCityId, matchedIds);
+        }
+        if ("HISTORY".equalsIgnoreCase(scope)) {
+            qw.lt(KbCityWeatherDaily::getForecastDate, today)
+                    .orderByDesc(KbCityWeatherDaily::getForecastDate)
+                    .orderByAsc(KbCityWeatherDaily::getCityId);
+        } else if ("FORECAST".equalsIgnoreCase(scope)) {
+            qw.ge(KbCityWeatherDaily::getForecastDate, today)
+                    .orderByAsc(KbCityWeatherDaily::getForecastDate)
+                    .orderByAsc(KbCityWeatherDaily::getCityId);
+        } else {
+            qw.orderByDesc(KbCityWeatherDaily::getForecastDate)
+                    .orderByAsc(KbCityWeatherDaily::getCityId);
+        }
+        qw.last("LIMIT " + safeLimit);
+        List<KbCityWeatherDaily> rows = weatherDailyMapper.selectList(qw);
+
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (KbCityWeatherDaily r : rows) {
+            KbCityProfile city = r.getCityId() != null ? cityById.get(r.getCityId()) : null;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", String.valueOf(r.getId()));
+            m.put("cityId", r.getCityId() != null ? String.valueOf(r.getCityId()) : null);
+            m.put("cityName", city != null ? city.getCityName() : ("城市#" + r.getCityId()));
+            m.put("province", city != null && city.getProvince() != null ? city.getProvince() : "");
+            m.put("forecastDate", r.getForecastDate() != null ? r.getForecastDate().toString() : null);
+            m.put("isHistory", r.getForecastDate() != null && r.getForecastDate().isBefore(today));
+            m.put("weatherCode", r.getWeatherCode());
+            m.put("weatherText", r.getWeatherText());
+            m.put("tempMin", r.getTempMin());
+            m.put("tempMax", r.getTempMax());
+            m.put("precipitationMm", r.getPrecipMm());
+            m.put("snowfallCm", r.getSnowfallCm());
+            m.put("source", r.getSource());
+            m.put("updatedAt", r.getUpdatedAt() != null ? r.getUpdatedAt().toString() : null);
+            out.add(m);
+        }
+        return out;
+    }
+
+    /**
+     * Admin API: manually override/correct a daily weather record and re-derive weather tags.
+     */
+    public Map<String, Object> updateDailyWeather(Long id, Map<String, Object> payload) {
+        KbCityWeatherDaily row = weatherDailyMapper.selectById(id);
+        if (row == null) {
+            throw new IllegalArgumentException("天气记录不存在: " + id);
+        }
+        if (payload.containsKey("weatherText") && payload.get("weatherText") != null) {
+            row.setWeatherText(String.valueOf(payload.get("weatherText")).trim());
+        }
+        if (payload.containsKey("tempMin") && payload.get("tempMin") != null) {
+            row.setTempMin(new BigDecimal(String.valueOf(payload.get("tempMin"))));
+        }
+        if (payload.containsKey("tempMax") && payload.get("tempMax") != null) {
+            row.setTempMax(new BigDecimal(String.valueOf(payload.get("tempMax"))));
+        }
+        if (payload.containsKey("precipitationMm") && payload.get("precipitationMm") != null) {
+            row.setPrecipMm(new BigDecimal(String.valueOf(payload.get("precipitationMm"))));
+        }
+        if (payload.containsKey("snowfallCm") && payload.get("snowfallCm") != null) {
+            row.setSnowfallCm(new BigDecimal(String.valueOf(payload.get("snowfallCm"))));
+        }
+        row.setSource("ADMIN_MANUAL");
+        row.setUpdatedAt(Instant.now());
+        weatherDailyMapper.updateById(row);
+        KbCityProfile city = row.getCityId() != null ? cityProfileMapper.selectById(row.getCityId()) : null;
+        if (city != null && city.getCityName() != null) {
+            realtimeCache.remove(city.getCityName());
+        }
+        deriveWeatherTagsAndAdvisories();
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("id", String.valueOf(row.getId()));
+        res.put("cityName", city != null ? city.getCityName() : "");
+        res.put("forecastDate", row.getForecastDate() != null ? row.getForecastDate().toString() : null);
+        res.put("weatherText", row.getWeatherText());
+        res.put("tempMin", row.getTempMin());
+        res.put("tempMax", row.getTempMax());
+        res.put("precipitationMm", row.getPrecipMm());
+        res.put("snowfallCm", row.getSnowfallCm());
+        res.put("source", row.getSource());
+        return res;
     }
 
     private String mapWmoWeatherText(int code) {

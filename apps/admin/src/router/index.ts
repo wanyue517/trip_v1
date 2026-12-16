@@ -15,6 +15,7 @@ import AiModelsView from '@/views/AiModelsView.vue'
 import PoisView from '@/views/PoisView.vue'
 import TagsView from '@/views/TagsView.vue'
 import AiTracesView from '@/views/AiTracesView.vue'
+import WeatherView from '@/views/WeatherView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -23,6 +24,7 @@ export const router = createRouter({
     { path: '/', name: 'dashboard', component: DashboardView },
     { path: '/cities', name: 'cities', component: CitiesView },
     { path: '/cities/:id', name: 'city-detail', component: CityDetailView },
+    { path: '/weather', name: 'weather', component: WeatherView },
     { path: '/pois', name: 'pois', component: PoisView },
     { path: '/tags', name: 'tags', component: TagsView },
     { path: '/ai-traces', name: 'ai-traces', component: AiTracesView },
