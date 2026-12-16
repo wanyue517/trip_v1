@@ -79,6 +79,32 @@ public class RouteFareService {
             }
         }
 
+        // L2.5: Stale / Previous-Day DB Fallback when live API is unavailable, timed out, or quota-limited
+        try {
+            KbRouteFareCache stale = cacheMapper.selectOne(new LambdaQueryWrapper<KbRouteFareCache>()
+                    .eq(KbRouteFareCache::getFromCityName, fromCity)
+                    .eq(KbRouteFareCache::getToCityName, toCity)
+                    .eq(KbRouteFareCache::getTransportMode, mode.code())
+                    .orderByDesc(KbRouteFareCache::getUpdatedAt)
+                    .last("LIMIT 1"));
+            if (stale != null) {
+                log.info("Using previous cached fare fallback for {}->{} ({}) from {}",
+                        fromCity, toCity, mode.code(), stale.getUpdatedAt());
+                return Optional.of(new FareQuote(
+                        stale.getFromStation(),
+                        stale.getToStation(),
+                        stale.getDurationMinutes(),
+                        stale.getPriceMin(),
+                        stale.getPriceMax(),
+                        stale.getSampleServiceNo(),
+                        stale.getProvider(),
+                        "CACHED_FALLBACK"
+                ));
+            }
+        } catch (Exception ex) {
+            log.debug("Stale fare cache fallback skipped: {}", ex.getMessage());
+        }
+
         // L3: Return empty so graph builder uses hub-grounded estimator
         return Optional.empty();
     }
