@@ -28,6 +28,7 @@ import Input from '@/components/ui/Input.vue'
 import ImageUploadField from '@/components/ImageUploadField.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Switch from '@/components/ui/Switch.vue'
+import Pagination from '@/components/ui/Pagination.vue'
 
 const POI_TYPES = [
   { code: 'SCENIC', label: '核心景区' },
@@ -80,6 +81,20 @@ const filterCityId = ref('')
 const filterPoiType = ref('')
 const filterPolarity = ref('')
 const keyword = ref('')
+const page = ref(1)
+const pageSize = ref(20)
+const pagedPois = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return pois.value.slice(start, start + pageSize.value)
+})
+function resetPoiFilters() {
+  filterCityId.value = ''
+  filterPoiType.value = ''
+  filterPolarity.value = ''
+  keyword.value = ''
+  page.value = 1
+  loadPois()
+}
 
 // Selection & Batch tagging
 const selectedIds = ref<string[]>([])
@@ -454,8 +469,9 @@ onMounted(async () => {
           <option value="NEGATIVE_SOFT">含负面/避坑</option>
           <option value="POSITIVE">含正向亮点</option>
         </select>
-        <Input v-model="keyword" placeholder="搜索景点名 / 城市 / 外部ID" class="w-56" @keyup.enter="loadPois" />
-        <Button variant="outline" size="sm" @click="loadPois">查询</Button>
+        <Input v-model="keyword" placeholder="搜索景点名 / 城市 / 外部ID" class="w-56" @keyup.enter="page = 1; loadPois()" />
+        <Button variant="secondary" size="sm" @click="page = 1; loadPois()">查询</Button>
+        <Button variant="ghost" size="sm" @click="resetPoiFilters">重置</Button>
       </div>
 
       <div v-if="selectedIds.length > 0" class="flex flex-wrap items-center gap-2 rounded-lg bg-accent/60 px-3 py-2 text-xs">
@@ -483,7 +499,7 @@ onMounted(async () => {
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead class="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-            <tr>
+            <tr class="whitespace-nowrap">
               <th class="w-8 px-3 py-3"></th>
               <th class="px-3 py-3">景点 / 城市</th>
               <th class="px-3 py-3">分类 / 时段</th>
@@ -495,7 +511,7 @@ onMounted(async () => {
             </tr>
           </thead>
           <tbody class="divide-y">
-            <tr v-for="p in pois" :key="p.id" class="hover:bg-muted/20">
+            <tr v-for="p in pagedPois" :key="p.id" class="hover:bg-muted/20">
               <td class="px-3 py-3">
                 <input v-model="selectedIds" type="checkbox" :value="p.id" />
               </td>
@@ -540,7 +556,7 @@ onMounted(async () => {
                   <span
                     v-for="t in p.tags"
                     :key="t.tagCode"
-                    class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+                    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
                     :class="tagChipClass(t.polarity)"
                   >
                     <span>{{ t.tagName }}</span>
@@ -570,12 +586,19 @@ onMounted(async () => {
                 </div>
               </td>
             </tr>
-            <tr v-if="!loading && pois.length === 0">
-              <td colspan="7" class="py-10 text-center text-muted-foreground">暂无景点数据</td>
+            <tr v-if="!loading && pagedPois.length === 0">
+              <td colspan="8" class="py-10 text-center text-muted-foreground">暂无景点数据</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <Pagination
+        :total="pois.length"
+        :page="page"
+        :page-size="pageSize"
+        @update:page="page = $event"
+        @update:page-size="pageSize = $event"
+      />
     </Card>
 
     <!-- Full POI Editor Drawer/Modal -->
