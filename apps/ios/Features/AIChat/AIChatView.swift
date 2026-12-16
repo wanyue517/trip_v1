@@ -587,21 +587,23 @@ public struct AIChatView: View {
 
     // MARK: - Composer
     // Default: one clean pill (Tap to type / Press-and-hold directly for voice, zero left toggle clutter).
-    // Generating: 08-generating.png live status pill.
-    // Typing: TextField with right-side switch back to voice mode or #21796C send CTA.
+    // Doubao-style generous rounded-rectangle composer (height 58pt, cornerRadius 18pt).
+    // Voice mode (default): centered "按住说话" with no right-side voice icon; quick tap enters text mode, press-and-hold speaks.
+    // Text mode: vertically centered TextField with right-side voice-switch toggle (or send button when text is non-empty).
     private var bottomInputBar: some View {
-        Group {
+        let boxShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return Group {
             if vm.isSending {
                 HStack(spacing: 12) {
                     Text("规划中…")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(AppFont.bodyMd.weight(.medium))
                         .foregroundStyle(inkMuted)
                         .lineLimit(1)
 
                     Spacer()
 
                     ZStack {
-                        Circle()
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(brandDark)
                             .frame(width: 38, height: 38)
                         ProgressView()
@@ -610,60 +612,45 @@ public struct AIChatView: View {
                     }
                 }
                 .padding(.leading, 18)
-                .padding(.trailing, 7)
-                .frame(height: 52)
+                .padding(.trailing, 10)
+                .frame(height: 58)
                 .background(AppColor.surfaceCard)
-                .clipShape(Capsule())
+                .clipShape(boxShape)
                 .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
             } else if isVoiceBarMode && vm.inputText.isEmpty && !isInputFocused {
-                HStack(spacing: 10) {
-                    Text(isHoldingVoice ? (isCancelingVoice ? "取消中" : "聆听中") : "说说你的旅行想法…")
-                        .font(.system(size: 15, weight: isHoldingVoice ? .semibold : .medium))
-                        .foregroundStyle(isHoldingVoice ? .white : inkMuted)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    ZStack {
-                        if isHoldingVoice {
-                            Circle()
-                                .fill(Color.white.opacity(0.25))
-                                .frame(width: 42, height: 42)
-                            Circle()
-                                .fill(Color.white)
-                                .frame(width: 34, height: 34)
-                            Image(systemName: "waveform")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(brandDark)
-                        } else {
-                            VoiceGlow()
-                                .allowsHitTesting(false)
-                        }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    if isHoldingVoice {
+                        Image(systemName: isCancelingVoice ? "xmark" : "waveform")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
                     }
+                    Text(isHoldingVoice ? (isCancelingVoice ? "取消" : "聆听中") : "按住说话")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(isHoldingVoice ? .white : inkPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .padding(.leading, 18)
-                .padding(.trailing, 6)
-                .frame(height: 52)
+                .padding(.horizontal, 18)
+                .frame(height: 58)
                 .background(
                     isHoldingVoice
-                        ? AnyShapeStyle(
-                            AppColor.aiGradient01
-                        )
-                        : AnyShapeStyle(Color.white)
+                        ? (isCancelingVoice ? AnyShapeStyle(AppColor.error) : AnyShapeStyle(AppColor.aiGradient01))
+                        : AnyShapeStyle(AppColor.surfaceCard)
                 )
-                .clipShape(Capsule())
+                .clipShape(boxShape)
                 .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
-                .contentShape(Capsule())
+                .contentShape(boxShape)
                 .gesture(holdToSpeakGesture(allowTapToSwitchToText: true))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("输入旅行想法")
+                .accessibilityLabel("按住说话")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction {
                     isVoiceBarMode = false
                     isInputFocused = true
                 }
             } else {
-                HStack(alignment: .bottom, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
                     TextField("说说你的旅行想法…", text: $vm.inputText, axis: .vertical)
                         .font(AppFont.bodyMd)
                         .foregroundStyle(inkPrimary)
@@ -671,8 +658,8 @@ public struct AIChatView: View {
                         .focused($isInputFocused)
                         .submitLabel(.send)
                         .onSubmit { sendCurrentInput() }
-                        .frame(minHeight: 40, alignment: .center)
-                        .padding(.leading, 18)
+                        .frame(minHeight: 42, alignment: .center)
+                        .padding(.leading, 16)
 
                     if vm.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Button {
@@ -681,10 +668,15 @@ public struct AIChatView: View {
                                 isVoiceBarMode = true
                             }
                         } label: {
-                            VoiceGlow()
+                            Image(systemName: "waveform")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(brandDark)
                                 .frame(width: 40, height: 40)
+                                .background(AppColor.primaryContainer)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("语音输入")
                     } else {
                         Button(action: sendCurrentInput) {
                             Image(systemName: "arrow.up")
@@ -692,7 +684,7 @@ public struct AIChatView: View {
                                 .foregroundStyle(.white)
                                 .frame(width: 40, height: 40)
                                 .background(AppColor.primaryGradient)
-                                .clipShape(Circle())
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .shadow(color: AppColor.shadowPrimary, radius: 6, x: 0, y: 2)
                         }
                         .buttonStyle(.plain)
@@ -700,11 +692,11 @@ public struct AIChatView: View {
                         .disabled(vm.isSending)
                     }
                 }
-                .padding(.vertical, 6)
-                .padding(.trailing, 6)
-                .frame(minHeight: 52)
+                .padding(.vertical, 8)
+                .padding(.trailing, 10)
+                .frame(minHeight: 58)
                 .background(AppColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .clipShape(boxShape)
                 .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
             }
         }
