@@ -158,19 +158,22 @@ public struct AIChatView: View {
                 }
             }
         }
+        .onAppear {
+            speechManager.prewarm()
+        }
         .task(id: isHoldingVoice) {
             guard isHoldingVoice else { return }
-            // A quick tap opens the keyboard without asking for microphone access.
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            // Tiny 80ms tap-vs-hold debounce so quick taps open keyboard without triggering mic, while holds start immediately.
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             guard isHoldingVoice, !Task.isCancelled else { return }
             speechManager.startListening()
         }
         .onDisappear {
             if isHoldingVoice {
-                speechManager.cancel()
                 isHoldingVoice = false
                 isCancelingVoice = false
             }
+            speechManager.releaseAudioSession()
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {

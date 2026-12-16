@@ -14,6 +14,14 @@ public final class SpeechCaptureManager {
 
     public init() {}
 
+    /// Warms up SFSpeechRecognizer and (if already authorized) AVAudioSession + AVAudioEngine off the main thread
+    /// so subsequent hold-to-speak starts in ~30-50ms instead of ~700-1000ms.
+    public func prewarm() {
+        let speechAuthed = SFSpeechRecognizer.authorizationStatus() == .authorized
+        let micAuthed = AVAudioSession.sharedInstance().recordPermission == .granted
+        audio.prewarm(prepareAudioHardware: speechAuthed && micAuthed)
+    }
+
     public func startListening() {
         let token = UUID()
         activeSessionToken = token
@@ -42,14 +50,21 @@ public final class SpeechCaptureManager {
     public func stopListening() {
         isListening = false
         activeSessionToken = UUID()
-        stopAudioEngineAsync()
+        stopAudioEngineAsync(deactivateSession: false)
     }
 
     public func cancel() {
         isListening = false
         activeSessionToken = UUID()
         transcript = ""
-        stopAudioEngineAsync()
+        stopAudioEngineAsync(deactivateSession: false)
+    }
+
+    /// Call on view disappear to cleanly deactivate AVAudioSession and restore other audio apps.
+    public func releaseAudioSession() {
+        isListening = false
+        activeSessionToken = UUID()
+        stopAudioEngineAsync(deactivateSession: true)
     }
 
     private func startEngineAsync(sessionToken: UUID) {
@@ -62,71 +77,112 @@ public final class SpeechCaptureManager {
         }
     }
 
-    private func stopAudioEngineAsync() {
-        audio.stop()
+    private func stopAudioEngineAsync(deactivateSession: Bool) {
+        audio.stop(deactivateSession: deactivateSession)
     }
 }
 
-// Only the serial queue touches the speech and audio objects, including lazy initialization.
+// Only the serial queue touches the speech and audio objects, including prewarming and reuse.
 private final class SpeechAudioWorker: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "com.qinglv.speech.audio", qos: .userInitiated)
-    private lazy var recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    private let queue = DispatchQueue(label: "com.qinglv.speech.audio", qos: .userInteractive)
+    private var recognizer: SFSpeechRecognizer?
     private var engine: AVAudioEngine?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
+    private var isSessionConfigured = false
+
+    func prewarm(prepareAudioHardware: Bool) {
+        queue.async { [self] in
+            if recognizer == nil {
+                recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+            }
+            guard prepareAudioHardware else { return }
+            do {
+                try ensureAudioSessionActive()
+                let eng = engine ?? AVAudioEngine()
+                _ = eng.inputNode.outputFormat(forBus: 0)
+                eng.prepare()
+                self.engine = eng
+            } catch {
+                // Best-effort prewarm; start() will retry cleanly.
+            }
+        }
+    }
 
     func start(update: @escaping @Sendable (String?, Bool) -> Void) {
         queue.async { [self] in
-            teardown()
+            teardown(deactivateSession: false)
+            if recognizer == nil {
+                recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+            }
             guard let recognizer, recognizer.isAvailable else {
                 update(nil, true)
                 return
             }
             do {
-                let session = AVAudioSession.sharedInstance()
-                try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-                try session.setActive(true)
-                let engine = AVAudioEngine()
-                let input = engine.inputNode
+                try ensureAudioSessionActive()
+                let eng = engine ?? AVAudioEngine()
+                self.engine = eng
+
+                let input = eng.inputNode
+                input.removeTap(onBus: 0)
                 let format = input.outputFormat(forBus: 0)
                 guard format.channelCount > 0, format.sampleRate > 0 else {
-                    try? session.setActive(false, options: .notifyOthersOnDeactivation)
                     update(nil, true)
                     return
                 }
 
                 let request = SFSpeechAudioBufferRecognitionRequest()
                 request.shouldReportPartialResults = true
+                if recognizer.supportsOnDeviceRecognition {
+                    request.requiresOnDeviceRecognition = true
+                }
                 input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
                     request.append(buffer)
                 }
-                self.engine = engine
                 self.request = request
-                engine.prepare()
-                try engine.start()
+                if !eng.isRunning {
+                    eng.prepare()
+                    try eng.start()
+                }
                 task = recognizer.recognitionTask(with: request) { result, error in
                     update(result?.bestTranscription.formattedString, error != nil || result?.isFinal == true)
                 }
             } catch {
-                teardown()
+                teardown(deactivateSession: true)
                 update(nil, true)
             }
         }
     }
 
-    func stop() {
-        queue.async { [self] in teardown() }
+    func stop(deactivateSession: Bool) {
+        queue.async { [self] in teardown(deactivateSession: deactivateSession) }
     }
 
-    private func teardown() {
-        guard let engine else { return }
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+    private func ensureAudioSessionActive() throws {
+        let session = AVAudioSession.sharedInstance()
+        if !isSessionConfigured {
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker, .allowBluetooth])
+            isSessionConfigured = true
+        }
+        try session.setActive(true)
+    }
+
+    private func teardown(deactivateSession: Bool) {
+        if let eng = engine {
+            eng.inputNode.removeTap(onBus: 0)
+            if eng.isRunning {
+                eng.stop()
+            }
+        }
         request?.endAudio()
         task?.cancel()
-        self.engine = nil
         request = nil
         task = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if deactivateSession {
+            engine = nil
+            isSessionConfigured = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
