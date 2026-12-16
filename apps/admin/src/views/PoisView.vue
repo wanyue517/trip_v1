@@ -25,6 +25,7 @@ import {
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
+import ImageUploadField from '@/components/ImageUploadField.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Switch from '@/components/ui/Switch.vue'
 
@@ -642,8 +643,8 @@ onMounted(async () => {
             <Input v-model="form.summary" />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-medium">图片 URL</label>
-            <Input v-model="form.imageUrl" />
+            <label class="mb-1 block text-xs font-medium">景点图片</label>
+            <ImageUploadField v-model="form.imageUrl" />
           </div>
         </div>
 

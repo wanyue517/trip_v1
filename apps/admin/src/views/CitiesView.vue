@@ -6,6 +6,7 @@ import { adminApi, type CityProfileItem } from '@/lib/api'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
+import ImageUploadField from '@/components/ImageUploadField.vue'
 import Badge from '@/components/ui/Badge.vue'
 
 const router = useRouter()
@@ -20,7 +21,8 @@ const form = ref({
   latitude: 34.3416,
   longitude: 108.9398,
   popularScore: 85,
-  intro: ''
+  intro: '',
+  coverImageUrl: ''
 })
 
 async function load() {
@@ -40,6 +42,7 @@ async function createCity() {
     longitude: Number(form.value.longitude),
     popularScore: Number(form.value.popularScore) || 80,
     intro: form.value.intro.trim() || undefined,
+    coverImageUrl: form.value.coverImageUrl.trim() || undefined,
     enabled: true
   })
   showCreate.value = false
@@ -47,6 +50,7 @@ async function createCity() {
   form.value.province = ''
   form.value.adcode = ''
   form.value.intro = ''
+  form.value.coverImageUrl = ''
   await load()
 }
 
@@ -98,6 +102,10 @@ onMounted(load)
         <div class="space-y-1.5 sm:col-span-3">
           <label class="text-xs font-medium text-muted-foreground">城市简介</label>
           <Input v-model="form.intro" placeholder="一句话亮点" />
+        </div>
+        <div class="space-y-1.5 sm:col-span-3">
+          <label class="text-xs font-medium text-muted-foreground">城市封面图（全业务共享）</label>
+          <ImageUploadField v-model="form.coverImageUrl" />
         </div>
       </div>
       <div class="mt-4 flex justify-end gap-2">

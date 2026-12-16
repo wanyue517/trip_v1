@@ -5,7 +5,9 @@ import com.qinglv.trip.common.util.JsonCodec;
 import com.qinglv.trip.itinerary.domain.entity.CityStop;
 import com.qinglv.trip.itinerary.domain.entity.DayPlan;
 import com.qinglv.trip.itinerary.domain.entity.HotelZone;
+import com.qinglv.trip.itinerary.domain.entity.KbCityGuideEntry;
 import com.qinglv.trip.itinerary.domain.entity.PlanItem;
+import com.qinglv.trip.itinerary.service.KnowledgeBaseService;
 import com.qinglv.trip.itinerary.vo.CityGuideVO;
 import com.qinglv.trip.itinerary.vo.DayPlanVO;
 import com.qinglv.trip.itinerary.vo.HotelZoneVO;
@@ -21,11 +23,18 @@ import java.util.Map;
 public class CityPlanConvert {
 
     private final JsonCodec jsonCodec;
+    private final KnowledgeBaseService knowledgeBaseService;
 
     public CityGuideVO toGuideVO(Long tripId, CityStop stop, List<DayPlan> days,
                                  Map<Long, List<PlanItem>> itemsByDay, List<HotelZone> zones) {
+        Map<String, String> imageByTitle = new java.util.HashMap<>();
+        for (KbCityGuideEntry e : knowledgeBaseService.findEnabledByCity(stop.getCityCode(), stop.getDisplayName())) {
+            if (e.getTitle() != null && e.getImageUrl() != null && !e.getImageUrl().isBlank()) {
+                imageByTitle.putIfAbsent(e.getTitle().trim(), e.getImageUrl().trim());
+            }
+        }
         List<DayPlanVO> dayVOs = days.stream()
-                .map(d -> toDayVO(d, itemsByDay.getOrDefault(d.getId(), List.of())))
+                .map(d -> toDayVO(d, itemsByDay.getOrDefault(d.getId(), List.of()), imageByTitle))
                 .toList();
         List<HotelZoneVO> zoneVOs = zones.stream().map(this::toZoneVO).toList();
         return CityGuideVO.builder()
@@ -41,6 +50,10 @@ public class CityPlanConvert {
     }
 
     public DayPlanVO toDayVO(DayPlan day, List<PlanItem> items) {
+        return toDayVO(day, items, Map.of());
+    }
+
+    public DayPlanVO toDayVO(DayPlan day, List<PlanItem> items, Map<String, String> imageByTitle) {
         return DayPlanVO.builder()
                 .dayPlanId(String.valueOf(day.getId()))
                 .dayIndex(day.getDayIndex())
@@ -48,11 +61,16 @@ public class CityPlanConvert {
                 .summary(day.getSummary())
                 .availableFrom(day.getAvailableFrom())
                 .availableTo(day.getAvailableTo())
-                .items(items.stream().map(this::toItemVO).toList())
+                .items(items.stream().map(item -> toItemVO(item, imageByTitle)).toList())
                 .build();
     }
 
     public PlanItemVO toItemVO(PlanItem item) {
+        return toItemVO(item, Map.of());
+    }
+
+    public PlanItemVO toItemVO(PlanItem item, Map<String, String> imageByTitle) {
+        String imgUrl = item.getTitle() == null ? null : imageByTitle.get(item.getTitle().trim());
         return PlanItemVO.builder()
                 .itemId(String.valueOf(item.getId()))
                 .itemKey(item.getItemKey())
@@ -72,6 +90,7 @@ public class CityPlanConvert {
                 .longitude(item.getLongitude())
                 .locked(Boolean.TRUE.equals(item.getLocked()))
                 .optionalItem(Boolean.TRUE.equals(item.getOptionalItem()))
+                .imageUrl(imgUrl)
                 .build();
     }
 

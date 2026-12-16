@@ -5,6 +5,7 @@ import { adminApi, type HomeBanner } from '@/lib/api'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
+import ImageUploadField from '@/components/ImageUploadField.vue'
 import Switch from '@/components/ui/Switch.vue'
 import Badge from '@/components/ui/Badge.vue'
 
@@ -88,8 +89,8 @@ onMounted(load)
           <Input v-model="form.actionPrompt" placeholder="如：帮我规划山西古建7日游" />
         </div>
         <div class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">背景图 URL</label>
-          <Input v-model="form.imageUrl" placeholder="选填" />
+          <label class="text-xs font-medium text-muted-foreground">背景图</label>
+          <ImageUploadField v-model="form.imageUrl" />
         </div>
         <div class="grid grid-cols-3 gap-2">
           <div class="space-y-1.5">

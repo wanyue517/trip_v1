@@ -807,5 +807,30 @@ export const adminApi = {
 
   getAiTraceDetail(id: string) {
     return request<AiTurnTraceItem>(`/api/v1/admin/ai-traces/${id}`)
+  },
+
+  async uploadMediaFile(file: File): Promise<{ fileName: string; url: string }> {
+    const token = getAccessToken()
+    const headers = new Headers()
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    const formData = new FormData()
+    formData.append('file', file)
+    const res = await fetch(`${getApiBaseUrl()}/api/v1/media/upload-file`, {
+      method: 'POST',
+      headers,
+      body: formData
+    })
+    const json = (await res.json()) as ApiResponse<{ fileName: string; url: string }>
+    if (!res.ok || json.code !== 0) {
+      throw new Error(json.message || '图片上传失败')
+    }
+    return json.data
+  },
+
+  resolveMediaUrl(url?: string | null): string {
+    if (!url) return ''
+    if (url.startsWith('http://') || url.startsWith('https://')) return url
+    const base = getApiBaseUrl().replace(/\/+$/, '')
+    return url.startsWith('/') ? `${base}${url}` : `${base}/${url}`
   }
 }

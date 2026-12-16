@@ -24,4 +24,5 @@ public class CityStopVO {
     private String customHotelName;
     private Double customHotelLat;
     private Double customHotelLng;
+    private String coverImageUrl;
 }

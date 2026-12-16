@@ -26,6 +26,7 @@ public class PlanItemVO {
     private Double longitude;
     private boolean locked;
     private boolean optionalItem;
+    private String imageUrl;
 
     @Data
     @Builder

@@ -570,7 +570,10 @@ public struct TripDetailView: View {
                 } else {
                     AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
                         HStack(alignment: .center, spacing: 12) {
-                            TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(stop.displayName))
+                            TravelIllustrationView(
+                                scene: TravelIllustrationScene.resolveForCity(stop.displayName),
+                                remoteURL: stop.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+                            )
                                 .frame(width: 92, height: 74)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
 

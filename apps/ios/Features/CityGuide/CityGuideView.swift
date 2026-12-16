@@ -251,7 +251,10 @@ public struct CityGuideView: View {
 
     private var headerCard: some View {
         ZStack(alignment: .bottomLeading) {
-            TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(viewModel.stop.displayName))
+            TravelIllustrationView(
+                scene: TravelIllustrationScene.resolveForCity(viewModel.stop.displayName),
+                remoteURL: viewModel.stop.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+            )
                 .frame(height: 148)
                 .frame(maxWidth: .infinity)
                 .clipped()
@@ -471,7 +474,10 @@ public struct CityGuideView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     if let thumbScene {
-                        TravelIllustrationView(scene: thumbScene)
+                        TravelIllustrationView(
+                            scene: thumbScene,
+                            remoteURL: item.imageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+                        )
                             .frame(width: 88, height: 65)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }

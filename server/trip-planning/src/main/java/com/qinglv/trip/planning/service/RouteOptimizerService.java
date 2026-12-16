@@ -1108,6 +1108,10 @@ public class RouteOptimizerService {
         List<String> highlights = ("ORIGIN".equals(role) || "RETURN".equals(role))
                 ? List.of()
                 : p.getHighlights();
+        String coverImageUrl = cityMasterService.findByName(p.getName())
+                .map(KbCityProfile::getCoverImageUrl)
+                .filter(u -> u != null && !u.isBlank())
+                .orElse(null);
         return PlanNode.builder()
                 .key(key)
                 .cityCode(p.getCityCode())
@@ -1122,6 +1126,7 @@ public class RouteOptimizerService {
                 .crs(p.getCrs())
                 .highlights(highlights)
                 .recommendationReason(recReason)
+                .coverImageUrl(coverImageUrl)
                 .build();
     }
 

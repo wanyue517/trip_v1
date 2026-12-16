@@ -10,6 +10,8 @@ import com.qinglv.trip.itinerary.vo.CityStopVO;
 import com.qinglv.trip.itinerary.vo.TransportLegVO;
 import com.qinglv.trip.itinerary.vo.TripCityHotelVO;
 import com.qinglv.trip.itinerary.vo.TripDetailVO;
+import com.qinglv.trip.planning.domain.entity.KbCityProfile;
+import com.qinglv.trip.planning.service.CityMasterService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +24,7 @@ import java.util.stream.Collectors;
 public class TripConvert {
 
     private final JsonCodec jsonCodec;
+    private final CityMasterService cityMasterService;
 
     public TripDetailVO toDetailVO(Trip trip, List<CityStop> stops, List<TransportLeg> legs) {
         return toDetailVO(trip, stops, legs, Collections.emptyList());
@@ -82,6 +85,10 @@ public class TripConvert {
         List<String> highlights = s.getHighlightsJson() == null || s.getHighlightsJson().isBlank()
                 ? Collections.emptyList()
                 : jsonCodec.fromJson(s.getHighlightsJson(), new TypeReference<>() {});
+        String coverUrl = cityMasterService.findByName(s.getDisplayName())
+                .map(KbCityProfile::getCoverImageUrl)
+                .filter(u -> u != null && !u.isBlank())
+                .orElse(null);
         return CityStopVO.builder()
                 .nodeKey(s.getNodeKey())
                 .seq(s.getSeq())
@@ -99,6 +106,7 @@ public class TripConvert {
                 .customHotelName(s.getCustomHotelName())
                 .customHotelLat(s.getCustomHotelLat())
                 .customHotelLng(s.getCustomHotelLng())
+                .coverImageUrl(coverUrl)
                 .build();
     }
 

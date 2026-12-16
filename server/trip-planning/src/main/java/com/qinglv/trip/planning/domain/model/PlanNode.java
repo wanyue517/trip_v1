@@ -27,4 +27,5 @@ public class PlanNode {
     private String recommendationReason;
     private Integer detourMinutes;
     private Integer detourBudgetDelta;
+    private String coverImageUrl;
 }

@@ -177,7 +177,10 @@ public struct RouteDetailView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
-                            TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(node.name))
+                            TravelIllustrationView(
+                                scene: TravelIllustrationScene.resolveForCity(node.name),
+                                remoteURL: node.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+                            )
                                 .frame(width: 96, height: 70)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
 
@@ -237,19 +240,10 @@ public struct RouteDetailView: View {
 
     private func landmarkMiniCard(_ item: CityLandmarkItem) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            ZStack {
-                if let urlStr = item.imageUrl, let url = URL(string: urlStr) {
-                    AsyncImage(url: url) { phase in
-                        if let img = phase.image {
-                            img.resizable().scaledToFill()
-                        } else {
-                            TravelIllustrationView(scene: item.category == "FOOD" ? .food : .museum)
-                        }
-                    }
-                } else {
-                    TravelIllustrationView(scene: item.category == "FOOD" ? .food : .museum)
-                }
-            }
+            TravelIllustrationView(
+                scene: item.category == "FOOD" ? .food : .museum,
+                remoteURL: item.imageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+            )
             .frame(width: 132, height: 72)
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))

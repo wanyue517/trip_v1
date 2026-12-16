@@ -338,6 +338,7 @@ public struct PlanNode: Codable, Identifiable {
     public let recommendationReason: String?
     public let detourMinutes: Int?
     public let detourBudgetDelta: Int?
+    public let coverImageUrl: String?
 }
 
 public struct PlanLeg: Codable, Identifiable {
@@ -564,6 +565,7 @@ public struct CityStopItem: Codable, Identifiable {
     public let customHotelName: String?
     public let customHotelLat: Double?
     public let customHotelLng: Double?
+    public let coverImageUrl: String?
 
     public init(
         nodeKey: String,
@@ -581,7 +583,8 @@ public struct CityStopItem: Codable, Identifiable {
         highlights: [String]?,
         customHotelName: String? = nil,
         customHotelLat: Double? = nil,
-        customHotelLng: Double? = nil
+        customHotelLng: Double? = nil,
+        coverImageUrl: String? = nil
     ) {
         self.nodeKey = nodeKey
         self.seq = seq
@@ -599,6 +602,7 @@ public struct CityStopItem: Codable, Identifiable {
         self.customHotelName = customHotelName
         self.customHotelLat = customHotelLat
         self.customHotelLng = customHotelLng
+        self.coverImageUrl = coverImageUrl
     }
 }
 
@@ -763,6 +767,7 @@ public struct PlanItem: Codable, Identifiable {
     public let longitude: Double?
     public var locked: Bool
     public let optionalItem: Bool
+    public let imageUrl: String?
 
     public init(
         itemId: String,
@@ -782,7 +787,8 @@ public struct PlanItem: Codable, Identifiable {
         latitude: Double? = nil,
         longitude: Double? = nil,
         locked: Bool,
-        optionalItem: Bool
+        optionalItem: Bool,
+        imageUrl: String? = nil
     ) {
         self.itemId = itemId
         self.itemKey = itemKey
@@ -802,6 +808,7 @@ public struct PlanItem: Codable, Identifiable {
         self.longitude = longitude
         self.locked = locked
         self.optionalItem = optionalItem
+        self.imageUrl = imageUrl
     }
 }
 

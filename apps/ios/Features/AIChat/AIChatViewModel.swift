@@ -698,7 +698,8 @@ public final class AIChatViewModel {
                 latitude: p.latitude, longitude: p.longitude, crs: "GCJ-02",
                 highlights: p.highlights, recommendationReason: source == "ai_recommended" ? "顺路高铁仅多花 50 分钟，适合深度美食打卡" : nil,
                 detourMinutes: source == "ai_recommended" ? 50 : nil,
-                detourBudgetDelta: source == "ai_recommended" ? 260 : nil
+                detourBudgetDelta: source == "ai_recommended" ? 260 : nil,
+                coverImageUrl: nil
             )
         }
 
