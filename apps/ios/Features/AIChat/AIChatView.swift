@@ -162,9 +162,9 @@ public struct AIChatView: View {
             speechManager.prewarm()
         }
         .task(id: isHoldingVoice) {
-            guard isHoldingVoice else { return }
-            // Tiny 80ms tap-vs-hold debounce so quick taps open keyboard without triggering mic, while holds start immediately.
-            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            guard isHoldingVoice, !speechManager.isAuthorizedForInstantStart else { return }
+            // Only when mic/speech permission hasn't been granted yet: wait briefly so a quick tap opens keyboard without a permission popup.
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             guard isHoldingVoice, !Task.isCancelled else { return }
             speechManager.startListening()
         }
@@ -643,8 +643,24 @@ public struct AIChatView: View {
                 )
                 .clipShape(boxShape)
                 .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
-                .contentShape(boxShape)
-                .gesture(holdToSpeakGesture(allowTapToSwitchToText: true))
+                .overlay {
+                    InstantHoldToSpeakTouchView(
+                        onPressDown: {
+                            handleVoicePressDown()
+                        },
+                        onCancelStateChanged: { shouldCancel in
+                            if shouldCancel != isCancelingVoice {
+                                isCancelingVoice = shouldCancel
+                                if shouldCancel {
+                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                }
+                            }
+                        },
+                        onRelease: {
+                            handleVoiceRelease(allowTapToSwitchToText: true)
+                        }
+                    )
+                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("按住说话")
                 .accessibilityAddTraits(.isButton)
@@ -708,59 +724,53 @@ public struct AIChatView: View {
         .padding(.bottom, 4)
     }
 
-    private func holdToSpeakGesture(allowTapToSwitchToText: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                if !isHoldingVoice {
-                    holdStartedAt = Date()
-                    isCancelingVoice = false
-                    withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
-                        isHoldingVoice = true
-                    }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                }
-                let shouldCancel = value.translation.height < -55
-                if shouldCancel != isCancelingVoice {
-                    isCancelingVoice = shouldCancel
-                    if shouldCancel {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    }
-                }
+    private func handleVoicePressDown() {
+        guard !isHoldingVoice else { return }
+        holdStartedAt = Date()
+        isCancelingVoice = false
+        withAnimation(.easeOut(duration: 0.12)) {
+            isHoldingVoice = true
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        // 0ms instant audio capture on touchesBegan when permissions are already granted!
+        if speechManager.isAuthorizedForInstantStart {
+            speechManager.startListening()
+        }
+    }
+
+    private func handleVoiceRelease(allowTapToSwitchToText: Bool) {
+        let elapsed = Date().timeIntervalSince(holdStartedAt ?? Date())
+        let canceled = isCancelingVoice
+        let captured = speechManager.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        withAnimation(.easeOut(duration: 0.14)) {
+            isHoldingVoice = false
+            isCancelingVoice = false
+        }
+
+        // Quick tap on "按住说话" switches cleanly to keyboard typing!
+        if allowTapToSwitchToText && elapsed < 0.22 && !canceled {
+            speechManager.cancel()
+            isVoiceBarMode = false
+            isInputFocused = true
+            return
+        }
+
+        if canceled {
+            speechManager.cancel()
+            return
+        }
+
+        // Put the transcribed text into the input box so the user can edit or send
+        if !captured.isEmpty {
+            if vm.inputText.isEmpty {
+                vm.inputText = captured
+            } else {
+                vm.inputText += captured
             }
-            .onEnded { _ in
-                let elapsed = Date().timeIntervalSince(holdStartedAt ?? Date())
-                let canceled = isCancelingVoice
-                let captured = speechManager.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-
-                withAnimation(.easeOut(duration: 0.16)) {
-                    isHoldingVoice = false
-                    isCancelingVoice = false
-                }
-
-                // Quick tap on "说说你的旅行想法…" switches cleanly to keyboard typing!
-                if allowTapToSwitchToText && elapsed < 0.25 {
-                    speechManager.cancel()
-                    isVoiceBarMode = false
-                    isInputFocused = true
-                    return
-                }
-
-                if canceled {
-                    speechManager.cancel()
-                    return
-                }
-
-                // Put the transcribed text into the input box so the user can edit or send
-                if !captured.isEmpty {
-                    if vm.inputText.isEmpty {
-                        vm.inputText = captured
-                    } else {
-                        vm.inputText += captured
-                    }
-                    isVoiceBarMode = false
-                }
-                speechManager.cancel()
-            }
+            isVoiceBarMode = false
+        }
+        speechManager.cancel()
     }
 
     @ViewBuilder
@@ -1446,3 +1456,64 @@ private struct ConditionCityPickerSheet: View {
         }
     }
 }
+
+#if canImport(UIKit)
+/// Native UIKit touch responder delivering 0ms first-frame `touchesBegan` for hold-to-speak,
+/// bypassing SwiftUI `DragGesture` / `ScrollView` / bottom-edge gesture arbitration delays.
+private struct InstantHoldToSpeakTouchView: UIViewRepresentable {
+    let onPressDown: () -> Void
+    let onCancelStateChanged: (Bool) -> Void
+    let onRelease: () -> Void
+
+    func makeUIView(context: Context) -> TouchPadView {
+        let view = TouchPadView()
+        view.backgroundColor = .clear
+        view.isMultipleTouchEnabled = false
+        view.isExclusiveTouch = true
+        view.onPressDown = onPressDown
+        view.onCancelStateChanged = onCancelStateChanged
+        view.onRelease = onRelease
+        return view
+    }
+
+    func updateUIView(_ uiView: TouchPadView, context: Context) {
+        uiView.onPressDown = onPressDown
+        uiView.onCancelStateChanged = onCancelStateChanged
+        uiView.onRelease = onRelease
+    }
+
+    final class TouchPadView: UIView {
+        var onPressDown: (() -> Void)?
+        var onCancelStateChanged: ((Bool) -> Void)?
+        var onRelease: (() -> Void)?
+        private var startY: CGFloat = 0
+        private var isTracking = false
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let touch = touches.first else { return }
+            isTracking = true
+            startY = touch.location(in: window).y
+            onPressDown?()
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard isTracking, let touch = touches.first else { return }
+            let currentY = touch.location(in: window).y
+            onCancelStateChanged?((currentY - startY) < -55)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard isTracking else { return }
+            isTracking = false
+            onRelease?()
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard isTracking else { return }
+            isTracking = false
+            onCancelStateChanged?(true)
+            onRelease?()
+        }
+    }
+}
+#endif

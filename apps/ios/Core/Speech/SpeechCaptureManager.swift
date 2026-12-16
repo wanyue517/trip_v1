@@ -14,11 +14,18 @@ public final class SpeechCaptureManager {
 
     public init() {}
 
+    /// True when both Speech Recognition and Microphone permissions are already granted,
+    /// allowing 0ms audio capture on touchesBegan with zero permission-alert risk on quick taps.
+    public var isAuthorizedForInstantStart: Bool {
+        SFSpeechRecognizer.authorizationStatus() == .authorized
+            && AVAudioApplication.shared.recordPermission == .granted
+    }
+
     /// Warms up SFSpeechRecognizer and (if already authorized) AVAudioSession + AVAudioEngine off the main thread
     /// so subsequent hold-to-speak starts in ~30-50ms instead of ~700-1000ms.
     public func prewarm() {
         let speechAuthed = SFSpeechRecognizer.authorizationStatus() == .authorized
-        let micAuthed = AVAudioSession.sharedInstance().recordPermission == .granted
+        let micAuthed = AVAudioApplication.shared.recordPermission == .granted
         audio.prewarm(prepareAudioHardware: speechAuthed && micAuthed)
     }
 
