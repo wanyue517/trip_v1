@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { Check, X, RotateCcw, ExternalLink, RefreshCw, History } from 'lucide-vue-next'
 import { automationApi, type ChangeProposalItem, type EntityChangeLogItem } from '@/lib/api'
+import { dictLabel, dictVariant, loadSystemDicts } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -111,7 +112,10 @@ function parseEvidence(raw?: string | null): Array<{ sourceName?: string; source
 
 watch([batchScope, priorityFilter, moduleFilter, statusFilter], loadProposals)
 watch(activeSection, (v) => (v === 'HISTORY' ? loadChangeLogs() : loadProposals()))
-onMounted(loadProposals)
+onMounted(() => {
+  loadSystemDicts()
+  loadProposals()
+})
 </script>
 
 <template>
@@ -169,13 +173,13 @@ onMounted(loadProposals)
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0 flex-1 space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
-                <Badge :variant="item.priority === 'P0_URGENT' ? 'destructive' : item.priority === 'P1_HIGH' ? 'default' : 'secondary'">
-                  {{ item.priority }}
+                <Badge :variant="dictVariant('PROPOSAL_PRIORITY', item.priority)">
+                  {{ dictLabel('PROPOSAL_PRIORITY', item.priority) }}
                 </Badge>
                 <Badge :variant="item.batchDate === todayDate ? 'outline' : 'secondary'">
                   {{ item.batchDate === todayDate ? '今日新增' : `遗留 · ${item.batchDate}` }}
                 </Badge>
-                <Badge variant="outline">{{ item.moduleType }}</Badge>
+                <Badge :variant="dictVariant('MODULE_TYPE', item.moduleType)">{{ dictLabel('MODULE_TYPE', item.moduleType) }}</Badge>
                 <span v-if="item.hitCount > 1" class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
                   连续捕获 ×{{ item.hitCount }}
                 </span>
@@ -216,7 +220,7 @@ onMounted(loadProposals)
             <div class="space-y-1">
               <div class="flex items-center gap-2">
                 <History class="h-3.5 w-3.5 text-muted-foreground" />
-                <Badge variant="outline">{{ log.changeType }}</Badge>
+                <Badge :variant="dictVariant('CHANGE_TYPE', log.changeType)">{{ dictLabel('CHANGE_TYPE', log.changeType) }}</Badge>
                 <span class="text-sm font-semibold">{{ log.cityName ? `${log.cityName} · ` : '' }}{{ log.entityTitle }}</span>
                 <span class="text-xs text-muted-foreground">{{ new Date(log.createdAt).toLocaleString('zh-CN', { hour12: false }) }}</span>
               </div>

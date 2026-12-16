@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { Play, Clock, Mail, History, RefreshCw } from 'lucide-vue-next'
 import { automationApi, type JobExecutionLogItem, type ScheduledJobItem } from '@/lib/api'
+import { dictLabel, dictVariant, loadSystemDicts } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -103,7 +104,10 @@ function formatTime(iso?: string | null) {
   return new Date(iso).toLocaleString('zh-CN', { hour12: false })
 }
 
-onMounted(loadJobs)
+onMounted(() => {
+  loadSystemDicts()
+  loadJobs()
+})
 </script>
 
 <template>
@@ -135,7 +139,7 @@ onMounted(loadJobs)
             <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <h3 class="truncate text-sm font-semibold">{{ job.jobName }}</h3>
-                <Badge variant="outline">{{ job.jobGroup }}</Badge>
+                <Badge :variant="dictVariant('JOB_GROUP', job.jobGroup)">{{ dictLabel('JOB_GROUP', job.jobGroup) }}</Badge>
               </div>
               <p class="mt-1 text-xs text-muted-foreground">{{ job.description }}</p>
             </div>
@@ -151,8 +155,8 @@ onMounted(loadJobs)
               <Mail class="h-3 w-3" />
               {{ job.notifyEmailTo || '邮件摘要已开启' }}
             </span>
-            <Badge :variant="job.lastStatus === 'FAILED' ? 'destructive' : 'secondary'">
-              {{ job.lastStatus || 'IDLE' }}
+            <Badge :variant="dictVariant('JOB_STATUS', job.lastStatus || 'IDLE')">
+              {{ dictLabel('JOB_STATUS', job.lastStatus || 'IDLE') }}
             </Badge>
           </div>
 
@@ -212,9 +216,9 @@ onMounted(loadJobs)
         <div v-for="log in logs" :key="log.id" class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
           <div class="min-w-0 space-y-0.5">
             <div class="flex items-center gap-2">
-              <Badge :variant="log.status === 'FAILED' ? 'destructive' : 'secondary'">{{ log.status }}</Badge>
-              <span class="font-mono font-medium">{{ log.jobCode }}</span>
-              <Badge variant="outline">{{ log.triggerType }}</Badge>
+              <Badge :variant="dictVariant('JOB_STATUS', log.status)">{{ dictLabel('JOB_STATUS', log.status) }}</Badge>
+              <span class="font-medium">{{ jobs.find((j) => j.jobCode === log.jobCode)?.jobName || log.jobCode }}</span>
+              <Badge :variant="dictVariant('TRIGGER_TYPE', log.triggerType)">{{ dictLabel('TRIGGER_TYPE', log.triggerType) }}</Badge>
               <span class="text-muted-foreground">{{ log.durationMs }} ms</span>
             </div>
             <div class="text-muted-foreground">{{ log.summary || log.errorMessage }}</div>

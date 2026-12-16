@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Route, MapPin, RefreshCw } from 'lucide-vue-next'
 import { automationApi, type ClassicRouteItem, type ScenicAnchorItem } from '@/lib/api'
+import { dictLabel, dictVariant, loadSystemDicts } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -55,7 +56,10 @@ function parseNodes(raw: string): StopNode[] {
   }
 }
 
-onMounted(loadData)
+onMounted(() => {
+  loadSystemDicts()
+  loadData()
+})
 </script>
 
 <template>
@@ -89,7 +93,9 @@ onMounted(loadData)
             </div>
             <p class="mt-1 text-xs text-muted-foreground">{{ r.summary }}</p>
           </div>
-          <Badge>{{ r.transportMode }}</Badge>
+          <Badge :variant="dictVariant('TRANSPORT_MODE', r.transportMode)">
+            {{ dictLabel('TRANSPORT_MODE', r.transportMode) }}
+          </Badge>
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
@@ -117,7 +123,7 @@ onMounted(loadData)
             <div class="truncate font-semibold">{{ a.anchorName }}</div>
             <div class="truncate text-muted-foreground">{{ a.cityName }} · {{ a.title }}</div>
           </div>
-          <Badge variant="outline">SCENIC</Badge>
+          <Badge variant="outline">{{ dictLabel('NODE_TYPE', 'SCENIC_ANCHOR') }}</Badge>
         </div>
       </div>
     </Card>

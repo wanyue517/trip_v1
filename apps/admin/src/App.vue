@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   LayoutDashboard,
@@ -24,6 +24,7 @@ import {
   Route
 } from 'lucide-vue-next'
 import { getApiBaseUrl, setAccessToken } from '@/lib/api'
+import { loadSystemDicts } from '@/lib/dict'
 import Button from '@/components/ui/Button.vue'
 import Badge from '@/components/ui/Badge.vue'
 
@@ -104,6 +105,10 @@ function logout() {
   setAccessToken(null)
   router.push('/login')
 }
+
+onMounted(() => {
+  loadSystemDicts()
+})
 </script>
 
 <template>
