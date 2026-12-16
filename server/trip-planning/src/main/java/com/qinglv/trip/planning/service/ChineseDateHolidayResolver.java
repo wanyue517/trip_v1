@@ -42,6 +42,9 @@ public class ChineseDateHolidayResolver {
     }
 
     private static final Pattern RELATIVE_FUTURE_DAYS = Pattern.compile("(?:未来|接下来|最近|这)([一二两三四五六七八九十\\d]{1,2})[天日]");
+    private static final Pattern NEXT_WEEKDAY_PATTERN = Pattern.compile("(下周|这周|本周)([一二三四五六日天])");
+    private static final Pattern NEXT_MONTH_DAY_PATTERN = Pattern.compile("下个月(\\d{1,2})[号日]");
+    private static final Pattern EXPLICIT_MONTH_DAY_PATTERN = Pattern.compile("(\\d{1,2})月(\\d{1,2})[号日]");
 
     private final KbHolidayCalendarMapper holidayMapper;
 
@@ -89,7 +92,48 @@ public class ChineseDateHolidayResolver {
             return Optional.of(new ResolvedDateRange(sat, sat.plusDays(1), 2, "本周末"));
         }
 
-        // 4. Tomorrow / day after tomorrow
+        // 4. Relative weekday ("下周五" / "这周六" / "本周五")
+        Matcher wm = NEXT_WEEKDAY_PATTERN.matcher(text);
+        if (wm.find()) {
+            boolean nextWeek = "下周".equals(wm.group(1));
+            DayOfWeek dow = parseChineseDayOfWeek(wm.group(2));
+            if (dow != null) {
+                LocalDate target = nextWeek
+                        ? today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).with(TemporalAdjusters.nextOrSame(dow))
+                        : today.with(TemporalAdjusters.nextOrSame(dow));
+                return Optional.of(new ResolvedDateRange(target, target.plusDays(2), 3, wm.group(0)));
+            }
+        }
+
+        // 5. "下个月X号"
+        Matcher nmm = NEXT_MONTH_DAY_PATTERN.matcher(text);
+        if (nmm.find()) {
+            int day = Integer.parseInt(nmm.group(1));
+            LocalDate nextMonth = today.plusMonths(1);
+            int safeDay = Math.min(day, nextMonth.lengthOfMonth());
+            if (safeDay >= 1) {
+                LocalDate target = nextMonth.withDayOfMonth(safeDay);
+                return Optional.of(new ResolvedDateRange(target, target.plusDays(2), 3, "下个月" + safeDay + "日"));
+            }
+        }
+
+        // 6. Explicit "X月X号/日"
+        Matcher emd = EXPLICIT_MONTH_DAY_PATTERN.matcher(text);
+        if (emd.find()) {
+            int month = Integer.parseInt(emd.group(1));
+            int day = Integer.parseInt(emd.group(2));
+            if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+                int year = today.getYear();
+                LocalDate candidate = LocalDate.of(year, month, Math.min(day, java.time.YearMonth.of(year, month).lengthOfMonth()));
+                if (candidate.isBefore(today)) {
+                    year += 1;
+                    candidate = LocalDate.of(year, month, Math.min(day, java.time.YearMonth.of(year, month).lengthOfMonth()));
+                }
+                return Optional.of(new ResolvedDateRange(candidate, candidate.plusDays(2), 3, month + "月" + day + "日"));
+            }
+        }
+
+        // 7. Tomorrow / day after tomorrow
         if (text.contains("明天")) {
             LocalDate start = today.plusDays(1);
             return Optional.of(new ResolvedDateRange(start, start.plusDays(2), 3, "明天出发"));
@@ -100,6 +144,19 @@ public class ChineseDateHolidayResolver {
         }
 
         return Optional.empty();
+    }
+
+    private DayOfWeek parseChineseDayOfWeek(String ch) {
+        return switch (ch) {
+            case "一" -> DayOfWeek.MONDAY;
+            case "二" -> DayOfWeek.TUESDAY;
+            case "三" -> DayOfWeek.WEDNESDAY;
+            case "四" -> DayOfWeek.THURSDAY;
+            case "五" -> DayOfWeek.FRIDAY;
+            case "六" -> DayOfWeek.SATURDAY;
+            case "日", "天" -> DayOfWeek.SUNDAY;
+            default -> null;
+        };
     }
 
     private Optional<KbHolidayCalendar> findUpcomingHoliday(String holidayCode, LocalDate today) {

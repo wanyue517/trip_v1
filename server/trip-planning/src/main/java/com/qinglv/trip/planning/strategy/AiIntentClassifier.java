@@ -101,9 +101,12 @@ public class AiIntentClassifier {
                       "confidence": 0.0到1.0
                     }
                     关键规则：
-                    1) 如果用户换了探索方向（例如上一轮在看东北/滑雪，本轮问「有没有沿海城市推荐一下」或「换去暖和的地方」），必须返回 mode=DISCOVER_DESTINATION 且 resetPreviousDestinations=true！
-                    2) 如果用户问完全无关旅行的事，返回 mode=UNSUPPORTED。
-                    3) 如果只是打招呼或闲聊，返回 mode=CASUAL_CHAT。
+                    1) 严格区分「纯咨询/查知识(TRAVEL_QA)」与「挑方向去规划(DISCOVER_DESTINATION)」：
+                       - 问「最近哪个城市值得去」「最近有什么热门景点」「A到B票价多少/哪种交通最划算」「明天下雨吗」「博物馆周一闭馆吗」「方案1和方案2差在哪」→ 必须返回 mode=TRAVEL_QA（不要跳去规划）！
+                       - 问「帮我推荐几个沿海城市玩5天」「西安出发4天自驾去哪好」「换个暖和的方向重新推荐」→ 带有明确规划意图或出发地/天数约束，返回 mode=DISCOVER_DESTINATION（换方向时 resetPreviousDestinations=true）！
+                    2) 问日本/韩国/泰国/欧洲等出境游，返回 mode=TRAVEL_QA（由顾问友好告知专注国内游并给国内平替）。
+                    3) 如果用户问完全无关旅行的事（如写代码、查股票、代购车票），返回 mode=UNSUPPORTED。
+                    4) 如果只是打招呼或闲聊，返回 mode=CASUAL_CHAT。
                     可选模式列表：
                     """ + catalog;
 
@@ -131,6 +134,22 @@ public class AiIntentClassifier {
     private IntentClassification classifyDeterministically(AgentSkill.SkillContext ctx, String text) {
         if (text.contains("仍然") || text.contains("坚持") || text.contains("照样")) {
             return IntentClassification.of(IntentMode.INSIST_PLAN);
+        }
+
+        // 0. Pure Knowledge-Base / Consultation Q&A (NEVER jump into route planning!)
+        boolean isOutboundQuery = text.contains("日本") || text.contains("东京") || text.contains("大阪")
+                || text.contains("京都") || text.contains("韩国") || text.contains("泰国")
+                || text.contains("欧洲") || text.contains("美国") || text.contains("出国") || text.contains("出境");
+        boolean isPriceOrTransportQa = text.contains("票价") || text.contains("哪种") && (text.contains("划算") || text.contains("交通") || text.contains("出行"))
+                || text.contains("高铁还是") || text.contains("飞机还是") || text.contains("要多久") || text.contains("几个小时");
+        boolean isTrendingConsultQa = (text.contains("值得去") || text.contains("热门景点") || text.contains("最近火") || text.contains("爆火"))
+                && !text.contains("规划") && !text.contains("安排") && !text.contains("行程")
+                && (ctx.getMergedIntent() == null || ctx.getMergedIntent().getDays() == null);
+        boolean isFactQa = text.contains("闭馆") || text.contains("开门") || text.contains("门票")
+                || text.contains("天气") || text.contains("冷不冷") || text.contains("下雨") || text.contains("下雪")
+                || text.contains("穿什么") || text.contains("差在哪") || text.contains("顺路吗");
+        if (isOutboundQuery || isPriceOrTransportQa || isTrendingConsultQa || isFactQa) {
+            return IntentClassification.of(IntentMode.TRAVEL_QA);
         }
 
         // Check discovery signals FIRST (even if previous mustVisit is non-empty -> user is switching direction!)

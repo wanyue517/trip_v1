@@ -124,12 +124,14 @@ public class ConversationService {
             messageMapper.insert(userMsg);
             traceDraft.userMessageId = userMsg.getId();
 
-            // Merge with latest intent snapshot
+            // Merge with latest intent snapshot (with coreference resolution for "选第1个/第2个方向")
             IntentSnapshot prevEntity = findLatestIntentEntity(conversationId);
             TravelIntent prevIntent = prevEntity == null ? null
                     : jsonCodec.fromJson(prevEntity.getPayloadJson(), TravelIntent.class);
+            Map<String, Object> effectiveWidgetResp = resolveCoreferenceWidgetResponse(
+                    conversationId, request.getContent(), request.getWidgetResponse());
             long parseT0 = System.nanoTime();
-            TravelIntent merged = intentParseService.parseAndMerge(prevIntent, request.getContent(), request.getWidgetResponse());
+            TravelIntent merged = intentParseService.parseAndMerge(prevIntent, request.getContent(), effectiveWidgetResp);
             long parseMs = (System.nanoTime() - parseT0) / 1_000_000L;
             AiTraceContext.recordSpan("TOOL_CALL", "IntentParseService.parseAndMerge", displayContent,
                     jsonCodec.toJson(merged), "OK", parseMs);
@@ -301,6 +303,54 @@ public class ConversationService {
         }
         m.appendTail(sb);
         return sb.toString().replace("我想去：", "我想去 ");
+    }
+
+    private Map<String, Object> resolveCoreferenceWidgetResponse(Long conversationId, String text, Map<String, Object> existing) {
+        if ((existing != null && !existing.isEmpty()) || text == null || text.isBlank()) {
+            return existing;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:选|按|去|看)?第\\s*([1-9一二三四])\\s*(?:个|组|条|套)?(?:方向|组合|路线)?").matcher(text);
+        if (!m.find() || text.contains("方案")) {
+            return existing;
+        }
+        int targetIdx = switch (m.group(1)) {
+            case "一" -> 1;
+            case "二" -> 2;
+            case "三" -> 3;
+            case "四" -> 4;
+            default -> Integer.parseInt(m.group(1));
+        };
+        AiMessage lastAssistant = messageMapper.selectOne(new LambdaQueryWrapper<AiMessage>()
+                .eq(AiMessage::getConversationId, conversationId)
+                .eq(AiMessage::getRole, "ASSISTANT")
+                .orderByDesc(AiMessage::getCreatedAt)
+                .last("LIMIT 1"));
+        if (lastAssistant == null || lastAssistant.getBlocksJson() == null) {
+            return existing;
+        }
+        try {
+            List<AgentBlock> blocks = jsonCodec.fromJson(lastAssistant.getBlocksJson(), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            for (AgentBlock b : blocks) {
+                if ("REGION_RECOMMEND_LIST".equals(b.getBlockType()) && b.getPayload() != null) {
+                    Object combosObj = b.getPayload().get("combos");
+                    if (combosObj instanceof List<?> combos && targetIdx >= 1 && targetIdx <= combos.size()) {
+                        Object picked = combos.get(targetIdx - 1);
+                        if (picked instanceof Map<?, ?> comboMap && comboMap.get("cities") instanceof List<?> cities && !cities.isEmpty()) {
+                            Map<String, Object> synthetic = new java.util.LinkedHashMap<>();
+                            synthetic.put("field", "mustVisit");
+                            synthetic.put("values", cities);
+                            if (comboMap.get("days") != null) {
+                                synthetic.put("days", comboMap.get("days"));
+                            }
+                            synthetic.put("replace", true);
+                            return synthetic;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return existing;
     }
 
     private AiConversation requireOwnedConversation(Long ownerId, Long conversationId) {

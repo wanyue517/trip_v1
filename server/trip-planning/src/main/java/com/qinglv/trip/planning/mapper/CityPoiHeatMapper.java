@@ -75,6 +75,62 @@ public interface CityPoiHeatMapper {
             """)
     List<PoiHeatRow> findAllActivePoiHeatRows();
 
+    class PoiFactRow {
+        private Long poiId;
+        private Long cityId;
+        private String cityName;
+        private String title;
+        private String poiType;
+        private String summary;
+        private String ticketInfo;
+        private String openHoursStatus;
+        private String closedRulesJson;
+        private Double latitude;
+        private Double longitude;
+
+        public Long getPoiId() { return poiId; }
+        public void setPoiId(Long poiId) { this.poiId = poiId; }
+        public Long getCityId() { return cityId; }
+        public void setCityId(Long cityId) { this.cityId = cityId; }
+        public String getCityName() { return cityName; }
+        public void setCityName(String cityName) { this.cityName = cityName; }
+        public String getTitle() { return title; }
+        public void setTitle(String title) { this.title = title; }
+        public String getPoiType() { return poiType; }
+        public void setPoiType(String poiType) { this.poiType = poiType; }
+        public String getSummary() { return summary; }
+        public void setSummary(String summary) { this.summary = summary; }
+        public String getTicketInfo() { return ticketInfo; }
+        public void setTicketInfo(String ticketInfo) { this.ticketInfo = ticketInfo; }
+        public String getOpenHoursStatus() { return openHoursStatus; }
+        public void setOpenHoursStatus(String openHoursStatus) { this.openHoursStatus = openHoursStatus; }
+        public String getClosedRulesJson() { return closedRulesJson; }
+        public void setClosedRulesJson(String closedRulesJson) { this.closedRulesJson = closedRulesJson; }
+        public Double getLatitude() { return latitude; }
+        public void setLatitude(Double latitude) { this.latitude = latitude; }
+        public Double getLongitude() { return longitude; }
+        public void setLongitude(Double longitude) { this.longitude = longitude; }
+    }
+
+    @Select("""
+            SELECT e.id AS poiId,
+                   e.city_id AS cityId,
+                   e.city_name AS cityName,
+                   e.title AS title,
+                   e.poi_type AS poiType,
+                   e.summary AS summary,
+                   e.ticket_info AS ticketInfo,
+                   e.open_hours_status AS openHoursStatus,
+                   e.closed_rules_json AS closedRulesJson,
+                   e.latitude AS latitude,
+                   e.longitude AS longitude
+            FROM kb_city_guide_entry e
+            WHERE e.enabled = TRUE
+              AND e.category <> 'HOTEL_ZONE'
+            ORDER BY e.base_score DESC
+            """)
+    List<PoiFactRow> findAllActivePoiFacts();
+
     @Select("""
             SELECT e.city_id AS cityId,
                    e.id AS poiId,

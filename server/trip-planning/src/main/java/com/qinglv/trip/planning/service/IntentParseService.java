@@ -6,6 +6,7 @@ import com.qinglv.trip.infrastructure.gateway.MapGateway;
 import com.qinglv.trip.infrastructure.gateway.ModelGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.mapper.CityPoiHeatMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -66,6 +67,7 @@ public class IntentParseService {
     private final MapGateway mapGateway;
     private final ModelGateway modelGateway;
     private final CityMasterService cityMasterService;
+    private final CityPoiHeatMapper cityPoiHeatMapper;
     private final ChineseDateHolidayResolver holidayResolver;
     private final ObjectMapper objectMapper;
 
@@ -81,15 +83,20 @@ public class IntentParseService {
             if (!llmApplied || intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
                 applyNaturalLanguage(intent, text);
             }
-            if (intent.getStartDate() == null || intent.getEndDate() == null) {
-                holidayResolver.resolve(text).ifPresent(range -> {
-                    intent.setStartDate(range.startDate().toString());
-                    intent.setEndDate(range.endDate().toString());
-                    if (intent.getDays() == null || intent.getDays() <= 0) {
-                        intent.setDays(range.days());
-                    }
-                });
+            // Apply un-forbid & un-exclude rules even when LLM extraction succeeded
+            applyModeUnforbidAndCityUnexclude(intent, text);
+            // Reverse POI-to-city lookup (e.g. "想去小西天玩3天" -> "临汾")
+            if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
+                resolveCityFromMentionedPoi(intent, text);
             }
+            // Explicit date/holiday in the latest message ALWAYS overrides previous default dates
+            holidayResolver.resolve(text).ifPresent(range -> {
+                intent.setStartDate(range.startDate().toString());
+                intent.setEndDate(range.endDate().toString());
+                if (intent.getDays() == null || intent.getDays() <= 0 || text.contains("周末") || text.contains("国庆") || text.contains("五一")) {
+                    intent.setDays(range.days());
+                }
+            });
         }
 
         recalculateMissingAndAssumptions(intent);
@@ -415,6 +422,58 @@ public class IntentParseService {
 
         if (text.contains("往返") || text.contains("回程")) {
             intent.setReturnMode("ROUND_TRIP");
+        }
+    }
+
+    private void applyModeUnforbidAndCityUnexclude(TravelIntent intent, String text) {
+        if (intent.getForbiddenModes() != null && !intent.getForbiddenModes().isEmpty()) {
+            List<String> modes = new ArrayList<>(intent.getForbiddenModes());
+            boolean forbidsFlightNow = text.contains("不坐飞机") || text.contains("不要飞机") || text.contains("只坐高铁");
+            if (!forbidsFlightNow && (text.contains("直飞") || text.contains("坐飞机") || text.contains("看看飞机") || text.contains("机票"))) {
+                modes.remove("FLIGHT");
+            }
+            boolean forbidsDriveNow = text.contains("不自驾") || text.contains("不开车");
+            if (!forbidsDriveNow && (text.contains("自驾") || text.contains("开车"))) {
+                modes.remove("DRIVE");
+            }
+            if (text.contains("高铁") || text.contains("动车") || text.contains("火车")) {
+                modes.remove("RAIL");
+            }
+            intent.setForbiddenModes(modes);
+        }
+
+        // If user explicitly re-adds a previously excluded city ("把泉州加回来" / "还是去成都"), remove it from excluded!
+        if (intent.getExcluded() != null && !intent.getExcluded().isEmpty()
+                && (text.contains("加回") || text.contains("加上") || text.contains("还是去") || text.contains("两个都去"))) {
+            List<String> remainingExcluded = new ArrayList<>();
+            List<String> must = new ArrayList<>(intent.getMustVisit() == null ? List.of() : intent.getMustVisit());
+            for (String ex : intent.getExcluded()) {
+                if (text.contains(ex)) {
+                    if (!must.contains(ex)) must.add(ex);
+                } else {
+                    remainingExcluded.add(ex);
+                }
+            }
+            intent.setExcluded(remainingExcluded);
+            intent.setMustVisit(must);
+        }
+    }
+
+    private void resolveCityFromMentionedPoi(TravelIntent intent, String text) {
+        List<CityPoiHeatMapper.PoiFactRow> pois = cityPoiHeatMapper.findAllActivePoiFacts();
+        Set<String> resolvedCities = new LinkedHashSet<>();
+        for (CityPoiHeatMapper.PoiFactRow p : pois) {
+            if (p.getTitle() == null || p.getCityName() == null) continue;
+            String core = p.getTitle().replaceAll("[（(][^）)]*[）)]", "").trim();
+            if (text.contains(p.getTitle())
+                    || (core.length() >= 3 && text.contains(core))
+                    || (core.length() >= 5 && text.contains(core.substring(core.length() - 3)))) {
+                resolvedCities.add(p.getCityName());
+                if (resolvedCities.size() >= 2) break;
+            }
+        }
+        if (!resolvedCities.isEmpty()) {
+            intent.setMustVisit(new ArrayList<>(resolvedCities));
         }
     }
 

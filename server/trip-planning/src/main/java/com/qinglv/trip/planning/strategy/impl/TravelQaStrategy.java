@@ -21,7 +21,7 @@ public class TravelQaStrategy implements IntentModeStrategy {
 
     @Override
     public String classifierDescription() {
-        return "用户咨询旅行相关常识、天气穿衣、景点闭馆时间、特产美食或两地对比，不要求立刻生成路线。";
+        return "纯咨询/查知识库问题，不触发排路线：包括查两地票价与哪种交通最划算、问「最近哪个城市值得去/最近有什么热门景点」、查天气穿衣、查景点门票/闭馆时间/距离、对比已有方案差异、或询问出境游。";
     }
 
     @Override

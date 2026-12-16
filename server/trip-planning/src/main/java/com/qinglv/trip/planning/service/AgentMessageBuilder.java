@@ -104,22 +104,49 @@ public class AgentMessageBuilder {
     }
 
     public List<AgentBlock> buildConversationalQaBlocks(TravelIntent intent, String latestUserText, List<String> recentHistory) {
-        String systemPrompt = "你是轻旅AI旅行规划伙伴，像真实懂旅行的朋友一样自然交流。请用友好、简洁、实用的中文回答用户的旅行问题（不超过180字），不编造具体实时票价或精准车次。";
+        return buildGroundedQaBlocks(intent, latestUserText, recentHistory, "", "", List.of());
+    }
+
+    public List<AgentBlock> buildGroundedQaBlocks(TravelIntent intent,
+                                                  String latestUserText,
+                                                  List<String> recentHistory,
+                                                  String groundedFacts,
+                                                  String directFallbackAnswer,
+                                                  List<Map<String, String>> customSuggestions) {
+        boolean hasFacts = groundedFacts != null && !groundedFacts.isBlank();
+        String systemPrompt = hasFacts
+                ? "你是轻旅AI旅行知识库顾问，像真实懂旅行的朋友一样自然交流。下方提供了来自系统数据库的真实事实（票价/耗时/天气/热度榜/闭馆规则/当前方案），你必须严格基于这些真实数据作答，严禁编造任何未提供的数字、车次或闭馆时间。回复简洁清晰（不超过240字）。"
+                : "你是轻旅AI旅行规划伙伴，像真实懂旅行的朋友一样自然交流。请用友好、简洁、实用的中文回答用户的旅行问题（不超过180字），不编造具体实时票价或精准车次。";
         String userPrompt = "最近对话：\n" + String.join("\n", recentHistory)
                 + "\n当前行程背景：出发地=" + intent.getOrigin()
                 + "，目的地=" + intent.getMustVisit()
                 + "，天数=" + intent.getDays()
-                + "\n用户最新说：" + latestUserText;
-        String answer = modelGateway.generateText(systemPrompt, userPrompt)
-                .orElse("收到你的问题啦！如果你想进一步调整城市、天数或预算，随时跟我说～");
-        return List.of(
-                AgentBlock.builder()
-                        .blockId(nextBlockId())
-                        .blockType("TEXT")
-                        .payload(Map.of("text", answer))
-                        .build(),
-                buildFollowupSuggestionsBlock()
-        );
+                + (hasFacts ? ("\n\n【系统数据库真实事实（必须严格依据此作答）】\n" + groundedFacts) : "")
+                + "\n\n用户最新问题：" + latestUserText;
+
+        String fallback = (directFallbackAnswer != null && !directFallbackAnswer.isBlank())
+                ? directFallbackAnswer
+                : "收到你的问题啦！如果你想进一步查某个城市的天气、交通比价，或直接规划行程，随时告诉我～";
+        String answer = modelGateway.isLiveConfigured()
+                ? modelGateway.generateText(systemPrompt, userPrompt).orElse(fallback)
+                : fallback;
+
+        List<AgentBlock> result = new ArrayList<>();
+        result.add(AgentBlock.builder()
+                .blockId(nextBlockId())
+                .blockType("TEXT")
+                .payload(Map.of("text", answer))
+                .build());
+        if (customSuggestions != null && !customSuggestions.isEmpty()) {
+            result.add(AgentBlock.builder()
+                    .blockId(nextBlockId())
+                    .blockType("FOLLOWUP_SUGGESTIONS")
+                    .payload(Map.of("suggestions", customSuggestions))
+                    .build());
+        } else {
+            result.add(buildFollowupSuggestionsBlock());
+        }
+        return result;
     }
 
     private String generateDynamicClarification(String latestUserText, List<String> recentHistory,
