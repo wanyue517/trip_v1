@@ -2,6 +2,7 @@ package com.qinglv.trip.planning.knowledge;
 
 import com.qinglv.trip.common.trace.AiTraceContext;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -12,8 +13,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Auto-discovers all @Component KnowledgeTool beans, executes matching tools in priority order,
- * and records every tool invocation into AiTraceContext for full Admin observability.
+ * Auto-discovers all @Component KnowledgeTool beans and dispatches them via Domain-First routing:
+ * 1) If SkillContext carries a concrete QueryDomain, invokes ONLY tools bound to that domain first (zero cross-domain noise).
+ * 2) If domain-bound tools return empty facts or domain is GENERAL/null, falls back to predicate-based supports(ctx, query).
+ * Records every tool invocation into AiTraceContext for full Admin observability.
  */
 @Slf4j
 @Component
@@ -42,13 +45,36 @@ public class KnowledgeToolRegistry {
 
     public AggregatedKnowledge gather(AgentSkill.SkillContext ctx, String query) {
         String cleanQuery = query == null ? "" : query.trim();
+        QueryDomain domain = ctx != null ? ctx.getQueryDomain() : null;
+
+        // Pass 1: Domain-First precise dispatch (eliminates cross-domain noise)
+        if (domain != null && domain != QueryDomain.GENERAL) {
+            List<KnowledgeTool> domainTools = tools.stream()
+                    .filter(t -> t.supportedDomains().contains(domain))
+                    .toList();
+            if (!domainTools.isEmpty()) {
+                AggregatedKnowledge domainRes = executeTools(domainTools, ctx, cleanQuery, false);
+                if (domainRes.hasGroundedFacts()) {
+                    return domainRes;
+                }
+            }
+        }
+
+        // Pass 2: Fallback to supports(ctx, query) across all tools
+        return executeTools(tools, ctx, cleanQuery, true);
+    }
+
+    private AggregatedKnowledge executeTools(List<KnowledgeTool> candidates,
+                                             AgentSkill.SkillContext ctx,
+                                             String cleanQuery,
+                                             boolean checkSupports) {
         StringBuilder factsBuilder = new StringBuilder();
         StringBuilder fallbackBuilder = new StringBuilder();
         Map<String, Map<String, String>> dedupedSuggestions = new LinkedHashMap<>();
         List<String> invoked = new ArrayList<>();
 
-        for (KnowledgeTool tool : tools) {
-            if (!tool.supports(ctx, cleanQuery)) {
+        for (KnowledgeTool tool : candidates) {
+            if (checkSupports && !tool.supports(ctx, cleanQuery)) {
                 continue;
             }
             long t0 = System.nanoTime();

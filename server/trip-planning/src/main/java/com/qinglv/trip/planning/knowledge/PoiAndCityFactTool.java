@@ -4,12 +4,14 @@ import com.qinglv.trip.planning.mapper.CityPoiHeatMapper;
 import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.service.CityTagDiscoveryService;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Read-only KnowledgeTool querying kb_city_guide_entry for POI ticket prices, opening hours,
@@ -39,6 +41,11 @@ public class PoiAndCityFactTool implements KnowledgeTool {
     }
 
     @Override
+    public Set<QueryDomain> supportedDomains() {
+        return Set.of(QueryDomain.CITY_ATTR, QueryDomain.REGION_CITIES, QueryDomain.POI_FACT);
+    }
+
+    @Override
     public boolean supports(AgentSkill.SkillContext ctx, String query) {
         if (query == null || query.isBlank()) return false;
         return query.contains("闭馆") || query.contains("开门") || query.contains("开放")
@@ -57,10 +64,12 @@ public class PoiAndCityFactTool implements KnowledgeTool {
 
     @Override
     public ToolResult execute(AgentSkill.SkillContext ctx, String query) {
-        // 1. Check geographic region query first ("西北有没有推荐的旅游城市" -> filter strictly by region='西北'!)
+        // 1. Check geographic region or province query first ("西北有没有推荐的旅游城市" / "山西有哪些值得去的城市")
+        QueryDomain domain = ctx != null ? ctx.getQueryDomain() : null;
         List<String> regions = List.of("西北", "东北", "西南", "华东", "华南", "华北", "华中");
         String hitRegion = regions.stream().filter(query::contains).findFirst().orElse(null);
-        if (hitRegion != null && (query.contains("城市") || query.contains("地方") || query.contains("推荐") || query.contains("旅游"))) {
+        if (hitRegion != null && (domain == QueryDomain.REGION_CITIES
+                || query.contains("城市") || query.contains("地方") || query.contains("推荐") || query.contains("旅游"))) {
             List<com.qinglv.trip.planning.domain.entity.KbCityProfile> regionCities = cityMasterService.listAllEnabled().stream()
                     .filter(c -> hitRegion.equals(c.getRegion()))
                     .sorted(java.util.Comparator.comparingInt((com.qinglv.trip.planning.domain.entity.KbCityProfile c) ->
@@ -68,43 +77,34 @@ public class PoiAndCityFactTool implements KnowledgeTool {
                     .limit(6)
                     .toList();
             if (!regionCities.isEmpty()) {
-                StringBuilder rf = new StringBuilder(hitRegion + "地区热门旅游城市：\n");
-                StringBuilder ra = new StringBuilder(hitRegion + "地区很值得去的旅游城市有：\n");
-                List<Map<String, String>> rs = new ArrayList<>();
-                for (com.qinglv.trip.planning.domain.entity.KbCityProfile c : regionCities) {
-                    String intro = (c.getIntro() != null && !c.getIntro().isBlank()) ? c.getIntro() : (c.getProvince() + "特色旅游城市");
-                    String line = String.format("- **%s**（%s）：%s\n", c.getCityName(), c.getProvince(), intro);
-                    rf.append(line);
-                    ra.append(line);
-                    if (rs.size() < 3) {
-                        rs.add(Map.of("label", "规划" + c.getCityName() + "4天", "prompt", "帮我规划去" + c.getCityName() + "玩4天"));
-                    }
+                return formatCityListResult(hitRegion + "地区", regionCities);
+            }
+        }
+        if (domain == QueryDomain.REGION_CITIES || query.contains("有哪些") || query.contains("旅游城市")) {
+            List<String> provinces = List.of(
+                    "山西", "云南", "四川", "黑龙江", "新疆", "青海", "甘肃", "江苏", "浙江", "福建", "山东",
+                    "陕西", "广东", "广西", "湖南", "湖北", "河南", "河北", "安徽", "江西", "辽宁", "吉林", "内蒙古", "海南", "贵州"
+            );
+            String hitProvince = provinces.stream().filter(query::contains).findFirst().orElse(null);
+            if (hitProvince != null) {
+                List<com.qinglv.trip.planning.domain.entity.KbCityProfile> provCities = cityMasterService.findEnabledByProvince(hitProvince);
+                if (!provCities.isEmpty()) {
+                    return formatCityListResult(hitProvince, provCities.stream().limit(6).toList());
                 }
-                return new ToolResult(toolName(), rf.toString(), ra.toString(), rs);
             }
         }
 
-        // 1.5. Check factual city-attribute query ("哪些城市有大熊猫" / "哪里有温泉") via CityTagDiscoveryService
+        // 1.5. Check factual city-attribute query ("哪些城市有大熊猫" / "哪里可以看海" / "适合带娃的城市") via CityTagDiscoveryService
         boolean isWeatherQuery = query.contains("下雪") || query.contains("有雪") || query.contains("下雨") || query.contains("天气");
-        boolean isCityAttributeQuery = query.contains("哪些城市") || query.contains("哪几个城市") || query.contains("哪些地方")
-                || query.contains("哪里有") || query.contains("哪儿有") || query.contains("熊猫");
+        boolean isCityAttributeQuery = domain == QueryDomain.CITY_ATTR
+                || query.contains("哪些城市") || query.contains("哪几个城市") || query.contains("哪些地方")
+                || query.contains("哪里有") || query.contains("哪儿有") || query.contains("哪里能看")
+                || query.contains("哪里可以看") || query.contains("适合带") || query.contains("熊猫");
         if (isCityAttributeQuery && !isWeatherQuery) {
             var tagDiscovery = cityTagDiscoveryService.discoverCities(query, 6);
             if (tagDiscovery.hasMatches()) {
                 String tagTitle = String.join("、", tagDiscovery.matchedTagNames());
-                StringBuilder tf = new StringBuilder("符合「" + tagTitle + "」特征的城市：\n");
-                StringBuilder ta = new StringBuilder("国内符合「" + tagTitle + "」的城市主要有：\n");
-                List<Map<String, String>> ts = new ArrayList<>();
-                for (com.qinglv.trip.planning.domain.entity.KbCityProfile c : tagDiscovery.rankedCities()) {
-                    String intro = (c.getIntro() != null && !c.getIntro().isBlank()) ? c.getIntro() : (c.getProvince() + "特色旅游城市");
-                    String line = String.format("- **%s**（%s）：%s\n", c.getCityName(), c.getProvince(), intro);
-                    tf.append(line);
-                    ta.append(line);
-                    if (ts.size() < 3) {
-                        ts.add(Map.of("label", "规划" + c.getCityName() + "4天", "prompt", "帮我规划去" + c.getCityName() + "玩4天"));
-                    }
-                }
-                return new ToolResult(toolName(), tf.toString(), ta.toString(), ts);
+                return formatCityListResult("符合「" + tagTitle + "」", tagDiscovery.rankedCities());
             }
         }
 
@@ -173,6 +173,22 @@ public class PoiAndCityFactTool implements KnowledgeTool {
             answer.append("\n").append(distLine);
         }
 
+        return new ToolResult(toolName(), facts.toString(), answer.toString(), suggestions);
+    }
+
+    private ToolResult formatCityListResult(String heading, List<com.qinglv.trip.planning.domain.entity.KbCityProfile> cities) {
+        StringBuilder facts = new StringBuilder(heading + "的推荐城市：\n");
+        StringBuilder answer = new StringBuilder("国内" + heading + "的热门旅游城市主要有：\n");
+        List<Map<String, String>> suggestions = new ArrayList<>();
+        for (com.qinglv.trip.planning.domain.entity.KbCityProfile c : cities) {
+            String intro = (c.getIntro() != null && !c.getIntro().isBlank()) ? c.getIntro() : (c.getProvince() + "特色旅游城市");
+            String line = String.format("- **%s**（%s）：%s\n", c.getCityName(), c.getProvince(), intro);
+            facts.append(line);
+            answer.append(line);
+            if (suggestions.size() < 3) {
+                suggestions.add(Map.of("label", "规划" + c.getCityName() + "4天", "prompt", "帮我规划去" + c.getCityName() + "玩4天"));
+            }
+        }
         return new ToolResult(toolName(), facts.toString(), answer.toString(), suggestions);
     }
 

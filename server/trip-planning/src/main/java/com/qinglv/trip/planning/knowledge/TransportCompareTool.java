@@ -6,6 +6,7 @@ import com.qinglv.trip.planning.routing.MultiModalGraph;
 import com.qinglv.trip.planning.routing.MultiModalGraphBuilder;
 import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -40,6 +41,11 @@ public class TransportCompareTool implements KnowledgeTool {
     @Override
     public int priority() {
         return 12;
+    }
+
+    @Override
+    public Set<QueryDomain> supportedDomains() {
+        return Set.of(QueryDomain.TRANSPORT);
     }
 
     @Override

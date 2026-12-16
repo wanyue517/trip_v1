@@ -8,10 +8,12 @@ import com.qinglv.trip.planning.domain.model.PlanPayload;
 import com.qinglv.trip.planning.mapper.PlanCandidateMapper;
 import com.qinglv.trip.planning.mapper.PlanningJobMapper;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Read-only KnowledgeTool injecting the latest generated PlanCandidate list in this conversation
@@ -38,6 +40,11 @@ public class CurrentPlanContextTool implements KnowledgeTool {
     @Override
     public int priority() {
         return 20;
+    }
+
+    @Override
+    public Set<QueryDomain> supportedDomains() {
+        return Set.of(QueryDomain.PLAN_COMPARE);
     }
 
     @Override

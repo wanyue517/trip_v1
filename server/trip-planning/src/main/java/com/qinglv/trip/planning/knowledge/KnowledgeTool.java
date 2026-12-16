@@ -1,14 +1,16 @@
 package com.qinglv.trip.planning.knowledge;
 
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Pluggable Read-Only Knowledge Tool abstraction for Grounded Travel Q&A.
- * Every @Component implementing this interface is automatically discovered by {@link KnowledgeToolRegistry}.
- * Future unstructured vector-RAG search (e.g. ArticleVectorSearchTool) plugs in as a single @Component with zero refactor.
+ * Every @Component implementing this interface is automatically discovered by {@link KnowledgeToolRegistry}
+ * and bound to one or more {@link QueryDomain}s for deterministic, low-noise domain dispatch.
  */
 public interface KnowledgeTool {
 
@@ -28,6 +30,13 @@ public interface KnowledgeTool {
     String description();
 
     int priority();
+
+    /**
+     * Domains directly served by this tool. Used by {@link KnowledgeToolRegistry} for domain-first routing.
+     */
+    default Set<QueryDomain> supportedDomains() {
+        return Set.of();
+    }
 
     boolean supports(AgentSkill.SkillContext ctx, String query);
 

@@ -4,6 +4,7 @@ import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.service.CityDynamicHeatService;
 import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Read-only KnowledgeTool answering "最近哪个城市值得去 / 最近有什么热门景点 / 近期爆火目的地"
@@ -36,6 +38,11 @@ public class TrendingDiscoveryTool implements KnowledgeTool {
     @Override
     public int priority() {
         return 10;
+    }
+
+    @Override
+    public Set<QueryDomain> supportedDomains() {
+        return Set.of(QueryDomain.TRENDING);
     }
 
     @Override

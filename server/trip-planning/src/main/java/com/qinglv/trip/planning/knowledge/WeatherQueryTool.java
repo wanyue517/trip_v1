@@ -6,6 +6,7 @@ import com.qinglv.trip.planning.domain.entity.KbCityWeatherDaily;
 import com.qinglv.trip.planning.mapper.KbCityWeatherDailyMapper;
 import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -39,6 +40,11 @@ public class WeatherQueryTool implements KnowledgeTool {
     @Override
     public int priority() {
         return 15;
+    }
+
+    @Override
+    public Set<QueryDomain> supportedDomains() {
+        return Set.of(QueryDomain.WEATHER_SEASON);
     }
 
     @Override

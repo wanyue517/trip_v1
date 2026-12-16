@@ -2,6 +2,7 @@ package com.qinglv.trip.planning.skill;
 
 import com.qinglv.trip.planning.domain.model.AgentBlock;
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.strategy.QueryDomain;
 import lombok.Builder;
 import lombok.Data;
 
@@ -41,6 +42,7 @@ public interface AgentSkill {
         private TravelIntent mergedIntent;
         private List<String> recentHistory;
         private String detectedRegion;
+        private QueryDomain queryDomain;
         private List<String> compareCandidates;
         private String conflictReason;
     }
