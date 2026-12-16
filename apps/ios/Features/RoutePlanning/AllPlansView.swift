@@ -179,7 +179,7 @@ public struct AllPlansView: View {
 
     private var cardListContent: some View {
         GroupedPlanCandidateList(
-            allPlans: plans,
+            allPlans: filteredPlans,
             visiblePlans: filteredPlans,
             onTapDetail: { onSelectDetail($0) },
             onRemoveNode: { planId, nodeKey in
