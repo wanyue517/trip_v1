@@ -91,15 +91,27 @@ public class RegionRecommendSkill implements AgentSkill {
         List<Map<String, Object>> combos;
         if (!dbCities.isEmpty()) {
             List<KbCityProfile> destCities = filterOutOrigin(dbCities, origin);
-            combos = buildCombosFromDbCities(region, destCities, days);
+            if (isSelfDrive && origin != null && !origin.isBlank()) {
+                java.util.Set<String> preferred = destCities.stream().map(KbCityProfile::getCityName).collect(java.util.stream.Collectors.toSet());
+                combos = buildReachableCombosFromOrigin(origin, days, true, preferred);
+            } else {
+                combos = buildCombosFromDbCities(region, destCities, days);
+            }
+        } else if (origin != null && !origin.isBlank() && (isSelfDrive || region.contains("周边"))) {
+            // Hard-constrain by drivable/reachable radius from origin FIRST, then boost tag-matched cities (e.g. "风景好")!
+            var tagDiscovery = cityTagDiscoveryService.discoverCities(queryText, 40);
+            java.util.Set<String> tagPreferred = tagDiscovery.hasMatches()
+                    ? tagDiscovery.rankedCities().stream().map(KbCityProfile::getCityName).collect(java.util.stream.Collectors.toSet())
+                    : java.util.Set.of();
+            combos = buildReachableCombosFromOrigin(origin, days, isSelfDrive, tagPreferred);
         } else {
             var tagDiscovery = cityTagDiscoveryService.discoverCities(queryText, 8);
             if (tagDiscovery.hasMatches()) {
                 String tagTitle = String.join("·", tagDiscovery.matchedTagNames());
                 List<KbCityProfile> destCities = filterOutOrigin(tagDiscovery.rankedCities(), origin);
                 combos = buildCombosFromDbCities(tagTitle, destCities, days);
-            } else if (origin != null && !origin.isBlank() && (isSelfDrive || region.contains("周边") || days <= 4)) {
-                combos = buildReachableCombosFromOrigin(origin, days, isSelfDrive);
+            } else if (origin != null && !origin.isBlank() && days <= 4) {
+                combos = buildReachableCombosFromOrigin(origin, days, false, java.util.Set.of());
             } else {
                 combos = tryGenerateCombosViaLlm(region, origin, days, context.getLatestUserText());
             }
@@ -164,35 +176,36 @@ public class RegionRecommendSkill implements AgentSkill {
      * Constrained Reachability Discovery over kb_city_profile:
      * Uses real Haversine distance from origin so "西安出发4天自驾" only surfaces realistic driving-radius combos.
      */
-    private List<Map<String, Object>> buildReachableCombosFromOrigin(String originName, int days, boolean isSelfDrive) {
+    private List<Map<String, Object>> buildReachableCombosFromOrigin(String originName, int days, boolean isSelfDrive,
+                                                                     java.util.Set<String> preferredCityNames) {
         Optional<KbCityProfile> originOpt = cityMasterService.findByName(originName);
         if (originOpt.isEmpty() || originOpt.get().getLatitude() == null || originOpt.get().getLongitude() == null) {
             return List.of();
         }
         KbCityProfile origin = originOpt.get();
         double maxKm = isSelfDrive
-                ? (days <= 2 ? 360.0 : (days <= 4 ? 720.0 : 1150.0))
+                ? (days <= 2 ? 360.0 : (days <= 4 ? 650.0 : 1100.0))
                 : (days <= 2 ? 480.0 : 900.0);
-        double minKm = 80.0;
+        double minKm = 90.0;
 
-        record ReachableCity(KbCityProfile city, double km) {}
+        record ReachableCity(KbCityProfile city, double km, boolean tagBoosted) {}
         List<ReachableCity> reachable = new ArrayList<>();
         for (KbCityProfile c : cityMasterService.listAllEnabled()) {
             if (c.getLatitude() == null || c.getLongitude() == null) continue;
             if (c.getCityName().equals(origin.getCityName())) continue;
             double km = haversineKm(origin.getLatitude(), origin.getLongitude(), c.getLatitude(), c.getLongitude());
             if (km >= minKm && km <= maxKm) {
-                reachable.add(new ReachableCity(c, km));
+                boolean boosted = preferredCityNames != null && preferredCityNames.contains(c.getCityName());
+                reachable.add(new ReachableCity(c, km, boosted));
             }
         }
         if (reachable.isEmpty()) {
             return List.of();
         }
         reachable.sort((a, b) -> {
-            int popDiff = Integer.compare(
-                    b.city().getPopularScore() != null ? b.city().getPopularScore() : 70,
-                    a.city().getPopularScore() != null ? a.city().getPopularScore() : 70
-            );
+            int scoreA = (a.city().getPopularScore() != null ? a.city().getPopularScore() : 70) + (a.tagBoosted() ? 18 : 0);
+            int scoreB = (b.city().getPopularScore() != null ? b.city().getPopularScore() : 70) + (b.tagBoosted() ? 18 : 0);
+            int popDiff = Integer.compare(scoreB, scoreA);
             return popDiff != 0 ? popDiff : Double.compare(a.km(), b.km());
         });
 
@@ -209,18 +222,18 @@ public class RegionRecommendSkill implements AgentSkill {
             if (combos.size() >= 3) break;
             List<ReachableCity> group = entry.getValue();
             List<String> cities = group.stream()
-                    .sorted(java.util.Comparator.comparingDouble(ReachableCity::km))
                     .limit(cityLimit)
                     .map(rc -> rc.city().getCityName())
                     .toList();
-            int avgKm = (int) Math.round(group.get(0).km());
+            int avgKm = (int) Math.round(group.get(0).km() * 1.18);
             String modeLabel = isSelfDrive ? "自驾" : "周边游";
             Map<String, Object> combo = new LinkedHashMap<>();
+            combo.put("id", "reach_" + idx);
             combo.put("comboId", "reach_" + idx++);
             combo.put("title", entry.getKey() + "方向 · " + String.join("·", cities));
             combo.put("cities", cities);
             combo.put("days", days);
-            combo.put("tag", isSelfDrive ? ("约" + avgKm + "km自驾圈") : ("约" + avgKm + "km可达"));
+            combo.put("tag", isSelfDrive ? ("单程约" + avgKm + "km自驾圈") : ("约" + avgKm + "km可达"));
             combo.put("reason", "从" + originName + "出发" + modeLabel + "顺路可达，" + String.join("、", cities) + "节奏舒适不赶路");
             combos.add(combo);
         }

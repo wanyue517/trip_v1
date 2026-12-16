@@ -96,6 +96,20 @@ public class IntentParseService {
             if (text.contains("环线") || text.contains("环岛") || text.contains("往返") || text.contains("来回")) {
                 intent.setReturnMode("ROUND_TRIP");
             }
+            // Explicit self-drive request (without asking for flight/HSR) forbids FLIGHT and records 自驾 preference
+            if ((text.contains("自驾") || text.contains("开车去"))
+                    && !text.contains("飞机") && !text.contains("直飞") && !text.contains("高铁") && !text.contains("落地租车")) {
+                List<String> forbidden = new ArrayList<>(intent.getForbiddenModes() == null ? List.of() : intent.getForbiddenModes());
+                if (!forbidden.contains("FLIGHT")) {
+                    forbidden.add("FLIGHT");
+                }
+                intent.setForbiddenModes(forbidden);
+                List<String> interests = new ArrayList<>(intent.getInterests() == null ? List.of() : intent.getInterests());
+                if (!interests.contains("自驾")) {
+                    interests.add("自驾");
+                }
+                intent.setInterests(interests);
+            }
             // Explicit date/holiday in the latest message ALWAYS overrides previous default dates,
             // but NEVER overwrites an explicit numeric day count (e.g. "周末3天" stays 3 days)
             boolean hasExplicitDays = DAYS_NUM_PATTERN.matcher(text).find();

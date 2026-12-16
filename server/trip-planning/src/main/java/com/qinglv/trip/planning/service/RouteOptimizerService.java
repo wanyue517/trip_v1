@@ -96,6 +96,7 @@ public class RouteOptimizerService {
                     candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
                 }
             }
+            applyUserTransportPreferenceBoost(candidates, intent);
             return pruneAndSort(candidates);
         }
 
@@ -153,7 +154,25 @@ public class RouteOptimizerService {
             ));
         }
 
+        applyUserTransportPreferenceBoost(candidates, intent);
         return pruneAndSort(candidates);
+    }
+
+    private void applyUserTransportPreferenceBoost(List<PlanPayload> candidates, TravelIntent intent) {
+        if (candidates == null || candidates.isEmpty() || intent == null) {
+            return;
+        }
+        boolean preferDrive = intent.getInterests() != null && intent.getInterests().contains("自驾");
+        if (!preferDrive) {
+            return;
+        }
+        for (PlanPayload p : candidates) {
+            boolean allDrive = p.getLegs() != null && !p.getLegs().isEmpty()
+                    && p.getLegs().stream().allMatch(l -> "DRIVE".equalsIgnoreCase(l.getMode()) || "FERRY".equalsIgnoreCase(l.getMode()));
+            if ("SELF_DRIVE".equals(p.getStrategy()) || allDrive) {
+                p.setScore(p.getScore() + 18.0);
+            }
+        }
     }
 
     /**
