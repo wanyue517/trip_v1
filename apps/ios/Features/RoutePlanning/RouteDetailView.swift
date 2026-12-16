@@ -402,12 +402,18 @@ public struct RouteDetailView: View {
 
             Spacer(minLength: 4)
 
-            AppButton("选定这条路线", variant: .primary, isLoading: isConfirming) {
-                isConfirming = true
-                Task {
-                    let trip = await appState.confirmTrip(from: plan)
-                    isConfirming = false
-                    onConfirmed(trip)
+            if let existing = appState.confirmedTrip(for: plan) {
+                AppButton("查看行程", icon: "arrow.right", variant: .emerald) {
+                    onConfirmed(existing)
+                }
+            } else {
+                AppButton("选定这条路线", variant: .primary, isLoading: isConfirming) {
+                    isConfirming = true
+                    Task {
+                        let trip = await appState.confirmTrip(from: plan)
+                        isConfirming = false
+                        onConfirmed(trip)
+                    }
                 }
             }
         }

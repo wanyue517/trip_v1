@@ -313,7 +313,7 @@ public struct AIChatView: View {
         if msg.role == "USER" {
             HStack(alignment: .top, spacing: 10) {
                 Spacer(minLength: 38)
-                Text(msg.content)
+                Text(cleanUserMessageDisplay(msg.content))
                     .font(AppFont.bodyMd)
                     .foregroundStyle(inkPrimary)
                     .lineSpacing(4)
@@ -361,6 +361,27 @@ public struct AIChatView: View {
                 }
             }
         }
+    }
+
+    private func cleanUserMessageDisplay(_ raw: String) -> String {
+        guard raw.contains("[") && raw.contains("]") else { return raw }
+        var result = raw
+        if let regex = try? NSRegularExpression(pattern: "\\[([^\\]]+)\\]") {
+            let ns = result as NSString
+            let matches = regex.matches(in: result, range: NSRange(location: 0, length: ns.length))
+            for match in matches.reversed() {
+                if match.numberOfRanges >= 2 {
+                    let inner = ns.substring(with: match.range(at: 1))
+                    let joined = inner
+                        .split(whereSeparator: { $0 == "," || $0 == "，" })
+                        .map { $0.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "'", with: "").trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: "、")
+                    result = (result as NSString).replacingCharacters(in: match.range, with: joined)
+                }
+            }
+        }
+        return result.replacingOccurrences(of: "我想去：", with: "我想去 ")
     }
 
     @ViewBuilder
@@ -478,6 +499,10 @@ public struct AIChatView: View {
                     isInputFocused = true
                 },
                 onSelectPlan: { plan in
+                    if let existing = appState.confirmedTrip(for: plan) {
+                        onPlanConfirmed(existing)
+                        return
+                    }
                     Task {
                         if let conflict = await appState.checkTripConflict(startDate: plan.payload.startDate, endDate: plan.payload.endDate),
                            conflict.hasConflict {
@@ -1033,16 +1058,23 @@ private struct PlanCandidateListSection: View {
 
 private struct TravelConditionEditSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppState.self) private var appState
 
     let defaultOrigin: String
     let routeSummary: String
     let onApply: (String) -> Void
 
     @State private var origin: String = ""
-    @State private var destinations: String = ""
+    @State private var selectedDestinations: [String] = []
     @State private var days: Int = 5
     @State private var travelers: Int = 1
     @State private var budgetText: String = ""
+    @State private var showOriginPicker = false
+    @State private var showDestinationPicker = false
+
+    private var destinationDisplay: String {
+        selectedDestinations.isEmpty ? "选择目的地" : selectedDestinations.joined(separator: "、")
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1066,9 +1098,23 @@ private struct TravelConditionEditSheet: View {
             .padding(.bottom, AppSpacing.md)
 
             VStack(spacing: 0) {
-                conditionTextRow(icon: "mappin.and.ellipse", title: "出发地", placeholder: "西安", text: $origin)
+                conditionPickerRow(
+                    icon: "mappin.and.ellipse",
+                    title: "出发地",
+                    value: origin.isEmpty ? "选择出发地" : origin,
+                    isPlaceholder: origin.isEmpty
+                ) {
+                    showOriginPicker = true
+                }
                 Divider().padding(.leading, 48)
-                conditionTextRow(icon: "point.topleft.down.curvedto.point.bottomright.up", title: "目的地", placeholder: "重庆、成都", text: $destinations)
+                conditionPickerRow(
+                    icon: "point.topleft.down.curvedto.point.bottomright.up",
+                    title: "目的地",
+                    value: destinationDisplay,
+                    isPlaceholder: selectedDestinations.isEmpty
+                ) {
+                    showDestinationPicker = true
+                }
                 Divider().padding(.leading, 48)
                 conditionStepperRow(icon: "calendar", title: "旅行天数", value: $days, range: 1...20, unit: "天")
                 Divider().padding(.leading, 48)
@@ -1089,14 +1135,64 @@ private struct TravelConditionEditSheet: View {
         .background(AppColor.surfaceCard)
         .onAppear {
             if origin.isEmpty { origin = defaultOrigin }
-            if destinations.isEmpty && !routeSummary.isEmpty {
-                let parts = routeSummary.components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces) }
+            if selectedDestinations.isEmpty && !routeSummary.isEmpty {
+                let parts = routeSummary.components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                 if parts.count >= 2 {
                     origin = parts.first ?? defaultOrigin
-                    destinations = parts.dropFirst().joined(separator: "、")
+                    let dests = Array(parts.dropFirst()).filter { $0 != origin }
+                    selectedDestinations = Array(NSOrderedSet(array: dests)) as? [String] ?? dests
                 }
             }
         }
+        .sheet(isPresented: $showOriginPicker) {
+            ConditionCityPickerSheet(
+                title: "选择出发地",
+                multiSelect: false,
+                initialSelected: origin.isEmpty ? [] : [origin]
+            ) { picked in
+                if let first = picked.first {
+                    origin = first
+                }
+            }
+            .environment(appState)
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showDestinationPicker) {
+            ConditionCityPickerSheet(
+                title: "选择目的地（可多选）",
+                multiSelect: true,
+                initialSelected: selectedDestinations
+            ) { picked in
+                selectedDestinations = picked
+            }
+            .environment(appState)
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func conditionPickerRow(icon: String, title: String, value: String, isPlaceholder: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(AppFont.cardTitle)
+                    .foregroundStyle(AppColor.secondary)
+                    .frame(width: 24)
+                Text(title)
+                    .font(AppFont.bodyLg)
+                    .foregroundStyle(AppColor.textPrimary)
+                Spacer()
+                Text(value)
+                    .font(AppFont.labelLg)
+                    .foregroundStyle(isPlaceholder ? AppColor.textTertiary : AppColor.textPrimary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(AppFont.captionBold)
+                    .foregroundStyle(AppColor.textTertiary)
+            }
+            .frame(height: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func conditionTextRow(icon: String, title: String, placeholder: String, text: Binding<String>, numeric: Bool = false) -> some View {
@@ -1166,14 +1262,155 @@ private struct TravelConditionEditSheet: View {
     private func applyChanges() {
         var clauses: [String] = []
         let cleanOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanDest = destinations.trimmingCharacters(in: .whitespacesAndNewlines)
         if !cleanOrigin.isEmpty { clauses.append("从\(cleanOrigin)出发") }
-        if !cleanDest.isEmpty { clauses.append("去\(cleanDest)") }
+        if !selectedDestinations.isEmpty { clauses.append("去\(selectedDestinations.joined(separator: "、"))") }
         clauses.append("玩\(days)天")
         clauses.append("\(travelers)人出行")
         if let budget = Int(budgetText.trimmingCharacters(in: .whitespacesAndNewlines)), budget > 0 {
             clauses.append("预算\(budget)元以内")
         }
         onApply("修改出行条件：" + clauses.joined(separator: "，") + "，请重新规划")
+    }
+}
+
+/// Live-searchable city selector sheet backed by `/api/v1/places/search` (single or multi-select).
+private struct ConditionCityPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppState.self) private var appState
+
+    let title: String
+    let multiSelect: Bool
+    let onConfirm: ([String]) -> Void
+
+    @State private var searchText = ""
+    @State private var selectedCities: [String]
+    @State private var candidates: [PlaceCandidate] = []
+    @State private var isSearching = false
+
+    init(title: String, multiSelect: Bool, initialSelected: [String], onConfirm: @escaping ([String]) -> Void) {
+        self.title = title
+        self.multiSelect = multiSelect
+        self._selectedCities = State(initialValue: initialSelected)
+        self.onConfirm = onConfirm
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(AppColor.textTertiary)
+                    TextField("搜索城市或省份", text: $searchText)
+                        .font(AppFont.bodyMd)
+                        .foregroundStyle(AppColor.textPrimary)
+                    if !searchText.isEmpty {
+                        Button { searchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(AppColor.textTertiary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(AppColor.bgSoft)
+                .clipShape(Capsule())
+                .padding(.horizontal, AppSpacing.pageMargin)
+
+                if multiSelect && !selectedCities.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(selectedCities, id: \.self) { city in
+                                Button {
+                                    selectedCities.removeAll { $0 == city }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(city).font(AppFont.labelMd)
+                                        Image(systemName: "xmark").font(AppFont.micro)
+                                    }
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(AppColor.primary)
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, AppSpacing.pageMargin)
+                    }
+                }
+
+                ScrollView(showsIndicators: false) {
+                    if isSearching {
+                        ProgressView().padding(.vertical, 24)
+                    } else if candidates.isEmpty {
+                        Text("未找到匹配城市")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .padding(.vertical, 24)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 10)], spacing: 10) {
+                            ForEach(candidates) { place in
+                                let isSelected = selectedCities.contains(place.name)
+                                Button {
+                                    if multiSelect {
+                                        if isSelected {
+                                            selectedCities.removeAll { $0 == place.name }
+                                        } else {
+                                            selectedCities.append(place.name)
+                                        }
+                                    } else {
+                                        onConfirm([place.name])
+                                        dismiss()
+                                    }
+                                } label: {
+                                    Text(place.name)
+                                        .font(AppFont.labelMd)
+                                        .foregroundStyle(isSelected ? .white : AppColor.textPrimary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(minHeight: 42)
+                                        .background(isSelected ? AppColor.primary : AppColor.bgSoft)
+                                        .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, AppSpacing.pageMargin)
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                if multiSelect {
+                    AppButton("确认（已选 \(selectedCities.count) 个）", variant: .primary, fullWidth: true, isDisabled: selectedCities.isEmpty) {
+                        onConfirm(selectedCities)
+                        dismiss()
+                    }
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.bottom, 12)
+                }
+            }
+            .padding(.top, 8)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .task(id: searchText) {
+                let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                isSearching = true
+                do {
+                    if !q.isEmpty { try await Task.sleep(for: .milliseconds(220)) }
+                    let results = try await appState.apiClient.searchPlaces(query: q)
+                    try Task.checkCancellation()
+                    candidates = results
+                } catch {
+                    if !Task.isCancelled { candidates = [] }
+                }
+                isSearching = false
+            }
+        }
     }
 }

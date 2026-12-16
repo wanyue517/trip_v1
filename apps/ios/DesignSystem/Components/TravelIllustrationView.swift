@@ -10,12 +10,15 @@ public enum TravelIllustrationScene: String, CaseIterable, Sendable {
     public static var mountain: TravelIllustrationScene { .shanxi }
     public static var panda: TravelIllustrationScene { .chengdu }
     public static var flight: TravelIllustrationScene { .plane }
-    public var assetName: String {
+    public var photoAssetName: String {
         switch self {
-        case .chengdu: return "illus_panda"
-        case .xian, .shanxi, .chongqing, .coast, .northeast, .yunnan: return "illus_journey"
-        default: return "illus_\(rawValue)"
+        case .road: return "photo_journey"
+        default: return "photo_\(rawValue)"
         }
+    }
+
+    public var assetName: String {
+        photoAssetName
     }
 
     public static func resolve(
@@ -105,9 +108,7 @@ public struct TravelIllustrationView: View {
     public var body: some View {
         GeometryReader { geo in
             ZStack {
-                Image(scene.assetName, bundle: .appAssets)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
+                localPhotoView
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
 
@@ -128,6 +129,24 @@ public struct TravelIllustrationView: View {
         .contentShape(Rectangle())
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var localPhotoView: some View {
+        #if canImport(UIKit)
+        if let uiImg = UIImage(named: scene.photoAssetName, in: .appAssets, compatibleWith: nil)
+            ?? UIImage(named: "photo_journey", in: .appAssets, compatibleWith: nil) {
+            Image(uiImage: uiImg)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            AppColor.homeBannerGradient
+        }
+        #else
+        Image(scene.photoAssetName, bundle: .appAssets)
+            .resizable()
+            .aspectRatio(contentMode: .fill)
+        #endif
     }
 }
 

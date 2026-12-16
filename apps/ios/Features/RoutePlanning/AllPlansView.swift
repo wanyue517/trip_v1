@@ -188,6 +188,10 @@ public struct AllPlansView: View {
                         Task { await removeNode(planId: plan.planId, nodeKey: nodeKey) }
                     },
                     onSelectPlan: {
+                        if let existing = appState.confirmedTrip(for: plan) {
+                            onConfirmed(existing)
+                            return
+                        }
                         Task {
                             let trip = await appState.confirmTrip(from: plan)
                             onConfirmed(trip)

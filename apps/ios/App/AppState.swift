@@ -357,6 +357,27 @@ public final class AppState {
         return updated
     }
 
+    private let confirmedPlanTripsKey = "qinglv.confirmedPlanTrips.v1"
+
+    public func confirmedTrip(for plan: PlanCandidate) -> TripDetail? {
+        let map = UserDefaults.standard.dictionary(forKey: confirmedPlanTripsKey) as? [String: String] ?? [:]
+        if let mappedTripId = map[plan.planId],
+           let exact = trips.first(where: { $0.tripId == mappedTripId }) {
+            return exact
+        }
+        return trips.first(where: {
+            $0.totalDays == plan.payload.totalDays
+                && $0.routeSummary == plan.payload.routeSummary
+                && $0.state != "CANCELLED"
+        })
+    }
+
+    private func recordConfirmedPlan(planId: String, tripId: String) {
+        var map = UserDefaults.standard.dictionary(forKey: confirmedPlanTripsKey) as? [String: String] ?? [:]
+        map[planId] = tripId
+        UserDefaults.standard.set(map, forKey: confirmedPlanTripsKey)
+    }
+
     public func confirmTrip(from plan: PlanCandidate, customTitle: String? = nil, replaceActiveTrip: Bool = false) async -> TripDetail {
         if !useOfflineDemoMode {
             do {
@@ -366,6 +387,7 @@ public final class AppState {
                     await refreshTrips()
                 }
                 upsertTripInMemory(remote)
+                recordConfirmedPlan(planId: plan.planId, tripId: remote.tripId)
                 connectionError = nil
                 return remote
             } catch {

@@ -178,17 +178,18 @@ public struct PlanCandidateCardView: View {
                 }
                 .buttonStyle(.plain)
 
+                let isConfirmed = appState.confirmedTrip(for: plan) != nil
                 Button(action: onSelectPlan) {
-                    Text("选定")
+                    Text(isConfirmed ? "查看行程" : "选定")
                         .font(AppFont.labelMd)
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, isConfirmed ? 16 : 20)
                         .frame(height: 38)
-                        .background(AppColor.primaryGradient)
+                        .background(isConfirmed ? AppColor.emeraldGradient : AppColor.primaryGradient)
                         .clipShape(Capsule())
-                        .shadow(color: AppColor.shadowPrimary, radius: 8, x: 0, y: 3)
+                        .shadow(color: isConfirmed ? AppColor.shadowEmerald : AppColor.shadowPrimary, radius: 8, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
             }

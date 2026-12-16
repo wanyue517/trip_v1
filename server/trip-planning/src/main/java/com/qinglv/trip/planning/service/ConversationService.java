@@ -85,7 +85,12 @@ public class ConversationService {
                         .eq(AiMessage::getConversationId, conversationId)
                         .orderByAsc(AiMessage::getCreatedAt))
                 .stream()
-                .map(planningConvert::toMessageVO)
+                .map(msg -> {
+                    if ("USER".equalsIgnoreCase(msg.getRole()) && msg.getContent() != null) {
+                        msg.setContent(sanitizeLegacyArrayText(msg.getContent()));
+                    }
+                    return planningConvert.toMessageVO(msg);
+                })
                 .toList();
     }
 
@@ -256,7 +261,18 @@ public class ConversationService {
                 return "我从 " + wr.getOrDefault("value", "") + " 出发";
             }
             if ("mustVisit".equals(field)) {
-                return "我想去：" + wr.getOrDefault("values", "");
+                Object rawVals = wr.get("values");
+                String joined;
+                if (rawVals instanceof java.util.Collection<?> col) {
+                    joined = col.stream()
+                            .filter(java.util.Objects::nonNull)
+                            .map(v -> String.valueOf(v).trim())
+                            .filter(s -> !s.isEmpty())
+                            .collect(java.util.stream.Collectors.joining("、"));
+                } else {
+                    joined = sanitizeLegacyArrayText(String.valueOf(rawVals == null ? "" : rawVals));
+                }
+                return "我想去" + (joined.isEmpty() ? "" : " " + joined);
             }
             if ("dateRange".equals(field)) {
                 if (wr.get("startDate") != null && wr.get("endDate") != null) {
@@ -266,6 +282,25 @@ public class ConversationService {
             }
         }
         throw new BizException(ErrorCode.BAD_REQUEST, "请输入消息内容或完成卡片选择");
+    }
+
+    private String sanitizeLegacyArrayText(String raw) {
+        if (raw == null || !raw.contains("[") || !raw.contains("]")) {
+            return raw;
+        }
+        // Clean legacy stored widget messages like "我想去：[厦门, 泉州]" -> "我想去 厦门、泉州"
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[([^\\]]+)\\]").matcher(raw);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String inner = m.group(1);
+            String cleaned = java.util.Arrays.stream(inner.split("[,，]"))
+                    .map(s -> s.replace("\"", "").replace("'", "").trim())
+                    .filter(s -> !s.isEmpty())
+                    .collect(java.util.stream.Collectors.joining("、"));
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(cleaned));
+        }
+        m.appendTail(sb);
+        return sb.toString().replace("我想去：", "我想去 ");
     }
 
     private AiConversation requireOwnedConversation(Long ownerId, Long conversationId) {
