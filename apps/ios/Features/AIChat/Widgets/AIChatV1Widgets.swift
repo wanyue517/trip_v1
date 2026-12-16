@@ -16,9 +16,6 @@ public struct AnimatedVoiceRecordingCard: View {
 
     public var body: some View {
         VStack(spacing: 10) {
-            TravelIllustrationView(scene: .plane)
-                .frame(height: 82)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
             if !transcript.isEmpty {
                 Text(transcript)
                     .font(.system(size: 15, weight: .medium))
@@ -64,10 +61,6 @@ public struct AnimatedVoiceRecordingCard: View {
             )
         )
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(isCanceling ? AppColor.errorContainer : Color.white.opacity(0.85), lineWidth: 1)
-        )
         .shadow(color: AppColor.textPrimary.opacity(0.08), radius: 14, x: 0, y: 4)
     }
 }
