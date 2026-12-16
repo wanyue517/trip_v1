@@ -207,6 +207,11 @@ public class HeldKarpMultiModalSolver {
         double bestWeight = Double.POSITIVE_INFINITY;
         for (MultiModalEdge e : graph.edgesBetween(u, v)) {
             if (!objective.acceptsEdge(e)) continue;
+            // Hard Physical Invariant: personal DRIVE can NEVER appear on a middle leg
+            // after arriving at a city by public transit (FLIGHT/HSR/TRAIN/BUS/INTERCITY).
+            if (prevMode != null && !"DRIVE".equals(prevMode) && !"FERRY".equals(prevMode) && "DRIVE".equals(e.mode())) {
+                continue;
+            }
             double w = objective.edgeWeight(e, graph) + computeModeSwitchPenalty(prevMode, e.mode());
             if (penalties.contains(edgeKey(e))) {
                 w = w * PENALTY_FACTOR + 0.35;

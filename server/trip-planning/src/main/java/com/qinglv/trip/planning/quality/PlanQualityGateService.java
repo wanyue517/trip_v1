@@ -82,9 +82,11 @@ public class PlanQualityGateService {
             }
         }
 
-        // 4. Leg transport constraint & sanity checks
+        // 4. Leg transport constraint, physical continuity & sanity checks
         if (plan.getLegs() != null) {
-            for (PlanLeg leg : plan.getLegs()) {
+            String firstLegMode = plan.getLegs().isEmpty() ? null : TransportMode.fromCode(plan.getLegs().get(0).getMode()).code();
+            for (int i = 0; i < plan.getLegs().size(); i++) {
+                PlanLeg leg = plan.getLegs().get(i);
                 String mode = TransportMode.fromCode(leg.getMode()).code();
                 if (!forbidden.isEmpty() && forbidden.contains(mode)) {
                     violations.add("FORBIDDEN_MODE_" + mode);
@@ -95,6 +97,13 @@ public class PlanQualityGateService {
                             || (preferred.contains("HSR") && "INTERCITY".equals(mode));
                     if (!allowed) {
                         violations.add("VIOLATED_PREFERRED_MODE_" + mode);
+                    }
+                }
+                // Hard topological invariant: personal DRIVE cannot appear on a middle leg if trip did not start with DRIVE
+                if (i > 0 && "DRIVE".equals(mode) && !"DRIVE".equals(firstLegMode)) {
+                    String prevMode = TransportMode.fromCode(plan.getLegs().get(i - 1).getMode()).code();
+                    if (!"FERRY".equals(prevMode)) {
+                        violations.add("DRIVE_ON_MIDDLE_LEG");
                     }
                 }
                 if (leg.getDurationMinutes() != null && leg.getDurationMinutes() <= 0) {

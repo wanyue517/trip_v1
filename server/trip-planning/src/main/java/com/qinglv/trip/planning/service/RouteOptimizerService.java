@@ -15,6 +15,7 @@ import com.qinglv.trip.planning.domain.model.TravelIntent;
 import com.qinglv.trip.planning.quality.BookingLeadTimeGuardService;
 import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.quality.PlanQualityGateService;
+import com.qinglv.trip.planning.quality.RouteRecommendationScorer;
 import com.qinglv.trip.planning.routing.HeldKarpMultiModalSolver;
 import com.qinglv.trip.planning.routing.MultiModalEdge;
 import com.qinglv.trip.planning.routing.MultiModalGraph;
@@ -57,6 +58,7 @@ public class RouteOptimizerService {
     private final EntityGroundingService entityGroundingService;
     private final BookingLeadTimeGuardService bookingLeadTimeGuardService;
     private final PlanQualityGateService planQualityGateService;
+    private final RouteRecommendationScorer recommendationScorer;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         String originName = intent.getOrigin();
@@ -104,21 +106,55 @@ public class RouteOptimizerService {
                     candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
                 }
             }
-            return pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent));
+            return recommendationScorer.scoreAndRank(
+                    pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent)), intent);
         }
 
-        // 1. Primary Multi-Modal Graph Solver (Held-Karp State-Space DP + Pareto Frontier)
-        // Jointly optimizes BOTH city visiting sequence AND per-leg transport mode (e.g. Flight + HSR + Sleeper mix)!
+        // 1. Pool A — Primary Multi-Modal Direct / Multi-City Solver (keeps all valid Flight/HSR/Train variants)
         List<SolvedMultiModalRoute> solvedPrimary = solveMultiModalCandidates(originName, cleanedMustVisit, forbidden, preferred, roundTrip, 5);
         for (SolvedMultiModalRoute solved : solvedPrimary) {
             candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
         }
 
-        // 2. Optional En-Route Multi-City Expansion (for 1-2 destination trips with >= 4 days)
+        // Pool A (Self-Drive Lower-Priority Option): NEVER silently exclude DRIVE when user did not forbid it
+        // and road distance is reasonable (<= 1350km); RouteRecommendationScorer ranks it based on user's drive affinity.
         List<String> optimizedMustVisit = solvedPrimary.isEmpty()
                 ? optimizeCityOrder(originName, cleanedMustVisit, roundTrip)
                 : solvedPrimary.get(0).orderedCities();
         double primaryDistKm = estimatePrimaryDistanceKm(originName, optimizedMustVisit);
+        boolean alreadyHasPureDrive = candidates.stream().anyMatch(p -> p.getLegs() != null && !p.getLegs().isEmpty()
+                && p.getLegs().stream().allMatch(l -> "DRIVE".equalsIgnoreCase(l.getMode())));
+        if (allowDrive && !alreadyHasPureDrive && preferred.isEmpty() && primaryDistKm > 0 && primaryDistKm <= 1350.0) {
+            List<SolvedMultiModalRoute> driveSolved = solveMultiModalCandidates(
+                    originName, cleanedMustVisit, forbidden, List.of("DRIVE"), roundTrip, 1);
+            for (SolvedMultiModalRoute ds : driveSolved) {
+                SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
+                        "SELF_DRIVE_ALT", "自驾备选", false,
+                        ds.orderedCities(), ds.legs(), ds.totalDoorToDoorMinutes(),
+                        ds.totalEffectiveCost(), ds.totalFatigue(), 0);
+                candidates.add(assemblePlanFromSolvedRoute(relabeled, originName, totalDays, roundTrip, intent, intentVersion, travelers));
+            }
+        }
+
+        // 2. Pool B — Destination-Cluster Neighbor Expansion (within 260km of destination, e.g. 威海 -> 烟台/青岛)
+        if (cleanedMustVisit.size() == 1 && totalDays >= 4) {
+            List<String> destNeighbors = findDestinationClusterNeighbors(
+                    originName, cleanedMustVisit.get(0), intent.getExcluded(), 2);
+            for (String neighbor : destNeighbors) {
+                List<String> clusterCombo = List.of(cleanedMustVisit.get(0), neighbor);
+                List<SolvedMultiModalRoute> solvedCluster = solveMultiModalCandidates(
+                        originName, clusterCombo, forbidden, preferred, roundTrip, 1);
+                for (SolvedMultiModalRoute solved : solvedCluster) {
+                    SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
+                            "CLUSTER_" + solved.strategyCode(), "同片区联游", solved.budgetOptimized(),
+                            solved.orderedCities(), solved.legs(), solved.totalDoorToDoorMinutes(),
+                            solved.totalEffectiveCost(), solved.totalFatigue(), solved.sleeperNightsSaved());
+                    candidates.add(assemblePlanFromSolvedRoute(relabeled, originName, totalDays, roundTrip, intent, intentVersion, travelers));
+                }
+            }
+        }
+
+        // 3. Pool C — En-Route Corridor Expansion (e.g. 西安 -> 洛阳 -> 威海)
         List<PlaceCandidate> enRouteCities = findEnRouteCities(originName, optimizedMustVisit, intent.getExcluded(), 2);
 
         if (cleanedMustVisit.size() <= 2 && !enRouteCities.isEmpty() && totalDays >= 4) {
@@ -161,7 +197,33 @@ public class RouteOptimizerService {
             ));
         }
 
-        return pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent));
+        return recommendationScorer.scoreAndRank(
+                pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent)), intent);
+    }
+
+    /**
+     * Pool B: Finds top popular neighbor cities within 260km of the destination
+     * (e.g. 威海 -> 烟台/青岛, 厦门 -> 泉州, 大理 -> 丽江) for same-region multi-city combos.
+     */
+    private List<String> findDestinationClusterNeighbors(String origin, String dest, List<String> excluded, int limit) {
+        Optional<EntityGroundingService.GroundedCity> destOpt = entityGroundingService.ground(dest);
+        if (destOpt.isEmpty()) return List.of();
+        EntityGroundingService.GroundedCity d = destOpt.get();
+        Set<String> skip = new LinkedHashSet<>();
+        if (excluded != null) skip.addAll(excluded);
+        if (origin != null) skip.add(origin);
+        skip.add(d.cityName());
+
+        return cityMasterService.listAllEnabled().stream()
+                .filter(c -> c.getLatitude() != null && c.getLongitude() != null)
+                .filter(c -> !skip.contains(c.getCityName()))
+                .filter(c -> haversineKm(d.latitude(), d.longitude(), c.getLatitude(), c.getLongitude()) <= 260.0)
+                .sorted(Comparator
+                        .comparingInt((KbCityProfile c) -> (d.province() != null && d.province().equals(c.getProvince())) ? 0 : 1)
+                        .thenComparing(Comparator.comparingInt((KbCityProfile c) -> c.getPopularScore() != null ? c.getPopularScore() : 70).reversed()))
+                .limit(limit)
+                .map(KbCityProfile::getCityName)
+                .toList();
     }
 
     /**
