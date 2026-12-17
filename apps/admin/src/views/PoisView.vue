@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   Plus,
   Upload,
   Download,
   Edit3,
+  Eye,
   Trash2,
   Lock,
   RotateCcw,
@@ -22,12 +24,16 @@ import {
   type PoiImportBatch,
   type PoiImportPreview
 } from '@/lib/api'
+import { dictLabel } from '@/lib/dict'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
 import ImageUploadField from '@/components/ImageUploadField.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Switch from '@/components/ui/Switch.vue'
+import Select from '@/components/ui/Select.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
+import PoiDetailDrawer, { type AnyPoiRecord } from '@/components/PoiDetailDrawer.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 
 const POI_TYPES = [
@@ -431,8 +437,77 @@ function tagChipClass(polarity: string) {
   return 'bg-emerald-100 text-emerald-700'
 }
 
+const route = useRoute()
+const detailPoi = ref<AnyPoiRecord | null>(null)
+const detailOpen = ref(false)
+
+function openDetail(p: AdminPoiItem) {
+  detailPoi.value = p
+  detailOpen.value = true
+}
+
+function editFromDrawer(p: AnyPoiRecord) {
+  detailOpen.value = false
+  if ('id' in p) openEdit(p as AdminPoiItem)
+}
+
+async function toggleEnabledFromDrawer(p: AnyPoiRecord) {
+  const id = 'id' in p ? p.id : p.entryId
+  await adminApi.updatePoi(id, { enabled: !p.enabled })
+  detailOpen.value = false
+  await loadPois()
+}
+
+function toggleSelectPoi(id: string, checked: boolean) {
+  if (checked) {
+    if (!selectedIds.value.includes(id)) selectedIds.value.push(id)
+  } else {
+    selectedIds.value = selectedIds.value.filter((x) => x !== id)
+  }
+}
+
+const filterCityOptions = computed(() => [
+  { value: '', label: '全部城市' },
+  ...cities.value.map((c) => ({ value: String(c.id), label: `${c.cityName} (${c.province})` }))
+])
+const formCityOptions = computed(() =>
+  cities.value.map((c) => ({ value: String(c.id), label: c.cityName, description: c.province }))
+)
+const filterPoiTypeOptions = computed(() => [
+  { value: '', label: '全部主分类' },
+  ...POI_TYPES.map((t) => ({ value: t.code, label: t.label }))
+])
+const formPoiTypeOptions = computed(() => POI_TYPES.map((t) => ({ value: t.code, label: t.label })))
+const formTimeSlotOptions = computed(() => TIME_SLOTS.map((s) => ({ value: s.code, label: s.label })))
+const filterPolarityOptions = [
+  { value: '', label: '全部状态' },
+  { value: 'HARD_BLOCK', label: '含闭馆/硬拦截' },
+  { value: 'NEGATIVE_SOFT', label: '含负面/避坑' },
+  { value: 'POSITIVE', label: '含正向亮点' }
+]
+const batchTagOptions = computed(() => [
+  { value: '', label: '选择标签...' },
+  ...poiTags.value.map((t) => ({ value: t.tagCode, label: t.tagName }))
+])
+const trendTierOptions = [
+  { value: 'NORMAL', label: '普通' },
+  { value: 'B', label: '小众升温' },
+  { value: 'A', label: '近期热门' },
+  { value: 'S', label: '现象爆火' }
+]
+const mergeModeOptions = [
+  { value: 'PATCH', label: '增量模式（增删标签，保留旧标签）' },
+  { value: 'SYNC', label: '同步模式（同步外部标签，保留管理员锁定）' }
+]
+
 onMounted(async () => {
   await loadMeta()
+  if (typeof route.query.cityId === 'string' && route.query.cityId) {
+    filterCityId.value = route.query.cityId
+  }
+  if (typeof route.query.keyword === 'string' && route.query.keyword) {
+    keyword.value = route.query.keyword
+  }
   await loadPois()
 })
 </script>
@@ -455,20 +530,9 @@ onMounted(async () => {
 
     <Card class="p-4 space-y-3">
       <div class="flex flex-wrap items-center gap-3">
-        <select v-model="filterCityId" class="h-9 rounded-md border bg-background px-3 text-sm" @change="loadPois">
-          <option value="">全部城市</option>
-          <option v-for="c in cities" :key="c.id" :value="String(c.id)">{{ c.cityName }} ({{ c.province }})</option>
-        </select>
-        <select v-model="filterPoiType" class="h-9 rounded-md border bg-background px-3 text-sm" @change="loadPois">
-          <option value="">全部主分类</option>
-          <option v-for="t in POI_TYPES" :key="t.code" :value="t.code">{{ t.label }}</option>
-        </select>
-        <select v-model="filterPolarity" class="h-9 rounded-md border bg-background px-3 text-sm" @change="loadPois">
-          <option value="">全部状态</option>
-          <option value="HARD_BLOCK">含闭馆/硬拦截</option>
-          <option value="NEGATIVE_SOFT">含负面/避坑</option>
-          <option value="POSITIVE">含正向亮点</option>
-        </select>
+        <Select v-model="filterCityId" :options="filterCityOptions" searchable class="w-44" @change="loadPois" />
+        <Select v-model="filterPoiType" :options="filterPoiTypeOptions" class="w-36" @change="loadPois" />
+        <Select v-model="filterPolarity" :options="filterPolarityOptions" class="w-36" @change="loadPois" />
         <Input v-model="keyword" placeholder="搜索景点名 / 城市 / 外部ID" class="w-56" @keyup.enter="page = 1; loadPois()" />
         <Button variant="secondary" size="sm" @click="page = 1; loadPois()">查询</Button>
         <Button variant="ghost" size="sm" @click="resetPoiFilters">重置</Button>
@@ -477,15 +541,9 @@ onMounted(async () => {
       <div v-if="selectedIds.length > 0" class="flex flex-wrap items-center gap-2 rounded-lg bg-accent/60 px-3 py-2 text-xs">
         <Tags class="h-4 w-4 text-primary" />
         <span class="font-medium">已选 {{ selectedIds.length }} 项</span>
-        <select v-model="batchTagCode" class="h-8 rounded border bg-background px-2 text-xs">
-          <option value="">选择标签...</option>
-          <option v-for="t in poiTags" :key="t.id" :value="t.tagCode">{{ t.tagName }} ({{ t.tagCode }})</option>
-        </select>
+        <Select v-model="batchTagCode" :options="batchTagOptions" size="sm" searchable class="w-40" />
         <Input v-model="batchValidUntil" type="date" class="h-8 w-36 text-xs" />
-        <label class="flex items-center gap-1">
-          <input v-model="batchLock" type="checkbox" />
-          <span>锁定防覆盖</span>
-        </label>
+        <Checkbox :checked="batchLock" label="锁定防覆盖" class="text-xs" @update:checked="batchLock = $event" />
         <Button size="sm" class="h-7" @click="applyBatchTag('add')">批量打标</Button>
         <Button size="sm" variant="outline" class="h-7" @click="applyBatchTag('remove')">批量移除</Button>
       </div>
@@ -511,9 +569,9 @@ onMounted(async () => {
             </tr>
           </thead>
           <tbody class="divide-y">
-            <tr v-for="p in pagedPois" :key="p.id" class="hover:bg-muted/20">
-              <td class="px-3 py-3">
-                <input v-model="selectedIds" type="checkbox" :value="p.id" />
+            <tr v-for="p in pagedPois" :key="p.id" class="cursor-pointer hover:bg-muted/20" @click="openDetail(p)">
+              <td class="px-3 py-3" @click.stop>
+                <Checkbox :checked="selectedIds.includes(p.id)" @update:checked="toggleSelectPoi(p.id, $event)" />
               </td>
               <td class="px-3 py-3">
                 <div class="flex items-center gap-1.5 font-medium">
@@ -527,26 +585,16 @@ onMounted(async () => {
               </td>
               <td class="px-3 py-3 text-xs">
                 <Badge variant="outline">{{ poiTypeLabel(p.poiType) }}</Badge>
-                <div class="mt-1 text-muted-foreground">{{ p.bestTimeSlot }}</div>
+                <div class="mt-1 text-muted-foreground">{{ dictLabel('TIME_SLOT', p.bestTimeSlot) }}</div>
               </td>
-              <td class="px-3 py-3 text-xs">
-                <select
-                  :value="p.trendTier || 'NORMAL'"
-                  class="h-7 rounded border bg-background px-1.5 text-xs"
-                  :class="
-                    p.trendTier === 'S'
-                      ? 'border-rose-400 text-rose-700 font-semibold'
-                      : p.trendTier === 'A'
-                        ? 'border-amber-400 text-amber-700 font-medium'
-                        : ''
-                  "
-                  @change="onQuickTrendChange(p, ($event.target as HTMLSelectElement).value)"
-                >
-                  <option value="NORMAL">普通</option>
-                  <option value="B">小众升温</option>
-                  <option value="A">近期热门</option>
-                  <option value="S">现象爆火</option>
-                </select>
+              <td class="px-3 py-3 text-xs" @click.stop>
+                <Select
+                  :model-value="p.trendTier || 'NORMAL'"
+                  :options="trendTierOptions"
+                  size="sm"
+                  class="min-w-[100px]"
+                  @update:model-value="onQuickTrendChange(p, $event)"
+                />
                 <div v-if="p.effectiveViralScore && p.effectiveViralScore > 0" class="mt-0.5 font-mono text-[11px] text-amber-600">
                   有效 +{{ p.effectiveViralScore }}
                 </div>
@@ -577,12 +625,13 @@ onMounted(async () => {
               </td>
               <td class="px-3 py-3 text-xs">
                 <Badge :variant="p.enabled ? 'default' : 'secondary'">{{ p.enabled ? '启用' : '停用' }}</Badge>
-                <div class="mt-1 text-muted-foreground">{{ p.source || 'SEED' }}</div>
+                <div class="mt-1 text-muted-foreground">{{ dictLabel('DATA_SOURCE', p.source, '基础精选') }}</div>
               </td>
-              <td class="px-3 py-3 text-right">
+              <td class="px-3 py-3 text-right" @click.stop>
                 <div class="inline-flex gap-1">
-                  <Button variant="ghost" size="sm" @click="openEdit(p)"><Edit3 class="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="sm" @click="deletePoi(p)"><Trash2 class="h-3.5 w-3.5 text-destructive" /></Button>
+                  <Button variant="ghost" size="sm" title="查看详情" @click="openDetail(p)"><Eye class="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="sm" title="编辑" @click="openEdit(p)"><Edit3 class="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="sm" title="删除" @click="deletePoi(p)"><Trash2 class="h-3.5 w-3.5 text-destructive" /></Button>
                 </div>
               </td>
             </tr>
@@ -612,9 +661,7 @@ onMounted(async () => {
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div>
             <label class="mb-1 block text-xs font-medium">所属城市</label>
-            <select v-model="form.cityId" class="h-9 w-full rounded-md border bg-background px-3 text-sm">
-              <option v-for="c in cities" :key="c.id" :value="String(c.id)">{{ c.cityName }}</option>
-            </select>
+            <Select v-model="form.cityId" :options="formCityOptions" searchable class="w-full" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">景点名称</label>
@@ -626,15 +673,11 @@ onMounted(async () => {
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">主分类</label>
-            <select v-model="form.poiType" class="h-9 w-full rounded-md border bg-background px-3 text-sm">
-              <option v-for="t in POI_TYPES" :key="t.code" :value="t.code">{{ t.label }}</option>
-            </select>
+            <Select v-model="form.poiType" :options="formPoiTypeOptions" class="w-full" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">最佳时段</label>
-            <select v-model="form.bestTimeSlot" class="h-9 w-full rounded-md border bg-background px-3 text-sm">
-              <option v-for="s in TIME_SLOTS" :key="s.code" :value="s.code">{{ s.label }}</option>
-            </select>
+            <Select v-model="form.bestTimeSlot" :options="formTimeSlotOptions" class="w-full" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">基础分 / 建议时长(分)</label>
@@ -675,10 +718,7 @@ onMounted(async () => {
         <div class="rounded-lg border p-3 space-y-2 bg-muted/20">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold">周期闭馆规则</span>
-            <label class="flex items-center gap-1.5 text-xs">
-              <input v-model="form.excludeHolidays" type="checkbox" />
-              <span>法定节假日例外开放</span>
-            </label>
+            <Checkbox :checked="form.excludeHolidays" label="法定节假日例外开放" class="text-xs" @update:checked="form.excludeHolidays = $event" />
           </div>
           <div class="flex flex-wrap gap-1.5">
             <button
@@ -758,10 +798,7 @@ onMounted(async () => {
               <span>~</span>
               <Input v-model="t.validUntil" type="date" class="h-7 w-32 text-xs" />
               <Input v-model="t.note" placeholder="备注" class="h-7 flex-1 text-xs" />
-              <label class="flex items-center gap-1">
-                <input v-model="t.lockedByAdmin" type="checkbox" />
-                <span>锁定</span>
-              </label>
+              <Checkbox :checked="t.lockedByAdmin" label="锁定" class="text-xs" @update:checked="t.lockedByAdmin = $event" />
             </div>
           </div>
         </div>
@@ -805,10 +842,7 @@ onMounted(async () => {
         <template v-if="importTab !== 'batches'">
           <div class="flex flex-wrap items-center gap-3">
             <label class="text-xs font-medium">标签合并模式：</label>
-            <select v-model="mergeMode" class="h-8 rounded-md border bg-background px-2 text-xs">
-              <option value="PATCH">PATCH（增量增删标签，保留旧标签）</option>
-              <option value="SYNC">SYNC（同步外部来源标签，保留管理员锁定）</option>
-            </select>
+            <Select v-model="mergeMode" :options="mergeModeOptions" size="sm" class="w-72" />
           </div>
 
           <div v-if="importTab === 'upload'" class="rounded-lg border border-dashed p-5 text-center space-y-2">
@@ -890,7 +924,7 @@ onMounted(async () => {
                   <td class="px-3 py-2">{{ b.fileName }} ({{ b.format }} / {{ b.mergeMode }})</td>
                   <td class="px-3 py-2 font-mono">{{ b.insertedCount }} / {{ b.updatedCount }} / {{ b.skippedCount }} / {{ b.failedCount }}</td>
                   <td class="px-3 py-2">
-                    <Badge :variant="b.status === 'COMMITTED' ? 'default' : 'secondary'">{{ b.status }}</Badge>
+                    <Badge :variant="b.status === 'COMMITTED' ? 'default' : 'secondary'">{{ dictLabel('BATCH_STATUS', b.status) }}</Badge>
                   </td>
                   <td class="px-3 py-2 text-right">
                     <Button v-if="b.status === 'COMMITTED'" variant="outline" size="sm" class="h-7" @click="rollbackBatch(b)">
@@ -908,5 +942,13 @@ onMounted(async () => {
         </template>
       </Card>
     </div>
+
+    <PoiDetailDrawer
+      v-model:open="detailOpen"
+      :poi="detailPoi"
+      allow-edit
+      @edit="editFromDrawer"
+      @toggle-enabled="toggleEnabledFromDrawer"
+    />
   </div>
 </template>

@@ -18,7 +18,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="inline-flex items-center gap-1 rounded-lg bg-muted p-1">
+  <div class="inline-flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
     <button
       v-for="item in items"
       :key="item.value"

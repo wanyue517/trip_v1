@@ -1,15 +1,38 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Upload, Trash2, Search } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { Upload, Trash2, Search, Eye } from 'lucide-vue-next'
 import { adminApi, type KbGuideEntry } from '@/lib/api'
+import { dictLabel, dictVariant } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
+import Select from '@/components/ui/Select.vue'
+import Pagination from '@/components/ui/Pagination.vue'
+import PoiDetailDrawer, { type AnyPoiRecord } from '@/components/PoiDetailDrawer.vue'
 
 const entries = ref<KbGuideEntry[]>([])
 const filterCity = ref('')
 const filterCategory = ref('')
+const page = ref(1)
+const pageSize = ref(20)
+const pagedEntries = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return entries.value.slice(start, start + pageSize.value)
+})
+const categoryOptions = [
+  { value: '', label: '全部分类' },
+  { value: 'SPOT', label: '景点' },
+  { value: 'FOOD', label: '美食' },
+  { value: 'REST', label: '休闲歇脚' },
+  { value: 'HOTEL_ZONE', label: '住宿片区' }
+]
+const selectedEntry = ref<AnyPoiRecord | null>(null)
+const drawerOpen = ref(false)
+function openDetail(item: KbGuideEntry) {
+  selectedEntry.value = item
+  drawerOpen.value = true
+}
 const showImport = ref(false)
 const jsonInput = ref(
   JSON.stringify(
@@ -33,6 +56,7 @@ const jsonInput = ref(
 const importError = ref('')
 
 async function load() {
+  page.value = 1
   entries.value = await adminApi.listKbEntries(
     filterCity.value.trim() || undefined,
     filterCategory.value || undefined
@@ -85,16 +109,7 @@ onMounted(load)
 
     <div class="flex flex-wrap items-center gap-2">
       <Input v-model="filterCity" placeholder="城市编码 (如 CN-TYN)" class="w-48" />
-      <select
-        v-model="filterCategory"
-        class="h-9 rounded-md border border-input bg-card px-3 text-sm"
-      >
-        <option value="">全部分类</option>
-        <option value="SPOT">景点</option>
-        <option value="FOOD">美食</option>
-        <option value="REST">休闲</option>
-        <option value="HOTEL_ZONE">住宿片区</option>
-      </select>
+      <Select v-model="filterCategory" :options="categoryOptions" class="w-36" />
       <Button variant="secondary" @click="load">
         <Search class="h-4 w-4" />
         <span>筛选</span>
@@ -113,29 +128,49 @@ onMounted(load)
           </tr>
         </thead>
         <tbody class="divide-y">
-          <tr v-for="item in entries" :key="item.entryId" class="hover:bg-muted/30">
+          <tr
+            v-for="item in pagedEntries"
+            :key="item.entryId"
+            class="cursor-pointer hover:bg-muted/30"
+            @click="openDetail(item)"
+          >
             <td class="px-4 py-3 font-medium">{{ item.cityName }}</td>
             <td class="px-4 py-3">
-              <Badge variant="secondary">{{ item.category }}</Badge>
+              <Badge :variant="dictVariant('GUIDE_CATEGORY', item.category)">
+                {{ dictLabel('GUIDE_CATEGORY', item.category) }}
+              </Badge>
             </td>
             <td class="px-4 py-3">
               <div class="font-medium">{{ item.title }}</div>
-              <div v-if="item.summary" class="text-xs text-muted-foreground">{{ item.summary }}</div>
+              <div v-if="item.summary" class="max-w-md truncate text-xs text-muted-foreground">{{ item.summary }}</div>
             </td>
             <td class="px-4 py-3 text-xs text-muted-foreground">
-              {{ [item.ticketInfo, item.openHoursStatus].filter(Boolean).join(' · ') || '-' }}
+              {{ [item.ticketInfo, item.openHoursStatus].filter(Boolean).join(' · ') || '以现场为准' }}
             </td>
-            <td class="px-4 py-3 text-right">
+            <td class="px-4 py-3 text-right" @click.stop>
+              <Button variant="ghost" size="icon" class="h-8 w-8" @click="openDetail(item)">
+                <Eye class="h-3.5 w-3.5" />
+              </Button>
               <Button variant="ghost" size="icon" class="h-8 w-8 text-destructive" @click="remove(item.entryId)">
                 <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </td>
           </tr>
-          <tr v-if="entries.length === 0">
+          <tr v-if="pagedEntries.length === 0">
             <td colspan="5" class="px-4 py-10 text-center text-sm text-muted-foreground">暂无数据</td>
           </tr>
         </tbody>
       </table>
+      <Pagination
+        v-if="entries.length > 0"
+        :total="entries.length"
+        :page="page"
+        :page-size="pageSize"
+        @update:page="page = $event"
+        @update:page-size="pageSize = $event"
+      />
     </Card>
+
+    <PoiDetailDrawer v-model:open="drawerOpen" :poi="selectedEntry" />
   </div>
 </template>

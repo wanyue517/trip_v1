@@ -1,12 +1,45 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Plus, Trash2, Edit3, Sparkles, Save, X } from 'lucide-vue-next'
 import { adminApi, type AdminTagItem, type TagContextRule } from '@/lib/api'
+import { dictLabel } from '@/lib/dict'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Switch from '@/components/ui/Switch.vue'
+import Select from '@/components/ui/Select.vue'
+
+const filterScopeOptions = [
+  { value: '', label: '全部作用域' },
+  { value: 'POI', label: '景点标签' },
+  { value: 'CITY', label: '城市标签' },
+  { value: 'BOTH', label: '城市与景点通用' }
+]
+const formScopeOptions = [
+  { value: 'POI', label: '仅景点' },
+  { value: 'CITY', label: '仅城市' },
+  { value: 'BOTH', label: '城市与景点通用' }
+]
+const filterPolarityOptions = [
+  { value: '', label: '全部极性' },
+  { value: 'POSITIVE', label: '正向亮点' },
+  { value: 'NEUTRAL', label: '客观属性' },
+  { value: 'NEGATIVE_SOFT', label: '负面避坑' },
+  { value: 'HARD_BLOCK', label: '硬性闭馆' }
+]
+const formPolarityOptions = filterPolarityOptions.slice(1)
+const badgeColorOptions = [
+  { value: 'emerald', label: '翠绿' },
+  { value: 'sky', label: '天蓝' },
+  { value: 'amber', label: '琥珀' },
+  { value: 'rose', label: '玫红' },
+  { value: 'slate', label: '灰蓝' }
+]
+
+const dimensionSelectOptions = computed(() =>
+  Object.entries(DIMENSION_OPTIONS).map(([value, opt]) => ({ value, label: opt.label }))
+)
 
 const tags = ref<AdminTagItem[]>([])
 const loading = ref(false)
@@ -240,19 +273,8 @@ onMounted(load)
 
     <Card class="p-4">
       <div class="flex flex-wrap items-center gap-3">
-        <select v-model="filterScope" class="h-9 rounded-md border bg-background px-3 text-sm" @change="load">
-          <option value="">全部作用域</option>
-          <option value="POI">景点标签 (POI)</option>
-          <option value="CITY">城市标签 (CITY)</option>
-          <option value="BOTH">通用 (BOTH)</option>
-        </select>
-        <select v-model="filterPolarity" class="h-9 rounded-md border bg-background px-3 text-sm" @change="load">
-          <option value="">全部极性</option>
-          <option value="POSITIVE">正向亮点</option>
-          <option value="NEUTRAL">客观属性</option>
-          <option value="NEGATIVE_SOFT">负面避坑</option>
-          <option value="HARD_BLOCK">硬性闭馆</option>
-        </select>
+        <Select v-model="filterScope" :options="filterScopeOptions" class="w-36" @change="load" />
+        <Select v-model="filterPolarity" :options="filterPolarityOptions" class="w-32" @change="load" />
         <Input v-model="keyword" placeholder="搜索编码或名称" class="w-56" @keyup.enter="load" />
         <Button variant="outline" size="sm" @click="load">查询</Button>
       </div>
@@ -279,13 +301,13 @@ onMounted(load)
             <tr v-for="t in tags" :key="t.id" class="hover:bg-muted/20">
               <td class="px-4 py-3">
                 <div class="font-medium">{{ t.tagName }}</div>
-                <div class="text-xs text-muted-foreground font-mono">{{ t.tagCode }} · {{ t.category }}</div>
+                <div class="text-xs text-muted-foreground">{{ dictLabel('TAG_CATEGORY', t.category) }}</div>
               </td>
               <td class="px-4 py-3">
                 <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium" :class="polarityClass(t.polarity)">
-                  {{ POLARITY_LABEL[t.polarity] || t.polarity }}
+                  {{ POLARITY_LABEL[t.polarity] || dictLabel('TAG_POLARITY', t.polarity) }}
                 </span>
-                <span class="ml-1.5 text-xs text-muted-foreground">{{ t.scope }}</span>
+                <span class="ml-1.5 text-xs text-muted-foreground">{{ dictLabel('TAG_SCOPE', t.scope) }}</span>
               </td>
               <td class="px-4 py-3 font-mono text-xs">
                 <div>{{ t.defaultScoreDelta >= 0 ? `+${t.defaultScoreDelta}` : t.defaultScoreDelta }}</div>
@@ -347,20 +369,11 @@ onMounted(load)
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">作用域</label>
-            <select v-model="form.scope" class="h-9 w-full rounded-md border bg-background px-3 text-sm">
-              <option value="POI">景点 (POI)</option>
-              <option value="CITY">城市 (CITY)</option>
-              <option value="BOTH">通用 (BOTH)</option>
-            </select>
+            <Select v-model="form.scope" :options="formScopeOptions" class="w-full" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">极性</label>
-            <select v-model="form.polarity" class="h-9 w-full rounded-md border bg-background px-3 text-sm">
-              <option value="POSITIVE">正向亮点 (POSITIVE)</option>
-              <option value="NEUTRAL">客观属性 (NEUTRAL)</option>
-              <option value="NEGATIVE_SOFT">负面避坑 (NEGATIVE_SOFT)</option>
-              <option value="HARD_BLOCK">硬性闭馆 (HARD_BLOCK)</option>
-            </select>
+            <Select v-model="form.polarity" :options="formPolarityOptions" class="w-full" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">默认分值增减</label>
@@ -376,13 +389,7 @@ onMounted(load)
           </div>
           <div>
             <label class="mb-1 block text-xs font-medium">色系</label>
-            <select v-model="form.badgeColor" class="h-9 w-full rounded-md border bg-background px-3 text-sm">
-              <option value="emerald">翠绿 (emerald)</option>
-              <option value="sky">天蓝 (sky)</option>
-              <option value="amber">琥珀 (amber)</option>
-              <option value="rose">玫红 (rose)</option>
-              <option value="slate">灰蓝 (slate)</option>
-            </select>
+            <Select v-model="form.badgeColor" :options="badgeColorOptions" class="w-full" />
           </div>
         </div>
 
@@ -401,13 +408,13 @@ onMounted(load)
           </div>
           <div v-for="(rule, idx) in form.rules" :key="idx" class="rounded-md border bg-background p-3 space-y-2">
             <div class="flex items-center gap-2">
-              <select
+              <Select
                 v-model="rule.dimension"
-                class="h-8 rounded-md border bg-background px-2 text-xs"
+                :options="dimensionSelectOptions"
+                size="sm"
+                class="w-36"
                 @change="rule.values = []"
-              >
-                <option v-for="(opt, key) in DIMENSION_OPTIONS" :key="key" :value="key">{{ opt.label }}</option>
-              </select>
+              />
               <Input v-model.number="rule.scoreDelta" type="number" class="h-8 w-24 text-xs" placeholder="分值" />
               <Input v-model="rule.badge" class="h-8 flex-1 text-xs" placeholder="动态展示签（选填，如 雨雪优选）" />
               <Button variant="ghost" size="sm" @click="form.rules.splice(idx, 1)">

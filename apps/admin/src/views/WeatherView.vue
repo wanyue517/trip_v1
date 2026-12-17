@@ -15,13 +15,16 @@ import {
   History
 } from 'lucide-vue-next'
 import { adminApi, type AdminCityRealtimeWeather, type AdminWeatherDailyRecord } from '@/lib/api'
+import { dictLabel } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
+import Select from '@/components/ui/Select.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 
 const REGIONS = ['华北', '东北', '华东', '华中', '华南', '西南', '西北']
+const regionOptions = [{ value: '', label: '全部大区' }, ...REGIONS.map((r) => ({ value: r, label: r }))]
 
 const realtimeList = ref<AdminCityRealtimeWeather[]>([])
 const selectedCityName = ref<string>('')
@@ -217,13 +220,7 @@ onMounted(loadRealtime)
             <Search class="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
             <Input v-model="searchKeyword" placeholder="搜索城市 / 省份" class="h-8 pl-8 text-xs" />
           </div>
-          <select
-            v-model="filterRegion"
-            class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs"
-          >
-            <option value="">全部大区</option>
-            <option v-for="r in REGIONS" :key="r" :value="r">{{ r }}</option>
-          </select>
+          <Select v-model="filterRegion" :options="regionOptions" size="sm" class="w-full" />
         </div>
 
         <div class="flex-1 divide-y overflow-y-auto">
@@ -298,7 +295,7 @@ onMounted(loadRealtime)
                 {{ selectedCity.tempMin ?? '--' }}° <span class="text-base text-muted-foreground">/</span> {{ selectedCity.tempMax ?? '--' }}°
               </div>
               <div class="mt-0.5 text-[11px] text-muted-foreground">
-                数据来源：{{ selectedCity.source }} · {{ selectedCity.forecastDate || '--' }}
+                数据来源：{{ dictLabel('DATA_SOURCE', selectedCity.source, '气象接口') }} · {{ selectedCity.forecastDate || '--' }}
               </div>
             </div>
           </div>
@@ -403,7 +400,7 @@ onMounted(loadRealtime)
                   <td class="whitespace-nowrap px-4 py-2 font-mono text-muted-foreground">
                     {{ row.precipitationMm ?? 0 }}mm / {{ row.snowfallCm ?? 0 }}cm
                   </td>
-                  <td class="whitespace-nowrap px-4 py-2 font-mono text-muted-foreground">{{ row.source || 'DB' }}</td>
+                  <td class="whitespace-nowrap px-4 py-2 text-muted-foreground">{{ dictLabel('DATA_SOURCE', row.source, '本地库') }}</td>
                 </tr>
                 <tr v-if="pagedHistory.length === 0">
                   <td colspan="5" class="px-4 py-6 text-center text-muted-foreground">

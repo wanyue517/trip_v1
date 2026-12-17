@@ -51,6 +51,21 @@ export interface KbGuideEntry {
   recommended: boolean
   sortOrder: number
   source?: string
+  poiType?: string
+  baseScore?: number
+  bestTimeSlot?: string
+  isRouteAnchor?: boolean
+  anchorName?: string
+  status?: string
+  imageUrl?: string
+  externalId?: string
+  bookingLeadDays?: number
+  bookingDifficulty?: string
+  bookingChannel?: string
+  reservationRequired?: boolean
+  crowdLevel?: string
+  pitfallWarning?: string
+  cityId?: string | number
   enabled: boolean
 }
 
@@ -157,6 +172,7 @@ export interface CityProfileItem {
   latitude?: number
   longitude?: number
   cityTier?: string
+  crowdLevel?: string
   popularScore: number
   recommendedDaysMin: number
   recommendedDaysMax: number
@@ -264,6 +280,16 @@ export interface AdminPoiItem {
   trendTier?: 'NORMAL' | 'B' | 'A' | 'S' | string
   effectiveViralScore?: number
   updatedAt?: string | null
+  isRouteAnchor?: boolean
+  anchorName?: string | null
+  status?: string | null
+  reservationRequired?: boolean
+  bookingLeadDays?: number | null
+  bookingDifficulty?: string | null
+  bookingChannel?: string | null
+  crowdLevel?: string | null
+  physicalIntensity?: number | null
+  pitfallWarning?: string | null
   tags: AdminPoiTagRel[]
 }
 

@@ -2,10 +2,12 @@
 import { onMounted, reactive, ref } from 'vue'
 import { Bot, CheckCircle2, Play, Plus, Pencil, Trash2, Zap } from 'lucide-vue-next'
 import { adminApi as api, type AiModelConfigItem, type AiModelTestResult } from '@/lib/api'
+import { dictLabel } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
+import Checkbox from '@/components/ui/Checkbox.vue'
 
 const models = ref<AiModelConfigItem[]>([])
 const loading = ref(false)
@@ -266,10 +268,7 @@ onMounted(load)
       </div>
 
       <div class="flex items-center justify-between pt-2">
-        <label class="flex items-center gap-2 text-sm font-medium cursor-pointer">
-          <input v-model="form.activate" type="checkbox" class="h-4 w-4 accent-primary" />
-          <span>保存后立即启用</span>
-        </label>
+        <Checkbox :checked="form.activate" label="保存后立即启用" @update:checked="form.activate = $event" />
         <div class="flex gap-2">
           <Button variant="outline" @click="showForm = false">取消</Button>
           <Button :disabled="saving" @click="submitForm">{{ saving ? '保存中…' : '保存配置' }}</Button>
@@ -299,7 +298,7 @@ onMounted(load)
               <div class="flex items-center gap-2">
                 <h3 class="font-semibold text-base">{{ item.configName }}</h3>
                 <Badge v-if="item.active" variant="default">已启用</Badge>
-                <Badge v-else variant="secondary">{{ item.provider }}</Badge>
+                <Badge v-else variant="secondary">{{ dictLabel('AI_PROVIDER', item.provider) }}</Badge>
               </div>
               <p class="text-xs font-mono text-muted-foreground">{{ item.modelName }}</p>
             </div>

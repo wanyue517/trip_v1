@@ -1,15 +1,37 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Plus, Trash2, Upload } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { Plus, Trash2, Upload, Eye } from 'lucide-vue-next'
 import { adminApi, type CityCostProfileItem, type DynamicAdvisoryItem } from '@/lib/api'
+import { dictLabel } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
+import Select from '@/components/ui/Select.vue'
+import Pagination from '@/components/ui/Pagination.vue'
+import Drawer from '@/components/ui/Drawer.vue'
 
 const tab = ref<'advisories' | 'costs'>('advisories')
 const advisories = ref<DynamicAdvisoryItem[]>([])
 const costProfiles = ref<CityCostProfileItem[]>([])
+const costPage = ref(1)
+const costPageSize = ref(20)
+const pagedCosts = computed(() => {
+  const start = (costPage.value - 1) * costPageSize.value
+  return costProfiles.value.slice(start, start + costPageSize.value)
+})
+const advTypeOptions = [
+  { value: 'RENOVATION', label: '改造封控' },
+  { value: 'CLOSED_TEMP', label: '临时闭园' },
+  { value: 'WEATHER_ALERT', label: '天气预警' },
+  { value: 'CROWD_SURGE', label: '客流拥堵' }
+]
+const selectedAdv = ref<DynamicAdvisoryItem | null>(null)
+const advDrawerOpen = ref(false)
+function openAdv(a: DynamicAdvisoryItem) {
+  selectedAdv.value = a
+  advDrawerOpen.value = true
+}
 
 const showCreateAdv = ref(false)
 const advForm = ref({
@@ -135,12 +157,7 @@ onMounted(load)
           </div>
           <div class="space-y-1.5">
             <label class="text-xs font-medium text-muted-foreground">类型</label>
-            <select v-model="advForm.advisoryType" class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
-              <option value="RENOVATION">改造封控</option>
-              <option value="CLOSED_TEMP">临时闭园</option>
-              <option value="WEATHER_ALERT">天气预警</option>
-              <option value="CROWD_SURGE">客流拥堵</option>
-            </select>
+            <Select v-model="advForm.advisoryType" :options="advTypeOptions" class="w-full" />
           </div>
           <div class="space-y-1.5 sm:col-span-2">
             <label class="text-xs font-medium text-muted-foreground">摘要</label>
@@ -166,19 +183,29 @@ onMounted(load)
       </Card>
 
       <div class="space-y-3">
-        <Card v-for="a in advisories" :key="a.id" class="flex items-center justify-between gap-4 p-4">
+        <Card
+          v-for="a in advisories"
+          :key="a.id"
+          class="flex cursor-pointer items-center justify-between gap-4 p-4 transition-colors hover:border-primary/40"
+          @click="openAdv(a)"
+        >
           <div class="space-y-1">
             <div class="flex items-center gap-2">
               <span class="font-semibold">{{ a.cityName }} · {{ a.targetName }}</span>
-              <Badge variant="destructive">{{ advTypeLabel[a.advisoryType] || a.advisoryType }}</Badge>
+              <Badge variant="destructive">{{ advTypeLabel[a.advisoryType] || dictLabel('ADVISORY_TYPE', a.advisoryType) }}</Badge>
               <Badge variant="warning">-{{ a.scorePenalty }}分</Badge>
               <Badge variant="outline">{{ a.validFrom }} ~ {{ a.validUntil }}</Badge>
             </div>
             <p class="text-sm text-muted-foreground">{{ a.summary }}</p>
           </div>
-          <Button variant="ghost" size="icon" class="text-destructive" @click="removeAdv(a.id)">
-            <Trash2 class="h-4 w-4" />
-          </Button>
+          <div class="flex items-center gap-1" @click.stop>
+            <Button variant="ghost" size="icon" class="h-8 w-8" @click="openAdv(a)">
+              <Eye class="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" class="text-destructive" @click="removeAdv(a.id)">
+              <Trash2 class="h-4 w-4" />
+            </Button>
+          </div>
         </Card>
         <Card v-if="advisories.length === 0" class="p-10 text-center text-sm text-muted-foreground">
           暂无生效预警
@@ -213,13 +240,13 @@ onMounted(load)
             </tr>
           </thead>
           <tbody class="divide-y">
-            <tr v-for="c in costProfiles" :key="c.id" class="hover:bg-muted/30">
+            <tr v-for="c in pagedCosts" :key="c.id" class="hover:bg-muted/30">
               <td class="px-4 py-3 font-medium">{{ c.cityName }}</td>
               <td class="px-4 py-3">¥{{ c.hotelMin }} - ¥{{ c.hotelMax }}</td>
               <td class="px-4 py-3">¥{{ c.foodDailyMin }} - ¥{{ c.foodDailyMax }}</td>
               <td class="px-4 py-3">¥{{ c.ticketDailyMin }} - ¥{{ c.ticketDailyMax }}</td>
               <td class="px-4 py-3">
-                <Badge variant="secondary">{{ c.source }} ({{ c.sampleCount }})</Badge>
+                <Badge variant="secondary">{{ dictLabel('DATA_SOURCE', c.source) }} ({{ c.sampleCount }})</Badge>
               </td>
               <td class="px-4 py-3 text-right">
                 <Button variant="ghost" size="icon" class="h-8 w-8 text-destructive" @click="removeCost(c.id)">
@@ -227,12 +254,45 @@ onMounted(load)
                 </Button>
               </td>
             </tr>
-            <tr v-if="costProfiles.length === 0">
+            <tr v-if="pagedCosts.length === 0">
               <td colspan="6" class="px-4 py-10 text-center text-sm text-muted-foreground">暂无城市预算画像</td>
             </tr>
           </tbody>
         </table>
+        <Pagination
+          v-if="costProfiles.length > 0"
+          :total="costProfiles.length"
+          :page="costPage"
+          :page-size="costPageSize"
+          @update:page="costPage = $event"
+          @update:page-size="costPageSize = $event"
+        />
       </Card>
     </template>
+
+    <Drawer
+      v-model:open="advDrawerOpen"
+      :title="selectedAdv ? `${selectedAdv.cityName} · ${selectedAdv.targetName}` : '预警详情'"
+      subtitle="动态风控预警"
+      width-class="max-w-md"
+    >
+      <template #badges v-if="selectedAdv">
+        <Badge variant="destructive">{{ advTypeLabel[selectedAdv.advisoryType] || dictLabel('ADVISORY_TYPE', selectedAdv.advisoryType) }}</Badge>
+        <Badge variant="outline">{{ dictLabel('SEVERITY', selectedAdv.severity) }}</Badge>
+        <Badge variant="warning">-{{ selectedAdv.scorePenalty }}分</Badge>
+      </template>
+      <div v-if="selectedAdv" class="space-y-4 text-sm">
+        <div class="rounded-lg border bg-muted/20 p-3.5 leading-relaxed">{{ selectedAdv.summary }}</div>
+        <div class="grid grid-cols-2 gap-3 rounded-lg border p-3.5 text-xs">
+          <div><div class="text-muted-foreground">生效日期</div><div class="mt-0.5 font-medium">{{ selectedAdv.validFrom }}</div></div>
+          <div><div class="text-muted-foreground">失效日期</div><div class="mt-0.5 font-medium">{{ selectedAdv.validUntil }}</div></div>
+          <div><div class="text-muted-foreground">对象类型</div><div class="mt-0.5 font-medium">{{ dictLabel('MODULE_TYPE', selectedAdv.targetType) }}</div></div>
+          <div><div class="text-muted-foreground">数据来源</div><div class="mt-0.5 font-medium">{{ dictLabel('DATA_SOURCE', selectedAdv.source) }}</div></div>
+        </div>
+      </div>
+      <template #footer v-if="selectedAdv">
+        <Button variant="destructive" size="sm" @click="removeAdv(selectedAdv.id); advDrawerOpen = false">删除预警</Button>
+      </template>
+    </Drawer>
   </div>
 </template>

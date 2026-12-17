@@ -20,9 +20,11 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import ImageUploadField from '@/components/ImageUploadField.vue'
 import Badge from '@/components/ui/Badge.vue'
+import Select from '@/components/ui/Select.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 
 const REGIONS = ['华北', '东北', '华东', '华中', '华南', '西南', '西北']
+const regionOptions = [{ value: '', label: '全部大区' }, ...REGIONS.map((r) => ({ value: r, label: r }))]
 
 const router = useRouter()
 const cities = ref<CityProfileItem[]>([])
@@ -123,14 +125,7 @@ onMounted(load)
     <Card class="p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <select
-            v-model="filterRegion"
-            class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-            @change="page = 1"
-          >
-            <option value="">全部大区</option>
-            <option v-for="r in REGIONS" :key="r" :value="r">{{ r }}</option>
-          </select>
+          <Select v-model="filterRegion" :options="regionOptions" class="w-32" @change="page = 1" />
           <Input v-model="filterProvince" placeholder="省份 (如 山西)" class="w-36" @keyup.enter="load" />
           <Input v-model="keyword" placeholder="搜索城市名 / 编码" class="w-48" @keyup.enter="load" />
           <Button variant="secondary" @click="load">

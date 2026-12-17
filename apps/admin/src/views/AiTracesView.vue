@@ -2,10 +2,28 @@
 import { onMounted, ref } from 'vue'
 import { RefreshCw, Search, Activity, Clock, Cpu, ShieldAlert, Wrench, X } from 'lucide-vue-next'
 import { adminApi, type AiTurnTraceItem } from '@/lib/api'
+import { dictLabel } from '@/lib/dict'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
+import Select from '@/components/ui/Select.vue'
+
+const modeOptions = [
+  { value: '', label: '全部意图模式' },
+  { value: 'DISCOVER_DESTINATION', label: '目的地发现' },
+  { value: 'PLAN_OR_REFINE', label: '路线规划' },
+  { value: 'INSIST_PLAN', label: '坚持规划' },
+  { value: 'TRAVEL_QA', label: '旅行问答' },
+  { value: 'CASUAL_CHAT', label: '闲聊对话' },
+  { value: 'UNSUPPORTED', label: '暂不支持' }
+]
+const statusOptions = [
+  { value: '', label: '全部状态' },
+  { value: 'SUCCESS', label: '成功' },
+  { value: 'FALLBACK', label: '降级兜底' },
+  { value: 'ERROR', label: '报错' }
+]
 
 const traces = ref<AiTurnTraceItem[]>([])
 const loading = ref(false)
@@ -84,21 +102,8 @@ onMounted(load)
 
     <Card class="p-4">
       <div class="flex flex-wrap items-center gap-3">
-        <select v-model="filterMode" class="h-9 rounded-md border bg-background px-3 text-sm" @change="load">
-          <option value="">全部意图模式</option>
-          <option value="DISCOVER_DESTINATION">目的地发现 (DISCOVER_DESTINATION)</option>
-          <option value="PLAN_OR_REFINE">路线规划 (PLAN_OR_REFINE)</option>
-          <option value="INSIST_PLAN">坚持规划 (INSIST_PLAN)</option>
-          <option value="TRAVEL_QA">旅行问答 (TRAVEL_QA)</option>
-          <option value="CASUAL_CHAT">闲聊 (CASUAL_CHAT)</option>
-          <option value="UNSUPPORTED">不支持 (UNSUPPORTED)</option>
-        </select>
-        <select v-model="filterStatus" class="h-9 rounded-md border bg-background px-3 text-sm" @change="load">
-          <option value="">全部状态</option>
-          <option value="SUCCESS">正常</option>
-          <option value="FALLBACK">降级兜底</option>
-          <option value="ERROR">报错</option>
-        </select>
+        <Select v-model="filterMode" :options="modeOptions" class="w-40" @change="load" />
+        <Select v-model="filterStatus" :options="statusOptions" class="w-32" @change="load" />
         <Input v-model="keyword" placeholder="搜索用户输入 / AI 回复 / 模型名" class="w-64" @keyup.enter="load" />
         <Button variant="outline" size="sm" @click="load">
           <Search class="h-3.5 w-3.5" />
@@ -139,7 +144,7 @@ onMounted(load)
                 <div class="truncate text-xs text-muted-foreground mt-0.5">{{ t.assistantReply || '-' }}</div>
               </td>
               <td class="px-4 py-3 text-xs">
-                <Badge variant="outline">{{ t.intentMode || '-' }}</Badge>
+                <Badge variant="outline">{{ t.intentMode ? dictLabel('INTENT_MODE', t.intentMode) : '-' }}</Badge>
                 <div class="text-muted-foreground mt-0.5 font-mono">{{ t.strategyName || '-' }}</div>
               </td>
               <td class="px-4 py-3 text-xs">
@@ -148,7 +153,7 @@ onMounted(load)
               </td>
               <td class="px-4 py-3 text-xs">
                 <span class="inline-flex rounded-full px-2 py-0.5 font-medium" :class="statusClass(t.status)">
-                  {{ t.status }}
+                  {{ dictLabel('TRACE_STATUS', t.status) }}
                 </span>
                 <div class="mt-1 flex items-center gap-1 font-mono text-muted-foreground">
                   <Clock class="h-3 w-3" />
@@ -215,7 +220,7 @@ onMounted(load)
                 <span class="font-mono text-xs font-semibold">{{ s.spanName }}</span>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <span class="rounded px-1.5 py-0.5 text-[11px]" :class="statusClass(s.status)">{{ s.status }}</span>
+                <span class="rounded px-1.5 py-0.5 text-[11px]" :class="statusClass(s.status)">{{ dictLabel('TRACE_STATUS', s.status) }}</span>
                 <span class="font-mono text-muted-foreground">{{ s.latencyMs }} ms</span>
               </div>
             </div>

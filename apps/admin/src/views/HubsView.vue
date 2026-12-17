@@ -1,12 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Upload, Trash2, Search, RotateCcw } from 'lucide-vue-next'
+import { Upload, Trash2, Search, RotateCcw, Eye } from 'lucide-vue-next'
 import { adminApi, type CityHubItem } from '@/lib/api'
+import { dictLabel, dictVariant } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
+import Select from '@/components/ui/Select.vue'
+import Drawer from '@/components/ui/Drawer.vue'
 import Pagination from '@/components/ui/Pagination.vue'
+
+const hubTypeOptions = [
+  { value: '', label: '全部类型' },
+  { value: 'HSR', label: '高铁站' },
+  { value: 'TRAIN', label: '火车站' },
+  { value: 'AIRPORT', label: '机场' },
+  { value: 'BUS', label: '客运站' },
+  { value: 'PORT', label: '港口码头' }
+]
+const selectedHub = ref<CityHubItem | null>(null)
+const hubDrawerOpen = ref(false)
+function openHub(h: CityHubItem) {
+  selectedHub.value = h
+  hubDrawerOpen.value = true
+}
 
 const hubs = ref<CityHubItem[]>([])
 const filterCity = ref('')
@@ -124,16 +142,7 @@ onMounted(load)
 
     <div class="flex flex-wrap items-center gap-2">
       <Input v-model="filterCity" placeholder="城市名 (如 西安)" class="w-44" />
-      <select
-        v-model="filterType"
-        class="h-9 rounded-md border border-input bg-card px-3 text-sm"
-      >
-        <option value="">全部类型</option>
-        <option value="HSR">高铁站</option>
-        <option value="TRAIN">火车站</option>
-        <option value="AIRPORT">机场</option>
-        <option value="BUS">汽车站</option>
-      </select>
+      <Select v-model="filterType" :options="hubTypeOptions" class="w-36" />
       <Button variant="secondary" @click="load">
         <Search class="h-4 w-4" />
         <span>筛选</span>
@@ -157,7 +166,7 @@ onMounted(load)
           </tr>
         </thead>
         <tbody class="divide-y">
-          <tr v-for="h in pagedHubs" :key="h.id" class="hover:bg-muted/30">
+          <tr v-for="h in pagedHubs" :key="h.id" class="cursor-pointer hover:bg-muted/30" @click="openHub(h)">
             <td class="px-4 py-3">
               <div class="font-medium">{{ h.cityName }} · {{ h.hubName }}</div>
               <div class="font-mono text-xs text-muted-foreground">
@@ -166,9 +175,9 @@ onMounted(load)
             </td>
             <td class="px-4 py-3">
               <div class="flex items-center gap-1.5">
-                <Badge variant="secondary">{{ h.hubType }}</Badge>
+                <Badge :variant="dictVariant('HUB_TYPE', h.hubType)">{{ dictLabel('HUB_TYPE', h.hubType) }}</Badge>
                 <Badge :variant="h.hubTier === 'SUBURB' ? 'warning' : 'success'">
-                  {{ tierLabel[h.hubTier] || h.hubTier }}
+                  {{ tierLabel[h.hubTier] || dictLabel('HUB_TIER', h.hubTier) }}
                 </Badge>
               </div>
             </td>
@@ -178,7 +187,10 @@ onMounted(load)
             <td class="px-4 py-3 text-xs text-muted-foreground">
               {{ h.taxiMinutes }}分 / ¥{{ h.taxiCost }}
             </td>
-            <td class="px-4 py-3 text-right">
+            <td class="px-4 py-3 text-right" @click.stop>
+              <Button variant="ghost" size="icon" class="h-8 w-8" @click="openHub(h)">
+                <Eye class="h-3.5 w-3.5" />
+              </Button>
               <Button variant="ghost" size="icon" class="h-8 w-8 text-destructive" @click="remove(h.id)">
                 <Trash2 class="h-3.5 w-3.5" />
               </Button>
@@ -198,5 +210,29 @@ onMounted(load)
         @update:page-size="pageSize = $event"
       />
     </Card>
+
+    <Drawer
+      v-model:open="hubDrawerOpen"
+      :title="selectedHub?.hubName || '枢纽详情'"
+      :subtitle="selectedHub?.cityName || ''"
+      width-class="max-w-md"
+    >
+      <template #badges v-if="selectedHub">
+        <Badge :variant="dictVariant('HUB_TYPE', selectedHub.hubType)">{{ dictLabel('HUB_TYPE', selectedHub.hubType) }}</Badge>
+        <Badge variant="outline">{{ tierLabel[selectedHub.hubTier] || dictLabel('HUB_TIER', selectedHub.hubTier) }}</Badge>
+        <Badge v-if="selectedHub.recommended" variant="default">推荐枢纽</Badge>
+      </template>
+      <div v-if="selectedHub" class="grid grid-cols-2 gap-3 rounded-lg border p-4 text-xs">
+        <div><div class="text-muted-foreground">距市中心</div><div class="mt-0.5 font-medium">{{ selectedHub.distanceToCenterKm }} km</div></div>
+        <div><div class="text-muted-foreground">经纬度</div><div class="mt-0.5 font-mono font-medium">{{ selectedHub.latitude.toFixed(5) }}, {{ selectedHub.longitude.toFixed(5) }}</div></div>
+        <div class="col-span-2"><div class="text-muted-foreground">地铁接驳</div><div class="mt-0.5 font-medium">{{ selectedHub.metroLines ? `${selectedHub.metroLines}（约 ${selectedHub.metroMinutes} 分钟 / ¥${selectedHub.metroCost}）` : '无直达地铁' }}</div></div>
+        <div><div class="text-muted-foreground">打车耗时</div><div class="mt-0.5 font-medium">约 {{ selectedHub.taxiMinutes }} 分钟</div></div>
+        <div><div class="text-muted-foreground">打车预估</div><div class="mt-0.5 font-medium">约 ¥{{ selectedHub.taxiCost }}</div></div>
+        <div><div class="text-muted-foreground">状态</div><div class="mt-0.5 font-medium">{{ selectedHub.enabled ? '已启用' : '已停用' }}</div></div>
+      </div>
+      <template #footer v-if="selectedHub">
+        <Button variant="destructive" size="sm" @click="remove(selectedHub.id); hubDrawerOpen = false">删除枢纽</Button>
+      </template>
+    </Drawer>
   </div>
 </template>

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-vue-next'
 import Button from './Button.vue'
+import Select from './Select.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -29,8 +30,12 @@ function go(p: number) {
   if (clamped !== props.page) emit('update:page', clamped)
 }
 
-function onSizeChange(e: Event) {
-  const next = Number((e.target as HTMLSelectElement).value)
+const pageSizeOptions = computed(() =>
+  props.pageSizes.map((s) => ({ value: String(s), label: `${s} 条` }))
+)
+
+function onSizeChange(val: string) {
+  const next = Number(val)
   emit('update:pageSize', next)
   emit('update:page', 1)
 }
@@ -42,13 +47,13 @@ function onSizeChange(e: Event) {
       <span>共 <strong class="font-semibold text-foreground">{{ total }}</strong> 条，显示 {{ startIdx }}–{{ endIdx }}</span>
       <label class="flex items-center gap-1.5">
         <span>每页</span>
-        <select
-          :value="pageSize"
-          class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-          @change="onSizeChange"
-        >
-          <option v-for="s in pageSizes" :key="s" :value="s">{{ s }} 条</option>
-        </select>
+        <Select
+          :model-value="String(pageSize)"
+          :options="pageSizeOptions"
+          size="sm"
+          class="min-w-[84px]"
+          @update:model-value="onSizeChange"
+        />
       </label>
     </div>
 

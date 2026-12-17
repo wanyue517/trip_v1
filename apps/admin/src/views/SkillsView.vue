@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { adminApi, type SkillDescriptor } from '@/lib/api'
+import { dictLabel, dictVariant } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Switch from '@/components/ui/Switch.vue'
@@ -48,7 +49,9 @@ onMounted(load)
               <div class="font-mono text-xs text-muted-foreground">{{ s.skillId }}</div>
             </td>
             <td class="px-4 py-3">
-              <Badge variant="secondary">{{ s.category }}</Badge>
+              <Badge :variant="dictVariant('SKILL_CATEGORY', s.category)">
+                {{ dictLabel('SKILL_CATEGORY', s.category) }}
+              </Badge>
             </td>
             <td class="px-4 py-3">
               <Input
