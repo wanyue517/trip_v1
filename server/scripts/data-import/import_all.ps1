@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    轻旅 Trip V1 · 全国 355 城独立数据一键导入脚本 (MySQL 8)
+    轻旅 Trip V1 · 全国 391 城独立数据一键导入脚本 (MySQL 8)
 .EXAMPLE
     .\import_all.ps1 -DbHost 127.0.0.1 -Port 3306 -User root -Database qinglv_trip
 #>
@@ -25,7 +25,10 @@ $files = @(
     "06_batch_south_china.sql",
     "07_batch_southwest.sql",
     "08_batch_northwest.sql",
-    "09_intercity_corridors.sql"
+    "09_intercity_corridors.sql",
+    "10_scenic_anchors_and_classic_routes.sql",
+    "11_booking_rules_and_scheduled_jobs.sql",
+    "12_supplement_36_cities_from_level3.sql"
 )
 
 if (-not $Password) {
@@ -47,4 +50,4 @@ foreach ($f in $files) {
     Write-Host "[OK] $f 导入完成" -ForegroundColor Green
 }
 
-Write-Host "`n全部 9 份独立 SQL（355 城 / 1,775 景点）导入完成！请前往管理后台「天气看板」点击「立即同步全量天气」。" -ForegroundColor Green
+Write-Host "`n全部 13 份独立 SQL（391 城 / 1,955 景点）导入完成！请前往管理后台「天气看板」点击「立即同步全量天气」。" -ForegroundColor Green
