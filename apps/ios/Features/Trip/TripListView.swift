@@ -527,15 +527,22 @@ public struct TripDetailView: View {
                             .stroke(AppColor.primary, lineWidth: 3.5)
                     }
                     ForEach(trip.stops) { stop in
-                        Annotation(stop.displayName, coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)) {
-                            Text(stop.displayName)
-                                .font(AppFont.captionBold)
-                                .foregroundStyle(AppColor.textPrimary)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(AppColor.surfaceCard)
-                                .clipShape(Capsule())
-                                .shadow(color: AppColor.shadowControl, radius: 4, x: 0, y: 2)
+                        Annotation(stop.primaryTitle, coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)) {
+                            VStack(spacing: 1) {
+                                Text(stop.primaryTitle)
+                                    .font(AppFont.captionBold)
+                                    .foregroundStyle(AppColor.textPrimary)
+                                if let cityLabel = stop.anchorCityLabel {
+                                    Text(cityLabel)
+                                        .font(.system(size: 9, weight: .medium))
+                                        .foregroundStyle(AppColor.textSecondary)
+                                }
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(AppColor.surfaceCard)
+                            .clipShape(Capsule())
+                            .shadow(color: AppColor.shadowControl, radius: 4, x: 0, y: 2)
                         }
                     }
                 }
@@ -587,7 +594,7 @@ public struct TripDetailView: View {
                     AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
                         HStack(alignment: .center, spacing: 12) {
                             TravelIllustrationView(
-                                scene: TravelIllustrationScene.resolveForCity(stop.displayName),
+                                scene: TravelIllustrationScene.resolveForCity(stop.parentCityName ?? stop.primaryTitle),
                                 remoteURL: stop.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
                             )
                                 .frame(width: 92, height: 74)
@@ -595,13 +602,20 @@ public struct TripDetailView: View {
 
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 6) {
-                                    Text(stop.displayName)
+                                    Text(stop.primaryTitle)
                                         .font(AppFont.titleLg)
                                         .foregroundStyle(AppColor.textPrimary)
                                         .lineLimit(1)
                                     if stop.stayNights > 0 {
                                         AppTag("住\(stop.stayNights)晚", tone: .secondary)
                                     }
+                                }
+
+                                if let cityLabel = stop.anchorCityLabel {
+                                    Text(cityLabel)
+                                        .font(AppFont.caption)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .lineLimit(1)
                                 }
 
                                 if let highlights = stop.highlights, !highlights.isEmpty {

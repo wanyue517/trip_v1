@@ -75,12 +75,20 @@ public struct CurvedCityRouteFlow: View {
     private func cityTile(at index: Int, fixedWidth: Bool) -> some View {
         let node = planNodes[index]
 
-        return VStack(spacing: 4) {
-            Text(node.name)
+        return VStack(spacing: 3) {
+            Text(node.primaryTitle)
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(AppColor.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
+
+            if let cityLabel = node.anchorCityLabel {
+                Text(cityLabel)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(AppColor.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
 
             Text(stayLabel(node))
                 .font(AppFont.micro)

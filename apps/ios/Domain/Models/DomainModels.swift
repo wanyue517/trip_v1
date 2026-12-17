@@ -326,6 +326,8 @@ public struct PlanNode: Codable, Identifiable {
     public let key: String
     public let cityCode: String
     public let name: String
+    public let nodeType: String?
+    public let parentCityName: String?
     public let province: String
     public let role: String
     public let source: String
@@ -339,6 +341,86 @@ public struct PlanNode: Codable, Identifiable {
     public let detourMinutes: Int?
     public let detourBudgetDelta: Int?
     public let coverImageUrl: String?
+
+    public init(
+        key: String,
+        cityCode: String,
+        name: String,
+        nodeType: String? = nil,
+        parentCityName: String? = nil,
+        province: String,
+        role: String,
+        source: String,
+        required: Bool,
+        stayNights: Int,
+        latitude: Double,
+        longitude: Double,
+        crs: String,
+        highlights: [String]?,
+        recommendationReason: String?,
+        detourMinutes: Int?,
+        detourBudgetDelta: Int?,
+        coverImageUrl: String?
+    ) {
+        self.key = key
+        self.cityCode = cityCode
+        self.name = name
+        self.nodeType = nodeType
+        self.parentCityName = parentCityName
+        self.province = province
+        self.role = role
+        self.source = source
+        self.required = required
+        self.stayNights = stayNights
+        self.latitude = latitude
+        self.longitude = longitude
+        self.crs = crs
+        self.highlights = highlights
+        self.recommendationReason = recommendationReason
+        self.detourMinutes = detourMinutes
+        self.detourBudgetDelta = detourBudgetDelta
+        self.coverImageUrl = coverImageUrl
+    }
+
+    /// Clean stop title without redundant trailing "(parentCity)" when parentCityName is provided.
+    public var primaryTitle: String {
+        StopLabelFormatter.cleanTitle(name, parentCity: parentCityName)
+    }
+
+    /// Subtitle shown for SCENIC_ANCHOR stops (e.g. "临汾" for "小西天", "湖北·恩施" for "恩施大峡谷").
+    public var anchorCityLabel: String? {
+        StopLabelFormatter.anchorCityLabel(title: name, nodeType: nodeType, parentCity: parentCityName, province: province)
+    }
+}
+
+enum StopLabelFormatter {
+    static func cleanTitle(_ raw: String, parentCity: String?) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parent = parentCity?.trimmingCharacters(in: .whitespacesAndNewlines), !parent.isEmpty else {
+            return trimmed
+        }
+        for (open, close) in [("(", ")"), ("（", "）")] {
+            let suffix = "\(open)\(parent)\(close)"
+            if trimmed.hasSuffix(suffix) {
+                let stripped = String(trimmed.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !stripped.isEmpty { return stripped }
+            }
+        }
+        return trimmed
+    }
+
+    static func anchorCityLabel(title: String, nodeType: String?, parentCity: String?, province: String?) -> String? {
+        let cleanParent = parentCity?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !cleanParent.isEmpty else { return nil }
+        let isAnchor = nodeType?.uppercased() == "SCENIC_ANCHOR"
+        let stripped = cleanTitle(title, parentCity: cleanParent)
+        guard isAnchor || stripped != cleanParent else { return nil }
+        let cleanProv = province?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if stripped.contains(cleanParent), !cleanProv.isEmpty, cleanProv != cleanParent, cleanProv != "中国" {
+            return "\(cleanProv)·\(cleanParent)"
+        }
+        return cleanParent
+    }
 }
 
 public struct PlanLeg: Codable, Identifiable {
@@ -553,6 +635,8 @@ public struct CityStopItem: Codable, Identifiable {
     public let seq: Int
     public let cityCode: String
     public let displayName: String
+    public let nodeType: String?
+    public let parentCityName: String?
     public let province: String?
     public let role: String
     public let source: String
@@ -572,6 +656,8 @@ public struct CityStopItem: Codable, Identifiable {
         seq: Int,
         cityCode: String,
         displayName: String,
+        nodeType: String? = nil,
+        parentCityName: String? = nil,
         province: String?,
         role: String,
         source: String,
@@ -590,6 +676,8 @@ public struct CityStopItem: Codable, Identifiable {
         self.seq = seq
         self.cityCode = cityCode
         self.displayName = displayName
+        self.nodeType = nodeType
+        self.parentCityName = parentCityName
         self.province = province
         self.role = role
         self.source = source
@@ -603,6 +691,16 @@ public struct CityStopItem: Codable, Identifiable {
         self.customHotelLat = customHotelLat
         self.customHotelLng = customHotelLng
         self.coverImageUrl = coverImageUrl
+    }
+
+    /// Clean stop title without redundant trailing "(parentCity)" when parentCityName is provided.
+    public var primaryTitle: String {
+        StopLabelFormatter.cleanTitle(displayName, parentCity: parentCityName)
+    }
+
+    /// Subtitle shown for SCENIC_ANCHOR stops (e.g. "临汾" for "小西天", "湖北·恩施" for "恩施大峡谷").
+    public var anchorCityLabel: String? {
+        StopLabelFormatter.anchorCityLabel(title: displayName, nodeType: nodeType, parentCity: parentCityName, province: province)
     }
 }
 

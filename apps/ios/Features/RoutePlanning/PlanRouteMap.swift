@@ -138,13 +138,20 @@ struct PlanRouteMap: View {
                             .overlay(Circle().stroke(.white, lineWidth: 2))
                             .shadow(color: AppColor.textPrimary.opacity(0.18), radius: 4, x: 0, y: 2)
 
-                        Text(node.name)
+                        Text(node.primaryTitle)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(AppColor.textPrimary)
                             .lineLimit(1)
+
+                        if let cityLabel = node.anchorCityLabel {
+                            Text(cityLabel)
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(AppColor.textSecondary)
+                                .lineLimit(1)
+                        }
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(idx + 1). \(node.name)")
+                    .accessibilityLabel("\(idx + 1). \(node.primaryTitle)\(node.anchorCityLabel.map { " \($0)" } ?? "")")
                 }
             }
         }

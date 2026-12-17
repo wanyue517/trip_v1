@@ -85,7 +85,7 @@ public class TripConvert {
         List<String> highlights = s.getHighlightsJson() == null || s.getHighlightsJson().isBlank()
                 ? Collections.emptyList()
                 : jsonCodec.fromJson(s.getHighlightsJson(), new TypeReference<>() {});
-        String coverUrl = cityMasterService.findByName(s.getDisplayName())
+        String coverUrl = cityMasterService.findByName(s.resolvedParentCity())
                 .map(KbCityProfile::getCoverImageUrl)
                 .filter(u -> u != null && !u.isBlank())
                 .orElse(null);
@@ -94,6 +94,8 @@ public class TripConvert {
                 .seq(s.getSeq())
                 .cityCode(s.getCityCode())
                 .displayName(s.getDisplayName())
+                .nodeType(s.getNodeType())
+                .parentCityName(s.getParentCityName())
                 .province(s.getProvince())
                 .role(s.getRole())
                 .source(s.getSource())

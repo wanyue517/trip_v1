@@ -400,6 +400,8 @@ public final class AppState {
                 seq: idx + 1,
                 cityCode: n.cityCode,
                 displayName: n.name,
+                nodeType: n.nodeType,
+                parentCityName: n.parentCityName,
                 province: n.province,
                 role: n.role,
                 source: n.source,

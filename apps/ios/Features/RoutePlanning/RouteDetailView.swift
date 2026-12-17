@@ -178,7 +178,7 @@ public struct RouteDetailView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
                             TravelIllustrationView(
-                                scene: TravelIllustrationScene.resolveForCity(node.name),
+                                scene: TravelIllustrationScene.resolveForCity(node.parentCityName ?? node.primaryTitle),
                                 remoteURL: node.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
                             )
                                 .frame(width: 96, height: 70)
@@ -186,7 +186,7 @@ public struct RouteDetailView: View {
 
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(spacing: 6) {
-                                    Text(node.name)
+                                    Text(node.primaryTitle)
                                         .font(AppFont.titleLg)
                                         .foregroundStyle(AppColor.textPrimary)
                                         .lineLimit(1)
@@ -196,6 +196,13 @@ public struct RouteDetailView: View {
                                     if node.source == "ai_recommended" {
                                         AppTag("顺路", tone: .lavender)
                                     }
+                                }
+
+                                if let cityLabel = node.anchorCityLabel {
+                                    Text(cityLabel)
+                                        .font(AppFont.caption)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                        .lineLimit(1)
                                 }
 
                                 if let reason = node.recommendationReason, !reason.isEmpty {

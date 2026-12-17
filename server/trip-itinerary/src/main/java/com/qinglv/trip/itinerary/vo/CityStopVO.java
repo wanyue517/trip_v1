@@ -12,6 +12,8 @@ public class CityStopVO {
     private int seq;
     private String cityCode;
     private String displayName;
+    private String nodeType;
+    private String parentCityName;
     private String province;
     private String role;
     private String source;

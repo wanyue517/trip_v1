@@ -32,7 +32,7 @@ public struct CityGuideView: View {
             AppAmbientBackground()
 
             VStack(spacing: 0) {
-                AppPageHeader(title: "\(viewModel.stop.displayName) · 城市攻略", onBack: { dismiss() }) {
+                AppPageHeader(title: viewModel.stop.primaryTitle, onBack: { dismiss() }) {
                     Menu {
                         Section("行程节奏") {
                             ForEach([("RELAXED", "轻松"), ("MODERATE", "适中"), ("INTENSIVE", "充实")], id: \.0) { code, label in
@@ -281,9 +281,20 @@ public struct CityGuideView: View {
             )
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(viewModel.stop.displayName)
-                    .font(AppFont.hero)
-                    .foregroundStyle(.white)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(viewModel.stop.primaryTitle)
+                        .font(AppFont.hero)
+                        .foregroundStyle(.white)
+                    if let cityLabel = viewModel.stop.anchorCityLabel {
+                        Text(cityLabel)
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(Color.white.opacity(0.88))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.18))
+                            .clipShape(Capsule())
+                    }
+                }
 
                 if let highlights = viewModel.stop.highlights, !highlights.isEmpty {
                     Text(highlights.prefix(3).joined(separator: " · "))
