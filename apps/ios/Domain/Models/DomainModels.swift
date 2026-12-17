@@ -409,17 +409,28 @@ enum StopLabelFormatter {
         return trimmed
     }
 
+    /// Subtitle shown below a stop:
+    /// - SCENIC_ANCHOR: "陕西·渭南" / "湖北·恩施" / "山西·临汾" (or "北京" when province == city).
+    /// - CITY: "陕西" / "湖北" (nil for municipalities/SARs where province == city).
     static func anchorCityLabel(title: String, nodeType: String?, parentCity: String?, province: String?) -> String? {
         let cleanParent = parentCity?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !cleanParent.isEmpty else { return nil }
+        let rawProv = province?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanProv = (rawProv.isEmpty || rawProv == "中国") ? "" : rawProv
+        let stripped = cleanTitle(title, parentCity: cleanParent.isEmpty ? nil : cleanParent)
         let isAnchor = nodeType?.uppercased() == "SCENIC_ANCHOR"
-        let stripped = cleanTitle(title, parentCity: cleanParent)
-        guard isAnchor || stripped != cleanParent else { return nil }
-        let cleanProv = province?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if stripped.contains(cleanParent), !cleanProv.isEmpty, cleanProv != cleanParent, cleanProv != "中国" {
-            return "\(cleanProv)·\(cleanParent)"
+            || (!cleanParent.isEmpty && stripped != cleanParent)
+
+        if isAnchor {
+            guard !cleanParent.isEmpty else { return cleanProv.isEmpty ? nil : cleanProv }
+            if !cleanProv.isEmpty && cleanProv != cleanParent {
+                return "\(cleanProv)·\(cleanParent)"
+            }
+            return cleanParent
+        } else {
+            let cityName = cleanParent.isEmpty ? stripped : cleanParent
+            guard !cleanProv.isEmpty && cleanProv != cityName else { return nil }
+            return cleanProv
         }
-        return cleanParent
     }
 }
 
