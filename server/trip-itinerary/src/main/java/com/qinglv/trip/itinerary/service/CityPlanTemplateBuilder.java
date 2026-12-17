@@ -257,11 +257,11 @@ public class CityPlanTemplateBuilder {
                     curLat = pLat;
                     curLng = pLng;
                 }
-            } else if (daySpotQuota > 0) {
-                for (int s = 0; s < Math.min(daySpotQuota, 2); s++) {
+            } else if (daySpotQuota > 0 && fallbackCursor < fallbackSpots.size()) {
+                int maxFallback = Math.min(daySpotQuota, Math.min(2, fallbackSpots.size() - fallbackCursor));
+                for (int s = 0; s < maxFallback; s++) {
                     if (clockMin + 120 > latestSightseeingEndMin) break;
-                    String name = fallbackSpots.get(fallbackCursor % fallbackSpots.size());
-                    fallbackCursor++;
+                    String name = fallbackSpots.get(fallbackCursor++);
                     PlanItem fb = neutralItem(day, seq++, "SPOT", name, formatClock(clockMin), 120, stop);
                     fb.setEndsAt(formatClock(clockMin + 120));
                     items.add(fb);

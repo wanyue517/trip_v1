@@ -125,6 +125,7 @@ public class MultiModalGraphBuilder {
                 boolean bothHaveRail = (!fromHasDbHubs || cityHubService.hasRealRailStation(fromCity))
                         && (!toHasDbHubs || cityHubService.hasRealRailStation(toCity));
                 boolean seaSeparated = isSeaSeparated(fromCity, toCity);
+                boolean hainanRailFerry = isHainanCrossStrait(fromCity, toCity);
                 boolean ferryCorridor = isFerryCorridor(fromCity, toCity, distKm);
 
                 List<TransportOption> rawOptions = transportGateway.queryOptions(fromCity, toCity, forbiddenModes);
@@ -135,7 +136,10 @@ public class MultiModalGraphBuilder {
                     if ("FLIGHT".equals(mode) && (distKm < 320.0 || !bothCanFly)) {
                         continue;
                     }
-                    if (("HSR".equals(mode) || "TRAIN".equals(mode)) && (!bothHaveRail || seaSeparated)) {
+                    if ("HSR".equals(mode) && (!bothHaveRail || seaSeparated)) {
+                        continue;
+                    }
+                    if ("TRAIN".equals(mode) && (!bothHaveRail || (seaSeparated && !hainanRailFerry))) {
                         continue;
                     }
                     if ("DRIVE".equals(mode) && seaSeparated) {
@@ -180,10 +184,10 @@ public class MultiModalGraphBuilder {
                     });
                 }
 
-                // 3. TRAIN (including overnight sleeper on >= 450km rail corridors)
-                if (isAllowed(forbiddenModes, "TRAIN") && !seaSeparated && bothHaveRail && distKm >= 380.0
+                // 3. TRAIN (including overnight sleeper on >= 450km rail corridors & Qiongzhou Strait rail-ferry to Hainan)
+                if (isAllowed(forbiddenModes, "TRAIN") && (!seaSeparated || hainanRailFerry) && bothHaveRail && distKm >= 380.0
                         && !byMode.containsKey("TRAIN")) {
-                    int sleeperMin = Math.max(360, (int) Math.round(distKm / 105.0 * 60.0));
+                    int sleeperMin = Math.max(360, (int) Math.round(distKm / (hainanRailFerry ? 78.0 : 105.0) * 60.0) + (hainanRailFerry ? 120 : 0));
                     BigDecimal sleeperMinPrice = BigDecimal.valueOf(Math.max(110, Math.round(distKm * 0.24)));
                     BigDecimal sleeperMaxPrice = BigDecimal.valueOf(Math.max(170, Math.round(distKm * 0.34)));
                     byMode.put("TRAIN", buildOption(fromCity, toCity, "TRAIN",
@@ -255,9 +259,11 @@ public class MultiModalGraphBuilder {
                     }
                 }
 
-                // Safety net: ensure at least one feasible edge exists between any two cities
+                // Safety net: ensure at least one feasible edge exists between any two cities without violating forbidden FLIGHT
                 if (byMode.isEmpty()) {
-                    String fallbackMode = seaSeparated ? "FLIGHT" : (bothHaveRail ? "HSR" : "BUS");
+                    String fallbackMode = (seaSeparated && isAllowed(forbiddenModes, "FLIGHT"))
+                            ? "FLIGHT"
+                            : (hainanRailFerry ? "TRAIN" : (bothHaveRail ? "HSR" : "BUS"));
                     int dur = "FLIGHT".equals(fallbackMode)
                             ? Math.max(85, (int) Math.round(distKm / 720.0 * 60.0) + 45)
                             : ("HSR".equals(fallbackMode)
@@ -421,6 +427,13 @@ public class MultiModalGraphBuilder {
             }
         }
         return true;
+    }
+
+    private boolean isHainanCrossStrait(String a, String b) {
+        if ("三沙".equals(a) || "三沙".equals(b) || TAIWAN_CITIES.contains(a) || TAIWAN_CITIES.contains(b)) {
+            return false;
+        }
+        return HAINAN_CITIES.contains(a) != HAINAN_CITIES.contains(b);
     }
 
     private boolean isSeaSeparated(String a, String b) {
