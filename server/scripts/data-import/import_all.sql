@@ -20,3 +20,4 @@ SOURCE 09_intercity_corridors.sql;
 SOURCE 10_scenic_anchors_and_classic_routes.sql;
 SOURCE 11_booking_rules_and_scheduled_jobs.sql;
 SOURCE 12_supplement_36_cities_from_level3.sql;
+SOURCE 13_supplement_osm_t1_pois.sql;

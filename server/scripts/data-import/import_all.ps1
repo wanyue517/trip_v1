@@ -28,7 +28,8 @@ $files = @(
     "09_intercity_corridors.sql",
     "10_scenic_anchors_and_classic_routes.sql",
     "11_booking_rules_and_scheduled_jobs.sql",
-    "12_supplement_36_cities_from_level3.sql"
+    "12_supplement_36_cities_from_level3.sql",
+    "13_supplement_osm_t1_pois.sql"
 )
 
 if (-not $Password) {
@@ -50,4 +51,4 @@ foreach ($f in $files) {
     Write-Host "[OK] $f 导入完成" -ForegroundColor Green
 }
 
-Write-Host "`n全部 13 份独立 SQL（391 城 / 1,955 景点）导入完成！请前往管理后台「天气看板」点击「立即同步全量天气」。" -ForegroundColor Green
+Write-Host "`n全部 14 份独立 SQL（391 城 / 1,955 精选 + 7,440 OSM_T1 增量景点）导入完成！请前往管理后台「天气看板」点击「立即同步全量天气」。" -ForegroundColor Green
