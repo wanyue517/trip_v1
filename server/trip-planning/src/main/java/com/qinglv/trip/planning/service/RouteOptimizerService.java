@@ -681,7 +681,7 @@ public class RouteOptimizerService {
         if ("三亚".equals(dest)) return List.of("海口", "广州", "长沙");
         if ("厦门".equals(dest)) return List.of("泉州", "福州", "长沙");
         if ("杭州".equals(dest) || "上海".equals(dest)) return List.of("南京", "苏州", "洛阳");
-        return List.of("郑州", "武汉", "南京");
+        return List.of();
     }
 
     private PlanPayload assemblePlan(String strategy, String strategyLabel, String reasonSummary,

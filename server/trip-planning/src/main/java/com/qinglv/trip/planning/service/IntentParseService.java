@@ -484,6 +484,19 @@ public class IntentParseService {
 
         Set<String> mustVisit = new LinkedHashSet<>(intent.getMustVisit());
         mustVisit.removeAll(excluded);
+        // DB-First: match all independent SCENIC_ANCHOR stops (e.g. 小西天, 华山, 乌镇, 平遥古城, 九寨沟, 若尔盖)
+        for (CityPoiHeatMapper.ScenicAnchorRow anchor : cityPoiHeatMapper.findAllRouteAnchors()) {
+            String aName = anchor.getAnchorName();
+            String cName = anchor.getCityName();
+            if (aName != null && aName.length() >= 2 && text.contains(aName)
+                    && !aName.equals(intent.getOrigin()) && !excluded.contains(aName)) {
+                if (!text.contains("不去" + aName) && !text.contains("排除" + aName) && !text.contains("不要去" + aName)) {
+                    String display = (cName != null && !cName.isBlank() && !aName.contains(cName))
+                            ? (aName + "(" + cName + ")") : aName;
+                    mustVisit.add(display);
+                }
+            }
+        }
         // DB-First: match all cities from kb_city_profile
         for (var profile : cityMasterService.listCities(null, null)) {
             String name = profile.getCityName();

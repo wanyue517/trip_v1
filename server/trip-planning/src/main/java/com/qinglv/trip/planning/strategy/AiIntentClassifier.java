@@ -172,8 +172,9 @@ public class AiIntentClassifier {
                 || text.contains("几个小时") || text.contains("来得及吗") || text.contains("划算吗")) {
             return QueryDomain.TRANSPORT;
         }
-        if (text.contains("预算") || text.contains("花多少钱") || text.contains("大概多少钱")
-                || text.contains("消费水平") || text.contains("开销") || text.contains("穷游")) {
+        boolean hasConcreteBudgetConstraint = text.matches(".*预算\\s*\\d+.*") || text.contains("元") || text.contains("块");
+        if (!hasConcreteBudgetConstraint && (text.contains("预算") || text.contains("花多少钱") || text.contains("大概多少钱")
+                || text.contains("消费水平") || text.contains("开销") || text.contains("穷游"))) {
             return QueryDomain.BUDGET;
         }
         if (text.contains("下雪") || text.contains("有雪吗") || text.contains("看雪")
