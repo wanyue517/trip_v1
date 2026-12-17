@@ -15,6 +15,10 @@ public class CityStop {
     private Integer seq;
     private String cityCode;
     private String displayName;
+    /** CITY or SCENIC_ANCHOR */
+    private String nodeType;
+    /** Structured prefecture-level parent city name (eliminates string bracket parsing) */
+    private String parentCityName;
     private String province;
     private String role;
     private String source;
@@ -27,4 +31,15 @@ public class CityStop {
     private String customHotelName;
     private Double customHotelLat;
     private Double customHotelLng;
+
+    public String resolvedParentCity() {
+        if (parentCityName != null && !parentCityName.isBlank()) {
+            return parentCityName.trim();
+        }
+        return displayName == null ? "" : displayName.trim();
+    }
+
+    public boolean isScenicAnchor() {
+        return "SCENIC_ANCHOR".equalsIgnoreCase(nodeType);
+    }
 }

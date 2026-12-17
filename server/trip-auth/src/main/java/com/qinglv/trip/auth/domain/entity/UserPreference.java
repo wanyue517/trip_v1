@@ -17,5 +17,6 @@ public class UserPreference {
     private String transportPref;
     private String pacePref;
     private String interestsJson;
+    private java.math.BigDecimal driveAffinity;
     private Instant updatedAt;
 }

@@ -32,6 +32,7 @@ import com.qinglv.trip.planning.domain.model.PlanPayload;
 import com.qinglv.trip.planning.service.PlanningJobService;
 import com.qinglv.trip.planning.vo.PlanCandidateVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +56,7 @@ public class TripService {
     private final TripCityHotelMapper tripCityHotelMapper;
     private final PlanningJobService planningJobService;
     private final TripConvert tripConvert;
+    private final JdbcTemplate jdbcTemplate;
     private final JsonCodec jsonCodec;
 
     @Transactional
@@ -135,6 +137,9 @@ public class TripService {
             stop.setSeq(seq++);
             stop.setCityCode(node.getCityCode());
             stop.setDisplayName(node.getName());
+            stop.setNodeType(node.getNodeType() != null && !node.getNodeType().isBlank() ? node.getNodeType() : "CITY");
+            stop.setParentCityName(node.getParentCityName() != null && !node.getParentCityName().isBlank()
+                    ? node.getParentCityName() : node.getName());
             stop.setProvince(node.getProvince());
             stop.setRole(node.getRole());
             stop.setSource(node.getSource());
@@ -180,7 +185,29 @@ public class TripService {
         }
 
         planningJobService.markPlanSelected(ownerId, planId);
+        updatePerUserDriveAffinity(ownerId, savedLegs);
         return tripConvert.toDetailVO(trip, savedStops, savedLegs);
+    }
+
+    private void updatePerUserDriveAffinity(Long ownerId, List<TransportLeg> legs) {
+        if (ownerId == null || legs == null || legs.isEmpty()) return;
+        boolean usedDrive = legs.stream().anyMatch(l -> "DRIVE".equalsIgnoreCase(l.getMode()));
+        double sample = usedDrive ? 1.0 : 0.0;
+        try {
+            Double cur = jdbcTemplate.query(
+                    "SELECT drive_affinity FROM user_preference WHERE user_id = ?",
+                    rs -> rs.next() ? rs.getDouble(1) : null, ownerId);
+            if (cur != null) {
+                double updated = Math.round((cur * 0.70 + sample * 0.30) * 1000.0) / 1000.0;
+                jdbcTemplate.update("UPDATE user_preference SET drive_affinity = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+                        updated, ownerId);
+            } else {
+                double initial = Math.round((0.15 * 0.70 + sample * 0.30) * 1000.0) / 1000.0;
+                jdbcTemplate.update("INSERT INTO user_preference (user_id, drive_affinity, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+                        ownerId, initial);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     public List<TripDetailVO> listTrips(Long ownerId, String state) {

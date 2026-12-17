@@ -20,4 +20,12 @@ public final class SecurityContextHelper {
     public static Long requireCurrentUserId() {
         return requireCurrentUser().userId();
     }
+
+    public static Long currentUserIdOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof AuthPrincipal principal) {
+            return principal.userId();
+        }
+        return null;
+    }
 }

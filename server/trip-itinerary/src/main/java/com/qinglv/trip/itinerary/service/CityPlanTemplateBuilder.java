@@ -225,26 +225,47 @@ public class CityPlanTemplateBuilder {
                 }
             }
 
-            // 3. STAGE 2 (Slot-Level): Assign selected POIs to optimal time slots (e.g. FOOD_LANDMARK -> LUNCH/DINNER, NIGHT_VIEW -> NIGHT)
-            if (!selectedForDay.isEmpty()) {
-                List<TimeSlotDef> allowedSlots = isLastDay && departureLeg != null
-                        ? List.of(CANDIDATE_SLOTS.get(0), CANDIDATE_SLOTS.get(1), CANDIDATE_SLOTS.get(2))
-                        : CANDIDATE_SLOTS;
-                Map<TimeSlotDef, KbCityGuideEntry> slotAssignments = assignOptimalSlots(selectedForDay, allowedSlots, tagSnapshot, dayCtx);
-                for (TimeSlotDef slot : allowedSlots) {
-                    KbCityGuideEntry assigned = slotAssignments.get(slot);
-                    if (assigned != null) {
-                        PoiContextScoringEngine.PoiScoreResult slotScore = scoringEngine.score(assigned, tagSnapshot, dayCtx.withTimeSlot(slot.code()));
-                        String startTime = (isFirstDay && seq <= 3 && "09:30".equals(slot.startTime())) ? "10:15" : slot.startTime();
-                        items.add(fromKbEntry(day, seq++, assigned, startTime, stop, slotScore.badges()));
+            // 3. STAGE 2 (Continuous-Timeline Cursor + Directional Anti-Backtracking):
+            // Advances (curLat, curLng, clockMin) minute-by-minute using real inter-POI commute & visit durations,
+            // enforces hard clock cutoff against latestSightseeingEndMin, and orders departure days directionally toward the hub.
+            int clockMin = isFirstDay ? Math.max(9 * 60, arrivalReadyMinutes) : (9 * 60 + 15);
+            double curLat = anchor.latitude();
+            double curLng = anchor.longitude();
+            boolean hasEndHub = isLastDay && departureLeg != null
+                    && departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null;
+            double endLat = hasEndHub ? departureLeg.getFromHubLat() : anchor.latitude();
+            double endLng = hasEndHub ? departureLeg.getFromHubLng() : anchor.longitude();
+
+            if (!selectedForDay.isEmpty() && daySpotQuota > 0) {
+                List<KbCityGuideEntry> orderedPois = orderPoisAlongPath(selectedForDay, curLat, curLng, endLat, endLng, hasEndHub);
+                for (KbCityGuideEntry poi : orderedPois) {
+                    double pLat = poi.getLatitude() != null ? poi.getLatitude() : curLat;
+                    double pLng = poi.getLongitude() != null ? poi.getLongitude() : curLng;
+                    double legKm = haversineKm(curLat, curLng, pLat, pLng);
+                    int commuteMin = Math.max(10, (int) Math.round(legKm * 1.25 / 32.0 * 60.0));
+                    int visitMin = (poi.getDurationMin() != null && poi.getDurationMin() >= 30) ? poi.getDurationMin() : 90;
+                    int nextStart = clockMin + commuteMin;
+                    if (nextStart + visitMin > latestSightseeingEndMin) {
+                        break; // Hard clock cutoff: never overrun into departure buffer or night curfew
                     }
+                    String slotCode = clockToSlotCode(nextStart);
+                    PoiContextScoringEngine.PoiScoreResult slotScore = scoringEngine.score(poi, tagSnapshot, dayCtx.withTimeSlot(slotCode));
+                    PlanItem poiItem = fromKbEntry(day, seq++, poi, formatClock(nextStart), stop, slotScore.badges());
+                    poiItem.setEndsAt(formatClock(nextStart + visitMin));
+                    items.add(poiItem);
+                    clockMin = nextStart + visitMin;
+                    curLat = pLat;
+                    curLng = pLng;
                 }
-            } else {
-                String[] fallbackTimes = {"10:00", "14:00", "16:30"};
-                for (int s = 0; s < Math.min(daySpotQuota, fallbackTimes.length); s++) {
+            } else if (daySpotQuota > 0) {
+                for (int s = 0; s < Math.min(daySpotQuota, 2); s++) {
+                    if (clockMin + 120 > latestSightseeingEndMin) break;
                     String name = fallbackSpots.get(fallbackCursor % fallbackSpots.size());
                     fallbackCursor++;
-                    items.add(neutralItem(day, seq++, "SPOT", name, fallbackTimes[s], 120, stop));
+                    PlanItem fb = neutralItem(day, seq++, "SPOT", name, formatClock(clockMin), 120, stop);
+                    fb.setEndsAt(formatClock(clockMin + 120));
+                    items.add(fb);
+                    clockMin += 150;
                 }
             }
 
@@ -282,6 +303,49 @@ public class CityPlanTemplateBuilder {
             drafts.add(new DayDraft(day, items));
         }
         return drafts;
+    }
+
+    private List<KbCityGuideEntry> orderPoisAlongPath(List<KbCityGuideEntry> pois,
+                                                      double startLat, double startLng,
+                                                      double endLat, double endLng,
+                                                      boolean directionalToEnd) {
+        List<KbCityGuideEntry> remaining = new ArrayList<>(pois);
+        List<KbCityGuideEntry> ordered = new ArrayList<>(pois.size());
+        double curLat = startLat;
+        double curLng = startLng;
+        while (!remaining.isEmpty()) {
+            int bestIdx = 0;
+            double bestCost = Double.POSITIVE_INFINITY;
+            for (int i = 0; i < remaining.size(); i++) {
+                KbCityGuideEntry p = remaining.get(i);
+                double pLat = p.getLatitude() != null ? p.getLatitude() : curLat;
+                double pLng = p.getLongitude() != null ? p.getLongitude() : curLng;
+                double dFromCur = haversineKm(curLat, curLng, pLat, pLng);
+                double dToEnd = directionalToEnd ? haversineKm(pLat, pLng, endLat, endLng) : 0.0;
+                double cost = directionalToEnd ? (dFromCur - 0.35 * dToEnd) : dFromCur;
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    bestIdx = i;
+                }
+            }
+            KbCityGuideEntry chosen = remaining.remove(bestIdx);
+            ordered.add(chosen);
+            if (chosen.getLatitude() != null && chosen.getLongitude() != null) {
+                curLat = chosen.getLatitude();
+                curLng = chosen.getLongitude();
+            }
+        }
+        return ordered;
+    }
+
+    private String clockToSlotCode(int minutesOfDay) {
+        int h = minutesOfDay / 60;
+        if (h < 11) return "MORNING";
+        if (h < 13) return "LUNCH";
+        if (h < 17) return "AFTERNOON";
+        if (h < 18) return "EVENING";
+        if (h < 20) return "DINNER";
+        return "NIGHT";
     }
 
     private int parseClockMinutes(String clock, int fallbackMin) {
@@ -392,6 +456,20 @@ public class CityPlanTemplateBuilder {
             double lat = stop.getCustomHotelLat() != null ? stop.getCustomHotelLat() : baseLat;
             double lng = stop.getCustomHotelLng() != null ? stop.getCustomHotelLng() : baseLng;
             return new HotelAnchor(stop.getCustomHotelName().trim(), lat, lng, "已绑定我的真实酒店", "已预订");
+        }
+
+        // 0.5) Independent SCENIC_ANCHOR on DRIVE/CHARTER trips stays right at the scenic gate (e.g. 华山脚下 / 郎木寺镇),
+        // NEVER pulling back to the prefecture city's downtown HOTEL_ZONE!
+        boolean isRoadAccess = (arrivalLeg != null && ("DRIVE".equalsIgnoreCase(arrivalLeg.getMode()) || "CHARTER".equalsIgnoreCase(arrivalLeg.getMode())))
+                || (departureLeg != null && ("DRIVE".equalsIgnoreCase(departureLeg.getMode()) || "CHARTER".equalsIgnoreCase(departureLeg.getMode())));
+        if (stop.isScenicAnchor() && isRoadAccess) {
+            return new HotelAnchor(
+                    stop.getDisplayName() + "景区周边",
+                    baseLat,
+                    baseLng,
+                    "自驾直达景区入口，免回主城折返",
+                    "参考价待查询"
+            );
         }
 
         KbCityGuideEntry dbZone = kbEntries.stream()

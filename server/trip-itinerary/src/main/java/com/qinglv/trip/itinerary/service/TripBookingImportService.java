@@ -390,10 +390,10 @@ public class TripBookingImportService {
     private CityStop matchHotelStop(String text, String hotelName, List<CityStop> stops) {
         for (CityStop stop : stops) {
             if (!"VISIT".equalsIgnoreCase(stop.getRole())) continue;
-            String display = stop.getDisplayName();
-            String parent = stripBracketParent(display);
-            String anchor = display.contains("(") ? display.substring(0, display.indexOf('(')).trim() : display;
-            if (text.contains(parent) || hotelName.contains(parent) || text.contains(anchor) || hotelName.contains(anchor)) {
+            String display = stop.getDisplayName() != null ? stop.getDisplayName() : "";
+            String parent = stop.resolvedParentCity();
+            if ((!parent.isBlank() && (text.contains(parent) || hotelName.contains(parent)))
+                    || (!display.isBlank() && (text.contains(display) || hotelName.contains(display)))) {
                 return stop;
             }
         }

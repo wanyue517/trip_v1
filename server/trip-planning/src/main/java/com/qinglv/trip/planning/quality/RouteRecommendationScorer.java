@@ -1,5 +1,6 @@
 package com.qinglv.trip.planning.quality;
 
+import com.qinglv.trip.common.security.SecurityContextHelper;
 import com.qinglv.trip.planning.domain.model.PlanLeg;
 import com.qinglv.trip.planning.domain.model.PlanNode;
 import com.qinglv.trip.planning.domain.model.PlanPayload;
@@ -139,28 +140,28 @@ public class RouteRecommendationScorer {
     }
 
     /**
-     * Learns historical self-drive affinity [0.0 .. 1.0] from recent persisted intent snapshots.
+     * Reads per-user self-drive affinity [0.0 .. 1.0] strictly isolated by user_id from user_preference.
+     * Never bleeds preferences across different users.
      */
     private double computeHistoricalDriveAffinity(TravelIntent intent) {
         if (intent != null && intent.getPreferredModes() != null && intent.getPreferredModes().contains("DRIVE")) {
             return 1.0;
         }
-        try {
-            Integer total = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM (SELECT id FROM intent_snapshot ORDER BY created_at DESC LIMIT 30) t",
-                    Integer.class);
-            if (total == null || total < 3) {
-                return 0.15;
-            }
-            Integer driveCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM (SELECT payload_json FROM intent_snapshot ORDER BY created_at DESC LIMIT 30) t "
-                            + "WHERE t.payload_json LIKE '%\"DRIVE\"%'",
-                    Integer.class);
-            double ratio = (driveCount == null ? 0.0 : driveCount.doubleValue()) / total.doubleValue();
-            return Math.min(1.0, Math.max(0.0, ratio));
-        } catch (Exception ex) {
+        Long userId = SecurityContextHelper.currentUserIdOrNull();
+        if (userId == null) {
             return 0.15;
         }
+        try {
+            Double affinity = jdbcTemplate.queryForObject(
+                    "SELECT drive_affinity FROM user_preference WHERE user_id = ?",
+                    Double.class, userId);
+            if (affinity != null) {
+                return Math.min(1.0, Math.max(0.0, affinity));
+            }
+        } catch (Exception ex) {
+            log.debug("Per-user drive_affinity lookup skipped for user {}: {}", userId, ex.getMessage());
+        }
+        return 0.15;
     }
 
     private Map<String, Set<String>> loadCityTagsForCandidates(List<PlanPayload> candidates, Set<String> primaryDests) {
