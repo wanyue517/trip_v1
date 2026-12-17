@@ -39,9 +39,12 @@ UPDATE kb_city_guide_entry SET is_route_anchor = 1, anchor_name = '云冈石窟'
 UPDATE kb_city_guide_entry SET is_route_anchor = 1, anchor_name = '青木川', latitude = 32.8333, longitude = 105.6167 WHERE title LIKE '%青木川%';
 UPDATE kb_city_guide_entry SET is_route_anchor = 1, anchor_name = '千岛湖', latitude = 29.6042, longitude = 119.0419 WHERE title LIKE '%千岛湖%';
 UPDATE kb_city_guide_entry SET is_route_anchor = 1, anchor_name = '乌镇', latitude = 30.7458, longitude = 120.4861 WHERE title LIKE '%乌镇%';
+UPDATE kb_city_guide_entry SET is_route_anchor = 1, anchor_name = '小西天', latitude = 36.6975, longitude = 110.9286 WHERE title LIKE '%小西天%';
+UPDATE kb_city_guide_entry SET is_route_anchor = 1, anchor_name = '悬空寺', latitude = 39.6594, longitude = 113.7083 WHERE title LIKE '%悬空寺%';
 
--- Part A2: Automatic 4-Dimension Rule for remaining distant high-value POIs
--- (Distance from parent city center >= 40km AND duration_min >= 180 AND base_score >= 82)
+-- Part A2: Complete 4-Channel Chinese Scenic Anchor Rule
+-- Channel 1 (Remote >= 80km, duration >= 120m, score >= 82): covers 小西天, 郎木寺, 若尔盖, 喀纳斯, 莫高窟, etc.
+-- Channel 2 (Mid-range 40-80km, duration >= 180m, score >= 85): covers 华山, 黄山风景区, 平遥古城, 宏村, 乌镇, etc.
 UPDATE kb_city_guide_entry e
 JOIN kb_city_profile c ON c.id = e.city_id
 SET e.is_route_anchor = 1,
@@ -49,15 +52,27 @@ SET e.is_route_anchor = 1,
 WHERE e.enabled = 1
   AND e.is_route_anchor = 0
   AND e.category <> 'HOTEL_ZONE'
+  AND e.poi_type NOT IN ('MUSEUM', 'NIGHT_MARKET', 'FOOD_LANDMARK', 'SHOPPING', 'ANCHOR')
   AND e.latitude IS NOT NULL AND e.longitude IS NOT NULL
   AND c.latitude IS NOT NULL AND c.longitude IS NOT NULL
-  AND e.duration_min >= 180
-  AND e.base_score >= 82
-  AND (6371 * 2 * ASIN(SQRT(
-        POWER(SIN(RADIANS(e.latitude - c.latitude) / 2), 2)
-        + COS(RADIANS(c.latitude)) * COS(RADIANS(e.latitude))
-        * POWER(SIN(RADIANS(e.longitude - c.longitude) / 2), 2)
-      ))) >= 40.0;
+  AND (
+    (
+      e.duration_min >= 120 AND e.base_score >= 82
+      AND (6371 * 2 * ASIN(SQRT(
+            POWER(SIN(RADIANS(e.latitude - c.latitude) / 2), 2)
+            + COS(RADIANS(c.latitude)) * COS(RADIANS(e.latitude))
+            * POWER(SIN(RADIANS(e.longitude - c.longitude) / 2), 2)
+          ))) >= 80.0
+    )
+    OR (
+      e.duration_min >= 180 AND e.base_score >= 85
+      AND (6371 * 2 * ASIN(SQRT(
+            POWER(SIN(RADIANS(e.latitude - c.latitude) / 2), 2)
+            + COS(RADIANS(c.latitude)) * COS(RADIANS(e.latitude))
+            * POWER(SIN(RADIANS(e.longitude - c.longitude) / 2), 2)
+          ))) >= 40.0
+    )
+  );
 
 -- Part B: 20 Flagship DB-Grounded Classic Routes (kb_classic_route)
 REPLACE INTO kb_classic_route

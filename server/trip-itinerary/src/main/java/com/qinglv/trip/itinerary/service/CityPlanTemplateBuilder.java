@@ -112,12 +112,17 @@ public class CityPlanTemplateBuilder {
             int seq = 1;
 
             // 1. START OF DAY
+            int arrivalReadyMinutes = 9 * 60;
             if (isFirstDay && arrivalLeg != null && arrivalLeg.getToStation() != null && !arrivalLeg.getToStation().isBlank()) {
                 int accessMin = arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 30;
                 int accessCost = arrivalLeg.getToAccessCost() != null ? arrivalLeg.getToAccessCost().intValue() : 10;
+                String arrClock = (arrivalLeg.getArrivalTime() != null && !arrivalLeg.getArrivalTime().isBlank())
+                        ? arrivalLeg.getArrivalTime().trim() : "08:30";
+                String carrierTag = (arrivalLeg.getActualCarrierNo() != null && !arrivalLeg.getActualCarrierNo().isBlank())
+                        ? "（" + arrivalLeg.getActualCarrierNo() + "）" : "";
                 PlanItem arriveHub = neutralItem(day, seq++, "REST",
-                        "抵达 " + arrivalLeg.getToStation(),
-                        "08:30", Math.max(20, accessMin), stop);
+                        "抵达 " + arrivalLeg.getToStation() + carrierTag,
+                        arrClock, Math.max(20, accessMin), stop);
                 arriveHub.setPoiType(PoiType.ANCHOR.name());
                 arriveHub.setNotes("进城前往酒店约 " + accessMin + " 分钟，估算 ¥" + accessCost);
                 if (arrivalLeg.getToHubLat() != null && arrivalLeg.getToHubLng() != null) {
@@ -126,7 +131,10 @@ public class CityPlanTemplateBuilder {
                 }
                 items.add(arriveHub);
 
-                PlanItem checkIn = hotelAnchorItem(day, seq++, "入住 " + anchor.name(), "09:15", 30,
+                int arrMinOfDay = parseClockMinutes(arrClock, 8 * 60 + 30);
+                int checkInMin = arrMinOfDay + Math.max(20, accessMin);
+                arrivalReadyMinutes = checkInMin + 30;
+                PlanItem checkIn = hotelAnchorItem(day, seq++, "入住 " + anchor.name(), formatClock(checkInMin), 30,
                         "寄存行李与休整，后续每日由此往返", anchor, stop);
                 items.add(checkIn);
             } else {
@@ -135,12 +143,45 @@ public class CityPlanTemplateBuilder {
                 items.add(hotelAnchorItem(day, seq++, startTitle, "09:00", 15, startNotes, anchor, stop));
             }
 
+            // Compute real departure-hub distance & security buffer for last day (prevents missing flights/trains from remote anchors!)
+            int realDepartAccessMin = 30;
+            int totalDepartBufferMin = 60;
+            double departHubDistKm = 0.0;
+            int latestSightseeingEndMin = 21 * 60;
+            if (isLastDay && departureLeg != null) {
+                int baseAccess = departureLeg.getFromAccessMin() != null ? departureLeg.getFromAccessMin() : 30;
+                if (departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null) {
+                    departHubDistKm = haversineKm(anchor.latitude(), anchor.longitude(),
+                            departureLeg.getFromHubLat(), departureLeg.getFromHubLng());
+                    int roadMin = (int) Math.round(departHubDistKm * 1.18 / 65.0 * 60.0);
+                    realDepartAccessMin = Math.max(baseAccess, roadMin);
+                } else {
+                    realDepartAccessMin = baseAccess;
+                }
+                String dMode = departureLeg.getMode() != null ? departureLeg.getMode().toUpperCase() : "HSR";
+                int securityBuffer = "FLIGHT".equals(dMode) ? 95 : ("DRIVE".equals(dMode) ? 0 : 40);
+                totalDepartBufferMin = realDepartAccessMin + securityBuffer;
+                if (departureLeg.getDepartureTime() != null && !departureLeg.getDepartureTime().isBlank()) {
+                    int depClockMin = parseClockMinutes(departureLeg.getDepartureTime(), 18 * 60);
+                    latestSightseeingEndMin = depClockMin - totalDepartBufferMin;
+                }
+            }
+
             // 2. STAGE 1 (Day-Level): Score & filter POIs for this specific date (weather, holiday, closed_rules, decay)
-            int daySpotQuota = (isFirstDay && arrivalLeg != null && arrivalLeg.getToAccessMin() != null && arrivalLeg.getToAccessMin() >= 50)
+            int daySpotQuota = (isFirstDay && arrivalLeg != null && (arrivalReadyMinutes >= 13 * 60 || (arrivalLeg.getToAccessMin() != null && arrivalLeg.getToAccessMin() >= 50)))
                     ? Math.max(1, spotsPerDay - 1)
                     : spotsPerDay;
-            if (isLastDay && departureLeg != null && daySpotQuota > 2) {
-                daySpotQuota = 2;
+            if (isFirstDay && arrivalReadyMinutes >= 17 * 60) {
+                daySpotQuota = 1;
+            }
+            if (isLastDay && departureLeg != null) {
+                if (latestSightseeingEndMin <= 11 * 60) {
+                    daySpotQuota = 0; // Early morning flight/train -> go straight to station/airport!
+                } else if (totalDepartBufferMin >= 180 || departHubDistKm >= 80.0 || latestSightseeingEndMin <= 14 * 60) {
+                    daySpotQuota = 1;
+                } else if (daySpotQuota > 2) {
+                    daySpotQuota = 2;
+                }
             }
 
             PlanningContext dayCtx = scoringEngine.buildDayContext(cityId, dayDate, Set.of());
@@ -209,13 +250,25 @@ public class CityPlanTemplateBuilder {
 
             // 4. END OF DAY
             if (isLastDay && departureLeg != null && departureLeg.getFromStation() != null && !departureLeg.getFromStation().isBlank()) {
-                int accessMin = departureLeg.getFromAccessMin() != null ? departureLeg.getFromAccessMin() : 30;
                 int accessCost = departureLeg.getFromAccessCost() != null ? departureLeg.getFromAccessCost().intValue() : 10;
+                String departStartClock = (departureLeg.getDepartureTime() != null && !departureLeg.getDepartureTime().isBlank())
+                        ? formatClock(Math.max(6 * 60, parseClockMinutes(departureLeg.getDepartureTime(), 18 * 60) - totalDepartBufferMin))
+                        : (totalDepartBufferMin >= 180 ? "14:00" : "17:00");
+                String carrierTag = (departureLeg.getActualCarrierNo() != null && !departureLeg.getActualCarrierNo().isBlank())
+                        ? "（" + departureLeg.getActualCarrierNo()
+                        + (departureLeg.getDepartureTime() != null ? " " + departureLeg.getDepartureTime() + "发" : "") + "）"
+                        : "";
                 PlanItem hubDepart = neutralItem(day, seq, "REST",
-                        "前往 " + departureLeg.getFromStation(),
-                        "17:30", Math.max(30, accessMin), stop);
+                        "前往 " + departureLeg.getFromStation() + carrierTag,
+                        departStartClock, Math.max(30, realDepartAccessMin), stop);
                 hubDepart.setPoiType(PoiType.ANCHOR.name());
-                hubDepart.setNotes("前往枢纽出发，市内约 " + accessMin + " 分钟，估算 ¥" + accessCost);
+                String distNote = departHubDistKm >= 40.0
+                        ? String.format("距枢纽约 %.0f 公里，需预留约 %d 分钟（含路程与候车安检）", departHubDistKm, totalDepartBufferMin)
+                        : String.format("前往枢纽出发，市内约 %d 分钟，估算 ¥%d", realDepartAccessMin, accessCost);
+                if ("FLIGHT".equalsIgnoreCase(departureLeg.getMode()) && departHubDistKm >= 100.0) {
+                    distNote += "；机场距离较远，建议前一晚入住机场所在主城";
+                }
+                hubDepart.setNotes(distNote);
                 if (departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null) {
                     hubDepart.setLatitude(departureLeg.getFromHubLat());
                     hubDepart.setLongitude(departureLeg.getFromHubLng());
@@ -229,6 +282,31 @@ public class CityPlanTemplateBuilder {
             drafts.add(new DayDraft(day, items));
         }
         return drafts;
+    }
+
+    private int parseClockMinutes(String clock, int fallbackMin) {
+        if (clock == null || !clock.contains(":")) return fallbackMin;
+        try {
+            String[] p = clock.trim().split(":");
+            return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]);
+        } catch (Exception ex) {
+            return fallbackMin;
+        }
+    }
+
+    private String formatClock(int totalMinutes) {
+        int clamped = Math.max(0, Math.min(23 * 60 + 55, totalMinutes));
+        return String.format("%02d:%02d", clamped / 60, clamped % 60);
+    }
+
+    private double haversineKm(double lat1, double lon1, double lat2, double lon2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     private Map<TimeSlotDef, KbCityGuideEntry> assignOptimalSlots(List<KbCityGuideEntry> pois,

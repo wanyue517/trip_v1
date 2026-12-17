@@ -71,8 +71,9 @@ public class CityPlanService {
         clearExistingCityPlan(ctx.version.getId(), ctx.stop.getNodeKey());
 
         List<String> highlights = parseHighlights(ctx.stop.getHighlightsJson());
+        String lookupCityName = extractParentCity(ctx.stop.getDisplayName());
         List<KbCityGuideEntry> kbEntries = knowledgeBaseService.findEnabledByCity(
-                ctx.stop.getCityCode(), ctx.stop.getDisplayName());
+                ctx.stop.getCityCode(), lookupCityName);
         LocalDate arrival = resolveArrivalDate(ctx.trip, ctx.allStops, ctx.stop);
         String normalizedPace = pace == null || pace.isBlank() ? "MODERATE" : pace.trim().toUpperCase();
 
@@ -426,6 +427,21 @@ public class CityPlanService {
         }
         requireDayPlan(versionId, item.getDayPlanId());
         return item;
+    }
+
+    private String extractParentCity(String displayName) {
+        if (displayName == null) return "";
+        int lp = displayName.indexOf('(');
+        int rp = displayName.lastIndexOf(')');
+        if (lp > 0 && rp > lp) {
+            return displayName.substring(lp + 1, rp).trim();
+        }
+        int clp = displayName.indexOf('（');
+        int crp = displayName.lastIndexOf('）');
+        if (clp > 0 && crp > clp) {
+            return displayName.substring(clp + 1, crp).trim();
+        }
+        return displayName.trim();
     }
 
     private List<String> parseHighlights(String json) {

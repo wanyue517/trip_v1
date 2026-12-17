@@ -214,6 +214,7 @@ public struct TripDetailView: View {
     @State private var showRecapSheet = false
     @State private var showEditSheet = false
     @State private var showEditStopsSheet = false
+    @State private var showBookingImportSheet = false
     @State private var showDeleteConfirm = false
     @State private var navigateToTravelMode = false
     @State private var isStartingTrip = false
@@ -235,6 +236,11 @@ public struct TripDetailView: View {
             VStack(spacing: 0) {
                 AppPageHeader(title: "行程总览", onBack: { dismiss() }) {
                     Menu {
+                        Button {
+                            showBookingImportSheet = true
+                        } label: {
+                            Label("导入车票/酒店", systemImage: "doc.viewfinder")
+                        }
                         Button {
                             showEditSheet = true
                         } label: {
@@ -358,6 +364,16 @@ public struct TripDetailView: View {
             TripRecapSheet(trip: trip)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showBookingImportSheet) {
+            BookingImportView(trip: trip) {
+                Task {
+                    await appState.refreshTrips()
+                    if let updated = appState.trips.first(where: { $0.tripId == trip.tripId }) {
+                        trip = updated
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $showEditSheet) {
             EditTripSheet(trip: trip) { updated in
                 trip = updated

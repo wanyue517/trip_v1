@@ -7,6 +7,7 @@ public struct CityGuideView: View {
     @State private var viewModel: CityGuideViewModel
     @State private var showAddSheet = false
     @State private var showHotelSheet = false
+    @State private var showBookingImportSheet = false
     @State private var actionSheetItem: (item: PlanItem, isFirst: Bool, isLast: Bool)?
     @State private var swapTargetItem: PlanItem?
     @State private var feedbackItem: PlanItem?
@@ -46,6 +47,11 @@ public struct CityGuideView: View {
                             showAddSheet = true
                         } label: {
                             Label("添加行程项", systemImage: "plus.circle")
+                        }
+                        Button {
+                            showBookingImportSheet = true
+                        } label: {
+                            Label("导入车票/酒店", systemImage: "doc.viewfinder")
                         }
                         Button {
                             showHotelSheet = true
@@ -179,6 +185,11 @@ public struct CityGuideView: View {
                 }
             }
             .compactFormSheet(height: 400)
+        }
+        .sheet(isPresented: $showBookingImportSheet) {
+            BookingImportView(trip: viewModel.trip) {
+                Task { await viewModel.regenerate(pace: viewModel.selectedPace, appState: appState) }
+            }
         }
         .sheet(isPresented: $showHotelSheet) {
             SetCustomHotelSheet(cityName: viewModel.stop.displayName) { name, lat, lng in

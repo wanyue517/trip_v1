@@ -380,6 +380,25 @@ public final class APIClient {
         try await requestVoid(path: "/api/v1/trips/\(tripId)/hotels/\(hotelId)", method: "DELETE")
     }
 
+    public func parseBookingBatch(tripId: String, items: [BookingBatchItemInput]) async throws -> BookingBatchParseResponse {
+        let payload: [[String: Any]] = items.map { ["imageIndex": $0.imageIndex, "ocrText": $0.ocrText] }
+        return try await request(
+            path: "/api/v1/trips/\(tripId)/bookings/parse-batch",
+            method: "POST",
+            body: ["items": payload]
+        )
+    }
+
+    public func confirmBookingImport(tripId: String, cards: [ParsedBookingCardDTO]) async throws -> BookingConfirmResponse {
+        let encoded = try JSONEncoder().encode(cards)
+        let cardsObj = (try JSONSerialization.jsonObject(with: encoded) as? [[String: Any]]) ?? []
+        return try await request(
+            path: "/api/v1/trips/\(tripId)/bookings/confirm",
+            method: "POST",
+            body: ["cards": cardsObj]
+        )
+    }
+
     public func listTrips() async throws -> [TripDetail] {
         try await request(path: "/api/v1/trips", method: "GET")
     }
