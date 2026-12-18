@@ -77,6 +77,11 @@ public struct AIChatView: View {
                     Task { await vm.resumeIfGenerating() }
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .onChange(of: vm.messages.last?.content.count ?? 0) { _, _ in
+                    if vm.streamingMessageId != nil, let lastId = vm.messages.last?.id {
+                        proxy.scrollTo(lastId, anchor: .bottom)
+                    }
+                }
                 .onChange(of: vm.messages.last?.id) { _, _ in
                     if let last = vm.messages.last {
                         let hasPlans = last.blocks.contains {

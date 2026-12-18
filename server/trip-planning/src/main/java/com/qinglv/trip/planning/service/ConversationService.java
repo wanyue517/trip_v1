@@ -175,9 +175,7 @@ public class ConversationService {
                     skipIntentParsing ? "IntentParseService.skippedForQa" : "IntentParseService.parseAndMerge",
                     displayContent, jsonCodec.toJson(merged), "OK", parseMs);
 
-            if (!isCasualGreeting(merged, request)
-                    && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()
-                    && (merged.getOrigin() == null || merged.getOrigin().isBlank())
+            if ((merged.getOrigin() == null || merged.getOrigin().isBlank())
                     && request.getCurrentCity() != null && !request.getCurrentCity().isBlank()) {
                 intentParseService.applyDefaultOriginFromLocation(merged, request.getCurrentCity());
                 AiTraceContext.recordSpan("TOOL_CALL", "ApplyGpsDefaultOrigin", request.getCurrentCity(),

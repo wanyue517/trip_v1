@@ -345,22 +345,18 @@ public final class APIClient {
         }
 
         for try await line in bytes.lines {
-            if line.isEmpty {
-                if !dataLines.isEmpty {
-                    let raw = dataLines.joined(separator: "\n")
-                    try await dispatchFrame(currentEvent, raw)
-                    dataLines.removeAll()
-                }
-                currentEvent = "message"
-            } else if line.hasPrefix("event:") {
+            if line.hasPrefix("event:") {
                 currentEvent = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
             } else if line.hasPrefix("data:") {
-                dataLines.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+                // Dispatch immediately on every `data:` line!
+                // Note: URLSession.AsyncBytes.lines skips blank lines on iOS 17/18, so waiting for `line.isEmpty`
+                // buffers all frames until stream EOF and breaks live token streaming.
+                let raw = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                if !raw.isEmpty {
+                    try await dispatchFrame(currentEvent, raw)
+                }
+                currentEvent = "message"
             }
-        }
-        if !dataLines.isEmpty {
-            let raw = dataLines.joined(separator: "\n")
-            try await dispatchFrame(currentEvent, raw)
         }
         if let finalResponse {
             return finalResponse
@@ -425,21 +421,16 @@ public final class APIClient {
         }
 
         for try await line in bytes.lines {
-            if line.isEmpty {
-                if !dataLines.isEmpty {
-                    await dispatchFrame(currentEvent, dataLines.joined(separator: "\n"))
-                    dataLines.removeAll()
+            if line.hasPrefix("event:") {
+                currentEvent = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                let raw = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                if !raw.isEmpty {
+                    await dispatchFrame(currentEvent, raw)
                 }
                 currentEvent = "message"
                 if isIdle { break }
-            } else if line.hasPrefix("event:") {
-                currentEvent = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
-            } else if line.hasPrefix("data:") {
-                dataLines.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
             }
-        }
-        if !dataLines.isEmpty && !isIdle {
-            await dispatchFrame(currentEvent, dataLines.joined(separator: "\n"))
         }
         return finalResponse
     }
@@ -529,27 +520,15 @@ public final class APIClient {
         var currentEvent = "message"
         var dataLines: [String] = []
         for try await line in bytes.lines {
-            if line.isEmpty {
-                if !dataLines.isEmpty {
-                    let raw = dataLines.joined(separator: "\n")
-                    if let d = raw.data(using: .utf8),
-                       let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-                        await onEvent(currentEvent, obj)
-                    }
-                    dataLines.removeAll()
-                }
-                currentEvent = "message"
-            } else if line.hasPrefix("event:") {
+            if line.hasPrefix("event:") {
                 currentEvent = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
             } else if line.hasPrefix("data:") {
-                dataLines.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
-            }
-        }
-        if !dataLines.isEmpty {
-            let raw = dataLines.joined(separator: "\n")
-            if let d = raw.data(using: .utf8),
-               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-                await onEvent(currentEvent, obj)
+                let raw = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                if let d = raw.data(using: .utf8),
+                   let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                    await onEvent(currentEvent, obj)
+                }
+                currentEvent = "message"
             }
         }
     }

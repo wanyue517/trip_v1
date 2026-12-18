@@ -114,6 +114,11 @@ public class AgentMessageBuilder {
                                                   String directFallbackAnswer,
                                                   List<Map<String, String>> customSuggestions) {
         boolean hasFacts = groundedFacts != null && !groundedFacts.isBlank();
+        String knownOrigin = (intent != null && intent.getOrigin() != null && !intent.getOrigin().isBlank())
+                ? intent.getOrigin() : null;
+        String originRule = knownOrigin != null
+                ? "5) 系统已通过定位明确知晓用户出发地为「" + knownOrigin + "」，回答时默认按此出发地给出参考，严禁再反问用户「从哪个城市出发」或「你在哪出发」。\n"
+                : "";
         String systemPrompt = hasFacts
                 ? """
                   你是轻旅AI旅行顾问，像真实懂旅行的朋友一样自然、清晰地交流。
@@ -121,14 +126,14 @@ public class AgentMessageBuilder {
                   2) 严禁在回复中出现「数据库」「实测数据」「库内」「缓存」「系统字段」「评分/权重」等任何技术或开发术语；
                   3) 严禁编造具体实时余票、精准车次或当天临时闭馆时间；若某项实时动态信息未查到，自然提醒「以官方当天公告/实时票务为准」即可；
                   4) 对于稳定的地理与旅行常识（如气候特征、穿衣装备、美食特色），可自然补充实用建议。回复简洁清晰（不超过260字）。
-                  """
+                  """ + originRule
                 : """
                   你是轻旅AI旅行伙伴，像真实懂旅行的朋友一样自然交流。
                   请用友好、简洁、实用的中文直接回答用户的旅行问题（不超过200字）。
                   严禁提及「数据库」「实测数据」「库内」「缓存」等技术术语；不要编造具体实时车次或精准票价，稳定地理与旅行常识可直接给出实用参考。
-                  """;
+                  """ + originRule;
         String userPrompt = "最近对话：\n" + String.join("\n", recentHistory)
-                + "\n当前行程背景：出发地=" + intent.getOrigin()
+                + "\n当前行程背景：出发地=" + (knownOrigin != null ? knownOrigin : "未指定")
                 + "，目的地=" + intent.getMustVisit()
                 + "，天数=" + intent.getDays()
                 + (hasFacts ? ("\n\n【参考资料】\n" + groundedFacts) : "")
