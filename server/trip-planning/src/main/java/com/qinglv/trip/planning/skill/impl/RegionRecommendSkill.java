@@ -117,6 +117,7 @@ public class RegionRecommendSkill implements AgentSkill {
         Map<Long, CityPoiHeatMapper.ScenicAnchorRow> topAnchorByCityId = loadTopAnchorByCityId();
 
         // 1. Resolve Geographic Candidate Set S_geo
+        com.qinglv.trip.planning.service.ChatStreamContext.emitStatus("正在筛选顺路路线…");
         List<KbCityProfile> geoCities = resolveGeoCities(region, queryText);
         List<KbCityProfile> filteredGeoCities = filterCities(geoCities, normOrigin, excludedCities);
 

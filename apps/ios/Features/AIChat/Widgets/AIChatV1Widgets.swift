@@ -65,161 +65,203 @@ public struct AnimatedVoiceRecordingCard: View {
     }
 }
 
-// MARK: - 2. Live AI Thinking Indicator (shown immediately while awaiting LLM / workflow)
+// MARK: - 2. Unified Live Status Strip (Thinking / Searching / Streaming)
 public struct AiThinkingStatusView: View {
     public let statusText: String
 
-    public init(statusText: String = "正在理解你的想法…") {
+    public init(statusText: String = "思考中…") {
         self.statusText = statusText
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(AppColor.lavenderContainer)
-                        .frame(width: 28, height: 28)
-                    Image(systemName: "sparkle")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(AppColor.onLavenderContainer)
-                }
-                Text("轻旅 AI")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppColor.textSecondary)
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(AppColor.lavenderContainer)
+                    .frame(width: 28, height: 28)
+                Image(systemName: "sparkle")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(AppColor.onLavenderContainer)
             }
 
-            HStack(spacing: 10) {
-                TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                    HStack(spacing: 4) {
-                        ForEach(0..<3, id: \.self) { idx in
-                            let phase = sin(t * 5.0 - Double(idx) * 0.9)
-                            Circle()
-                                .fill(AppColor.onLavenderContainer.opacity(0.45 + 0.5 * max(0, phase)))
-                                .frame(width: 7, height: 7)
-                                .scaleEffect(0.85 + 0.25 * max(0, phase))
-                        }
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 3.5) {
+                    ForEach(0..<3, id: \.self) { idx in
+                        let phase = sin(t * 5.0 - Double(idx) * 0.9)
+                        Circle()
+                            .fill(AppColor.onLavenderContainer.opacity(0.4 + 0.55 * max(0, phase)))
+                            .frame(width: 6, height: 6)
+                            .scaleEffect(0.85 + 0.22 * max(0, phase))
                     }
                 }
-
-                Text(statusText)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(AppColor.textPrimary)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AppColor.borderSubtle, lineWidth: 1)
-            )
+
+            Text(statusText)
+                .font(AppFont.bodyMd.weight(.medium))
+                .foregroundStyle(AppColor.textPrimary)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(AppColor.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
+        )
+        .shadow(color: AppColor.shadowCard, radius: 8, x: 0, y: 3)
     }
 }
 
-// MARK: - 3. 4-Stage Workflow Generating Card (`08-generating.png`)
+// MARK: - 3. Unified Live Progress Strip for Multi-Stage Planning Jobs
 public struct AiGeneratingWorkflowCard: View {
     public let currentStage: String
     public let message: String
     public let stages: [PlanningStageItem]
 
-    private let brandDark = AppColor.primary
-    private let purpleAccent = AppColor.onLavenderContainer
-    private let inkPrimary = AppColor.textPrimary
-    private let inkMuted = AppColor.textSecondary
+    @State private var isExpanded = false
 
-    private var resolvedRows: [(title: String, state: String)] {
-        if !stages.isEmpty {
-            let curIdx = stages.firstIndex(where: { $0.code == currentStage }) ?? max(0, stages.count - 1)
-            return stages.enumerated().map { idx, item in
-                if idx < curIdx { return (item.label, "DONE") }
-                if idx == curIdx { return (item.label, "ACTIVE") }
-                return (item.label, "PENDING")
-            }
-        }
-        let defaults = [
-            ("PARSE_INTENT", "整理旅行目的地"),
-            ("VERIFY_LOCATIONS", "核实城市与交通枢纽"),
-            ("QUERY_TRANSPORT", "比较城市间交通方式"),
-            ("COMPUTE_ROUTES", "组合适合你的旅行路线"),
-            ("ESTIMATE_BUDGET", "估算旅行费用")
+    private var normalizedStages: [PlanningStageItem] {
+        if !stages.isEmpty { return stages }
+        return [
+            PlanningStageItem(code: "PARSE_INTENT", label: "解析需求"),
+            PlanningStageItem(code: "VERIFY_PLACES", label: "核实地点"),
+            PlanningStageItem(code: "QUERY_TRANSPORT", label: "查询交通"),
+            PlanningStageItem(code: "OPTIMIZE_ROUTES", label: "计算顺路方案"),
+            PlanningStageItem(code: "BUILD_CANDIDATES", label: "整理推荐卡片")
         ]
-        let curIdx = defaults.firstIndex(where: { $0.0 == currentStage }) ?? 1
-        return defaults.enumerated().map { idx, item in
-            if idx < curIdx { return (item.1, "DONE") }
-            if idx == curIdx { return (item.1, "ACTIVE") }
-            return (item.1, "PENDING")
+    }
+
+    private var activeIndex: Int {
+        let list = normalizedStages
+        if let exact = list.firstIndex(where: { $0.code == currentStage }) {
+            return exact
         }
+        switch currentStage {
+        case "PARSE_INTENT": return 0
+        case "VERIFY_PLACES", "VERIFY_LOCATIONS": return min(1, list.count - 1)
+        case "QUERY_TRANSPORT": return min(2, list.count - 1)
+        case "OPTIMIZE_ROUTES", "COMPUTE_ROUTES": return min(3, list.count - 1)
+        case "BUILD_CANDIDATES", "ESTIMATE_BUDGET", "DONE", "SUCCEEDED": return max(0, list.count - 1)
+        default: return 0
+        }
+    }
+
+    private var activeTitle: String {
+        let list = normalizedStages
+        guard !list.isEmpty else { return "处理中…" }
+        let label = list[activeIndex].label
+        if !message.isEmpty && message.count <= 22 {
+            return message
+        }
+        return "正在\(label)…"
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            TravelIllustrationView(scene: .train)
-                .frame(height: 82)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(AppColor.lavenderContainer)
-                        .frame(width: 32, height: 32)
-                    Image(systemName: "sparkle")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(purpleAccent)
-                }
-                Text("正在为你规划旅程")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(inkPrimary)
-            }
+        let list = normalizedStages
+        let cur = activeIndex
 
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(resolvedRows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 12) {
-                        stageIcon(state: row.state)
-                        Text(row.title)
-                            .font(.system(size: 15, weight: row.state == "ACTIVE" ? .semibold : .regular))
-                            .foregroundStyle(
-                                row.state == "ACTIVE"
-                                    ? purpleAccent
-                                    : (row.state == "DONE" ? inkPrimary : inkMuted)
-                            )
-                        Spacer()
-                        if row.state == "ACTIVE" {
-                            Text("进行中")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(purpleAccent)
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .fill(AppColor.lavenderContainer)
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(AppColor.onLavenderContainer)
+                    }
+
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(AppColor.onLavenderContainer)
+
+                    Text(activeTitle)
+                        .font(AppFont.bodyMd.weight(.medium))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Text("\(min(cur + 1, list.count))/\(list.count)")
+                        .font(AppFont.captionBold)
+                        .foregroundStyle(AppColor.onLavenderContainer)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(AppColor.lavenderContainer)
+                        .clipShape(Capsule())
+
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AppColor.textTertiary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            // Sleek segmented progress bar synced to exact backend stage
+            HStack(spacing: 4) {
+                ForEach(0..<list.count, id: \.self) { idx in
+                    Capsule()
+                        .fill(
+                            idx < cur
+                                ? AppColor.primary
+                                : (idx == cur ? AppColor.onLavenderContainer : AppColor.bgSoft)
+                        )
+                        .frame(height: 4)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: cur)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(list.enumerated()), id: \.offset) { idx, item in
+                        HStack(spacing: 8) {
+                            if idx < cur {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(AppColor.primary)
+                            } else if idx == cur {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(AppColor.onLavenderContainer)
+                                    .frame(width: 14, height: 14)
+                            } else {
+                                Circle()
+                                    .stroke(AppColor.borderSubtle, lineWidth: 1.2)
+                                    .frame(width: 13, height: 13)
+                            }
+                            Text(item.label)
+                                .font(AppFont.bodySm.weight(idx == cur ? .semibold : .regular))
+                                .foregroundStyle(
+                                    idx == cur
+                                        ? AppColor.onLavenderContainer
+                                        : (idx < cur ? AppColor.textPrimary : AppColor.textTertiary)
+                                )
+                            Spacer()
                         }
                     }
                 }
+                .padding(.top, 2)
             }
         }
-        .padding(18)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(AppColor.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
                 .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
-    }
-
-    @ViewBuilder
-    private func stageIcon(state: String) -> some View {
-        switch state {
-        case "DONE":
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(brandDark)
-        case "ACTIVE":
-            ProgressView()
-                .tint(purpleAccent)
-                .frame(width: 22, height: 22)
-        default:
-            Circle()
-                .stroke(AppColor.borderSubtle, lineWidth: 1.5)
-                .frame(width: 20, height: 20)
-                .padding(1)
-        }
+        .shadow(color: AppColor.shadowCard, radius: 8, x: 0, y: 3)
     }
 }
 

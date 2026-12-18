@@ -10,7 +10,7 @@ public final class AIChatViewModel {
     public var messages: [AgentMessageItem] = []
     public var inputText: String = ""
     public var isSending: Bool = false
-    public var streamingStatusText: String = "正在思考…"
+    public var streamingStatusText: String = "思考中…"
     public var streamingMessageId: String? = nil
     public var latestPlans: [PlanCandidate] = []
     public var anchoredPlan: (index: Int, plan: PlanCandidate)? = nil
@@ -314,7 +314,7 @@ public final class AIChatViewModel {
                 }
                 if let cid = conversationId {
                     let liveCity = appState.currentCity.isEmpty ? nil : appState.currentCity
-                    streamingStatusText = "正在思考…"
+                    streamingStatusText = "思考中…"
                     streamingMessageId = nil
                     let tempStreamId = "stream_\(UUID().uuidString.prefix(8))"
                     var streamedText = ""

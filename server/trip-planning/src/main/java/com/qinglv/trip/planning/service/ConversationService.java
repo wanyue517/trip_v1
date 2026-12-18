@@ -163,6 +163,9 @@ public class ConversationService {
             }
 
             long parseT0 = System.nanoTime();
+            if (!skipIntentParsing) {
+                ChatStreamContext.emitStatus("正在理解需求…");
+            }
             TravelIntent merged = skipIntentParsing
                     ? (prevIntent != null ? prevIntent : TravelIntent.builder().build())
                     : intentParseService.parseAndMerge(
