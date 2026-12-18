@@ -20,6 +20,8 @@ import SchedulerView from '@/views/SchedulerView.vue'
 import ProposalReviewView from '@/views/ProposalReviewView.vue'
 import ClassicRoutesView from '@/views/ClassicRoutesView.vue'
 import ErrorLogsView from '@/views/ErrorLogsView.vue'
+import StorageConfigView from '@/views/StorageConfigView.vue'
+import SocialModerationView from '@/views/SocialModerationView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -40,6 +42,8 @@ export const router = createRouter({
     { path: '/feedback', name: 'feedback', component: FeedbackView, meta: { title: '用户纠错', group: '运营与风控' } },
     { path: '/proposals', name: 'proposals', component: ProposalReviewView, meta: { title: '变更 Diff 审核', group: '自动化与审核' } },
     { path: '/scheduler', name: 'scheduler', component: SchedulerView, meta: { title: '定时任务调度', group: '自动化与审核' } },
+    { path: '/storage', name: 'storage', component: StorageConfigView, meta: { title: '资源存储配置', group: '自动化与审核' } },
+    { path: '/social', name: 'social', component: SocialModerationView, meta: { title: '社区动态与举报', group: '自动化与审核' } },
     { path: '/ai-traces', name: 'ai-traces', component: AiTracesView, meta: { title: 'AI 问答追踪', group: 'AI 引擎管理' } },
     { path: '/error-logs', name: 'error-logs', component: ErrorLogsView, meta: { title: '错误监控', group: 'AI 引擎管理' } },
     { path: '/skills', name: 'skills', component: SkillsView, meta: { title: 'AI 技能', group: 'AI 引擎管理' } },

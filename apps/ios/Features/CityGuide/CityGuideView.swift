@@ -8,6 +8,8 @@ public struct CityGuideView: View {
     @State private var showAddSheet = false
     @State private var showHotelSheet = false
     @State private var showBookingImportSheet = false
+    @State private var showMomentComposer = false
+    @State private var momentsRefreshToken = 0
     @State private var actionSheetItem: (item: PlanItem, isFirst: Bool, isLast: Bool)?
     @State private var swapTargetItem: PlanItem?
     @State private var feedbackItem: PlanItem?
@@ -109,14 +111,54 @@ public struct CityGuideView: View {
                                 dayMapPreview(day: day)
                                 timelineSection(day: day)
                             }
-                            hotelZonesSection(zones: guide.hotelZones)
+                            CityMomentsSection(
+                                cityName: viewModel.stop.primaryTitle,
+                                refreshToken: momentsRefreshToken
+                            )
                         }
                     }
                     .padding(.horizontal, AppSpacing.pageMargin)
                     .padding(.top, AppSpacing.xs)
-                    .padding(.bottom, 64)
+                    .padding(.bottom, 96)
                 }
             }
+
+            // Bottom-Right Floating '+' Moment Composer FAB
+            VStack {
+                Spacer()
+                HStack {
+                    Spacer()
+                    Button {
+                        showMomentComposer = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 52, height: 52)
+                            .background(AppColor.primary)
+                            .clipShape(Circle())
+                            .shadow(color: AppColor.primary.opacity(0.35), radius: 10, x: 0, y: 5)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 22)
+                }
+            }
+        }
+        .sheet(isPresented: $showMomentComposer) {
+            let pois = (viewModel.guide?.days ?? [])
+                .flatMap(\.items)
+                .filter { !isLockedTransitHub($0) && !isHotelTimelineItem($0) }
+                .map(\.title)
+            let uniquePois = Array(NSOrderedSet(array: pois)) as? [String] ?? pois
+            MomentComposerView(
+                tripId: viewModel.trip.id,
+                cityName: viewModel.stop.primaryTitle,
+                availablePois: uniquePois
+            ) { _ in
+                momentsRefreshToken += 1
+            }
+            .environment(appState)
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {
@@ -436,7 +478,24 @@ public struct CityGuideView: View {
         }
     }
 
+    private func isLockedTransitHub(_ item: PlanItem) -> Bool {
+        let upper = item.type.uppercased()
+        if upper == "TRANSIT" { return true }
+        let t = item.title
+        let mentionsHub = t.contains("站") || t.contains("机场") || t.contains("枢纽")
+        return mentionsHub && (t.hasPrefix("抵达") || t.hasPrefix("到达") || t.hasPrefix("离开") || t.hasPrefix("前往") || t.contains("返程") || t.contains("离城"))
+    }
+
+    private func isHotelTimelineItem(_ item: PlanItem) -> Bool {
+        let upper = item.type.uppercased()
+        if upper == "HOTEL" { return true }
+        let t = item.title
+        return t.contains("酒店") || t.contains("入住") || t.contains("放行李") || t.contains("住宿")
+    }
+
     private func planItemCard(item: PlanItem, isFirst: Bool, isLast: Bool) -> some View {
+        let lockedHub = isLockedTransitHub(item)
+        let hotelCard = isHotelTimelineItem(item)
         let thumbScene = TravelIllustrationScene.resolveForPlanItem(
             type: item.type,
             title: item.title,
@@ -449,7 +508,7 @@ public struct CityGuideView: View {
                         .font(AppFont.monoMd)
                         .foregroundStyle(AppColor.primary)
                     AppTag(poiTypeDisplayLabel(item), tone: typeTone(item.type))
-                    if item.locked {
+                    if item.locked || lockedHub {
                         AppTag("已锁定", icon: "lock.fill", tone: .warning)
                     }
                     Spacer()
@@ -528,24 +587,43 @@ public struct CityGuideView: View {
 
                     Spacer()
 
-                    Button {
-                        actionSheetItem = (item, isFirst, isLast)
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text("更多")
+                    if hotelCard {
+                        Button {
+                            showHotelSheet = true
+                        } label: {
+                            Label("我的酒店", systemImage: "bed.double")
                                 .font(AppFont.captionBold)
-                            Image(systemName: "chevron.right")
-                                .font(AppFont.micro)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .foregroundStyle(AppColor.primary)
+                                .padding(.horizontal, 11)
+                                .frame(height: 32)
+                                .background(AppColor.primaryContainer)
+                                .clipShape(Capsule())
                         }
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .foregroundStyle(AppColor.textSecondary)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(AppColor.bgSoft)
-                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+
+                    if !lockedHub {
+                        Button {
+                            actionSheetItem = (item, isFirst, isLast)
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text("更多")
+                                    .font(AppFont.captionBold)
+                                Image(systemName: "chevron.right")
+                                    .font(AppFont.micro)
+                            }
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(AppColor.bgSoft)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }

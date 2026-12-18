@@ -16,6 +16,8 @@ import {
   FlagOutlined,
   AuditOutlined,
   ClockCircleOutlined,
+  CloudServerOutlined,
+  CommentOutlined,
   MonitorOutlined,
   BugOutlined,
   ApiOutlined,
@@ -74,7 +76,9 @@ const menuItems: ItemType[] = [
     label: '自动化与审核',
     children: [
       { key: '/proposals', icon: () => h(AuditOutlined), label: '变更 Diff 审核' },
-      { key: '/scheduler', icon: () => h(ClockCircleOutlined), label: '定时任务调度' }
+      { key: '/scheduler', icon: () => h(ClockCircleOutlined), label: '定时任务调度' },
+      { key: '/storage', icon: () => h(CloudServerOutlined), label: '资源存储配置' },
+      { key: '/social', icon: () => h(CommentOutlined), label: '社区动态与举报' }
     ]
   },
   {

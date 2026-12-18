@@ -557,11 +557,12 @@ public struct TripDetailView: View {
 
     @ViewBuilder
     private var tripTimelineSection: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(trip.stops.enumerated()), id: \.element.id) { idx, stop in
                 stopTimelineRow(idx: idx, stop: stop)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -594,83 +595,52 @@ public struct TripDetailView: View {
                     }
                     .padding(.vertical, 2)
                 } else {
-                    AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
-                        HStack(alignment: .center, spacing: 12) {
-                            TravelIllustrationView(
-                                scene: TravelIllustrationScene.resolveForCity(stop.parentCityName ?? stop.primaryTitle),
-                                remoteURL: stop.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
-                            )
-                                .frame(width: 92, height: 74)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                    NavigationLink {
+                        CityGuideView(trip: trip, stop: stop)
+                    } label: {
+                        AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
+                            HStack(alignment: .center, spacing: 12) {
+                                TravelIllustrationView(
+                                    scene: TravelIllustrationScene.resolveForCity(stop.parentCityName ?? stop.primaryTitle),
+                                    remoteURL: stop.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+                                )
+                                    .frame(width: 92, height: 74)
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
 
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Text(stop.primaryTitle)
-                                        .font(AppFont.titleLg)
-                                        .foregroundStyle(AppColor.textPrimary)
-                                        .lineLimit(1)
-                                    if stop.stayNights > 0 {
-                                        AppTag("住\(stop.stayNights)晚", tone: .secondary)
-                                    }
-                                }
-
-                                if let cityLabel = stop.anchorCityLabel {
-                                    Text(cityLabel)
-                                        .font(AppFont.caption)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .lineLimit(1)
-                                }
-
-                                if let highlights = stop.highlights, !highlights.isEmpty {
-                                    Text(highlights.prefix(3).joined(separator: " · "))
-                                        .font(AppFont.caption)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .lineLimit(1)
-                                }
-
-                                HStack(spacing: 8) {
-                                    NavigationLink {
-                                        CityGuideView(trip: trip, stop: stop)
-                                    } label: {
-                                        Label("每日攻略", systemImage: "list.bullet.rectangle.portrait")
-                                            .font(AppFont.captionBold)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Text(stop.primaryTitle)
+                                            .font(AppFont.titleLg)
                                             .foregroundStyle(AppColor.textPrimary)
-                                            .padding(.horizontal, 11)
-                                            .frame(height: 30)
-                                            .background(AppColor.bgSoft)
-                                            .clipShape(Capsule())
-                                    }
-                                    .buttonStyle(.plain)
-
-                                    NavigationLink {
-                                        InAppNavigationView(
-                                            destinationName: navTarget.name,
-                                            destinationCoordinate: CLLocationCoordinate2D(latitude: navTarget.latitude, longitude: navTarget.longitude),
-                                            subtitle: navTarget.subtitle
-                                        )
-                                    } label: {
-                                        Label("导航", systemImage: "mappin.and.ellipse")
-                                            .font(AppFont.captionBold)
                                             .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                            .foregroundStyle(AppColor.onSecondaryContainer)
-                                            .padding(.horizontal, 11)
-                                            .frame(height: 30)
-                                            .background(AppColor.secondaryContainer)
-                                            .clipShape(Capsule())
+                                        if stop.stayNights > 0 {
+                                            AppTag("住\(stop.stayNights)晚", tone: .secondary)
+                                        }
                                     }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                            Image(systemName: "chevron.right")
-                                .font(AppFont.captionBold)
-                                .foregroundStyle(AppColor.textTertiary)
+                                    if let cityLabel = stop.anchorCityLabel {
+                                        Text(cityLabel)
+                                            .font(AppFont.caption)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                            .lineLimit(1)
+                                    }
+
+                                    if let highlights = stop.highlights, !highlights.isEmpty {
+                                        Text(highlights.prefix(3).joined(separator: " · "))
+                                            .font(AppFont.caption)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                Image(systemName: "chevron.right")
+                                    .font(AppFont.captionBold)
+                                    .foregroundStyle(AppColor.textTertiary)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                 }
 
                 if let leg = nextLeg, !isLast {

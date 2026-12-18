@@ -1,0 +1,281 @@
+import Foundation
+
+// MARK: - Storage & Social Models
+
+public struct StorageLimits: Codable, Sendable {
+    public let providerType: String
+    public let directUploadEnabled: Bool
+    public let maxImageMb: Int
+    public let maxVideoMb: Int
+    public let maxVideoSec: Int
+}
+
+public struct StorageUploadGrant: Codable, Sendable {
+    public let assetId: String
+    public let providerType: String
+    public let uploadMethod: String
+    public let uploadUrl: String
+    public let publicUrl: String
+    public let headers: [String: String]?
+    public let expiresInSeconds: Int?
+}
+
+public struct LocalUploadResult: Codable, Sendable {
+    public let assetId: String
+    public let publicUrl: String
+    public let mediaType: String
+}
+
+public struct SocialMediaItem: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public let mediaType: String
+    public let mediaUrl: String
+    public let coverUrl: String?
+    public let width: Int?
+    public let height: Int?
+    public let durationSec: Int?
+}
+
+public struct SocialPostItem: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public let authorId: String
+    public let authorName: String
+    public let tripId: String?
+    public let cityId: String?
+    public let cityName: String?
+    public let poiId: String?
+    public let poiTitle: String?
+    public let title: String?
+    public let content: String
+    public let mediaType: String
+    public let visibility: String
+    public var likeCount: Int
+    public var commentCount: Int
+    public var bookmarkCount: Int
+    public let status: String
+    public var likedByMe: Bool
+    public var bookmarkedByMe: Bool
+    public let media: [SocialMediaItem]
+    public let createdAt: String?
+}
+
+public struct SocialCommentItem: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public let postId: String
+    public let authorId: String
+    public let authorName: String
+    public let rootCommentId: String?
+    public let replyToName: String?
+    public let content: String
+    public let likeCount: Int
+    public let createdAt: String?
+}
+
+public struct SocialInteractionResult: Codable, Sendable {
+    public let active: Bool
+    public let count: Int
+}
+
+public struct SocialReportResult: Codable, Sendable {
+    public let reported: Bool
+    public let autoHidden: Bool
+    public let message: String
+}
+
+public struct UploadedMediaPayload: Encodable, Sendable {
+    public let assetId: String?
+    public let mediaType: String
+    public let mediaUrl: String
+    public let coverUrl: String?
+    public let width: Int?
+    public let height: Int?
+    public let durationSec: Int?
+}
+
+// MARK: - APIClient Social & Direct Upload Extensions
+
+private struct UploadGrantBody: Encodable {
+    let fileName: String
+    let mimeType: String
+    let sizeBytes: Int
+    let bizScope: String
+    let width: Int?
+    let height: Int?
+    let durationSec: Int?
+}
+
+private struct CreatePostBody: Encodable {
+    let tripId: String?
+    let cityName: String?
+    let poiTitle: String?
+    let title: String?
+    let content: String
+    let visibility: String
+    let media: [UploadedMediaPayload]
+}
+
+private struct CreateCommentBody: Encodable {
+    let content: String
+    let rootCommentId: String?
+    let replyToName: String?
+}
+
+private struct CreateReportBody: Encodable {
+    let targetType: String
+    let targetId: String
+    let reasonCode: String
+    let reasonDetail: String?
+}
+
+extension APIClient {
+    public func fetchStorageLimits() async throws -> StorageLimits {
+        try await request(path: "/api/v1/storage/limits", method: "GET")
+    }
+
+    public func uploadMediaDirect(
+        data: Data,
+        fileName: String,
+        mimeType: String,
+        bizScope: String = "SOCIAL",
+        width: Int? = nil,
+        height: Int? = nil,
+        durationSec: Int? = nil
+    ) async throws -> (assetId: String, publicUrl: String) {
+        var grantBody: [String: Any] = [
+            "fileName": fileName,
+            "mimeType": mimeType,
+            "sizeBytes": data.count,
+            "bizScope": bizScope
+        ]
+        if let width { grantBody["width"] = width }
+        if let height { grantBody["height"] = height }
+        if let durationSec { grantBody["durationSec"] = durationSec }
+
+        let grant: StorageUploadGrant = try await request(
+            path: "/api/v1/storage/upload-grant",
+            method: "POST",
+            body: grantBody
+        )
+
+        if grant.uploadMethod.uppercased() == "PUT", let url = URL(string: grant.uploadUrl) {
+            var putReq = URLRequest(url: url)
+            putReq.httpMethod = "PUT"
+            putReq.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+            grant.headers?.forEach { putReq.setValue($1, forHTTPHeaderField: $0) }
+            putReq.httpBody = data
+            let (_, resp) = try await URLSession.shared.data(for: putReq)
+            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                throw NSError(domain: "TripAPI", code: 500, userInfo: [NSLocalizedDescriptionKey: "直传存储失败"])
+            }
+            return (grant.assetId, grant.publicUrl)
+        } else {
+            guard let url = absoluteMediaURL(grant.uploadUrl) else {
+                throw URLError(.badURL)
+            }
+            let boundary = "Boundary-\(UUID().uuidString)"
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            if let token = accessToken {
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+            var body = Data()
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n".data(using: .utf8)!)
+            body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
+            body.append(data)
+            body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+            req.httpBody = body
+
+            let (respData, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                throw NSError(domain: "TripAPI", code: 500, userInfo: [NSLocalizedDescriptionKey: "文件上传失败"])
+            }
+            let envelope = try JSONDecoder().decode(APIResponse<LocalUploadResult>.self, from: respData)
+            guard envelope.code == 0, let res = envelope.data else {
+                throw NSError(domain: "TripAPI", code: envelope.code, userInfo: [NSLocalizedDescriptionKey: envelope.message])
+            }
+            return (res.assetId, res.publicUrl)
+        }
+    }
+
+    public func createSocialPost(
+        tripId: String?,
+        cityName: String?,
+        poiTitle: String?,
+        title: String?,
+        content: String,
+        visibility: String,
+        media: [UploadedMediaPayload]
+    ) async throws -> SocialPostItem {
+        let mediaArr: [[String: Any]] = media.map { m in
+            var d: [String: Any] = ["mediaType": m.mediaType, "mediaUrl": m.mediaUrl]
+            if let a = m.assetId { d["assetId"] = a }
+            if let c = m.coverUrl { d["coverUrl"] = c }
+            if let w = m.width { d["width"] = w }
+            if let h = m.height { d["height"] = h }
+            if let s = m.durationSec { d["durationSec"] = s }
+            return d
+        }
+        var postBody: [String: Any] = [
+            "content": content,
+            "visibility": visibility,
+            "media": mediaArr
+        ]
+        if let tripId { postBody["tripId"] = tripId }
+        if let cityName { postBody["cityName"] = cityName }
+        if let poiTitle { postBody["poiTitle"] = poiTitle }
+        if let title { postBody["title"] = title }
+
+        return try await request(path: "/api/v1/social/posts", method: "POST", body: postBody)
+    }
+
+    public func fetchPublicMoments(
+        cityName: String,
+        poiTitle: String? = nil,
+        cursorId: String? = nil,
+        limit: Int = 10
+    ) async throws -> [SocialPostItem] {
+        var parts = ["limit=\(limit)"]
+        if let encCity = cityName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            parts.append("cityName=\(encCity)")
+        }
+        if let poi = poiTitle, !poi.isEmpty,
+           let encPoi = poi.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            parts.append("poiTitle=\(encPoi)")
+        }
+        if let c = cursorId, !c.isEmpty {
+            parts.append("cursorId=\(c)")
+        }
+        return try await request(path: "/api/v1/social/posts/public?\(parts.joined(separator: "&"))", method: "GET")
+    }
+
+    public func togglePostLike(postId: String, like: Bool) async throws -> SocialInteractionResult {
+        try await request(path: "/api/v1/social/posts/\(postId)/like", method: like ? "POST" : "DELETE")
+    }
+
+    public func togglePostBookmark(postId: String, bookmark: Bool) async throws -> SocialInteractionResult {
+        try await request(path: "/api/v1/social/posts/\(postId)/bookmark", method: bookmark ? "POST" : "DELETE")
+    }
+
+    public func fetchPostComments(postId: String) async throws -> [SocialCommentItem] {
+        try await request(path: "/api/v1/social/posts/\(postId)/comments", method: "GET")
+    }
+
+    public func addPostComment(postId: String, content: String, rootCommentId: String? = nil, replyToName: String? = nil) async throws -> SocialCommentItem {
+        var body: [String: Any] = ["content": content]
+        if let rootCommentId { body["rootCommentId"] = rootCommentId }
+        if let replyToName { body["replyToName"] = replyToName }
+        return try await request(path: "/api/v1/social/posts/\(postId)/comments", method: "POST", body: body)
+    }
+
+    public func submitSocialReport(targetType: String, targetId: String, reasonCode: String, reasonDetail: String? = nil) async throws -> SocialReportResult {
+        var body: [String: Any] = [
+            "targetType": targetType,
+            "targetId": targetId,
+            "reasonCode": reasonCode
+        ]
+        if let reasonDetail { body["reasonDetail"] = reasonDetail }
+        return try await request(path: "/api/v1/social/reports", method: "POST", body: body)
+    }
+}

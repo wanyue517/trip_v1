@@ -979,7 +979,7 @@ public final class APIClient {
         }
     }
 
-    private func request<T: Decodable>(
+    func request<T: Decodable>(
         path: String,
         method: String,
         body: [String: Any]? = nil,

@@ -16,6 +16,28 @@ export interface DictMeta {
 }
 
 const FALLBACK_DICTS: Record<string, Record<string, DictMeta>> = {
+  STORAGE_PROVIDER: {
+    LOCAL_DISK: { label: '服务器本地磁盘', variant: 'secondary' },
+    S3_COMPATIBLE: { label: 'S3 兼容对象存储', variant: 'default' }
+  },
+  SOCIAL_VISIBILITY: {
+    PUBLIC: { label: '公开可见', variant: 'default' },
+    TRIP_MEMBERS: { label: '仅同行人', variant: 'secondary' },
+    PRIVATE: { label: '仅自己', variant: 'outline' }
+  },
+  SOCIAL_STATUS: {
+    PUBLISHED: { label: '已公开', variant: 'default' },
+    AUDITING: { label: '待审核(熔断)', variant: 'destructive' },
+    HIDDEN: { label: '已隐藏', variant: 'secondary' },
+    DELETED: { label: '已删除', variant: 'outline' }
+  },
+  REPORT_REASON: {
+    SPAM_AD: { label: '广告引流', variant: 'secondary' },
+    INAPPROPRIATE: { label: '违规低俗', variant: 'destructive' },
+    FAKE_INFO: { label: '虚假误导', variant: 'default' },
+    HARASSMENT: { label: '恶意攻击', variant: 'destructive' },
+    OTHER: { label: '其他', variant: 'outline' }
+  },
   ACTION_TYPE: {
     CREATE: { label: '新增', variant: 'default' },
     UPDATE: { label: '变更', variant: 'secondary' },
