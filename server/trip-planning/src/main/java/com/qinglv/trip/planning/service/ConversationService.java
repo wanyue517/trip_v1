@@ -21,6 +21,9 @@ import com.qinglv.trip.planning.mapper.AiMessageMapper;
 import com.qinglv.trip.planning.mapper.IntentSnapshotMapper;
 import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.skill.AgentSkill;
+import com.qinglv.trip.planning.strategy.AiIntentClassifier;
+import com.qinglv.trip.planning.strategy.IntentClassification;
+import com.qinglv.trip.planning.strategy.IntentMode;
 import com.qinglv.trip.planning.strategy.IntentStrategyDispatcher;
 import com.qinglv.trip.planning.vo.AgentMessageVO;
 import com.qinglv.trip.planning.vo.ConversationVO;
@@ -48,6 +51,7 @@ public class ConversationService {
     private final PlanningJobService planningJobService;
     private final PlanningConvert planningConvert;
     private final IntentStrategyDispatcher strategyDispatcher;
+    private final AiIntentClassifier aiIntentClassifier;
     private final AiTraceService aiTraceService;
     private final EntityGroundingService entityGroundingService;
     private final ModelGateway modelGateway;
@@ -134,12 +138,39 @@ public class ConversationService {
                     : jsonCodec.fromJson(prevEntity.getPayloadJson(), TravelIntent.class);
             Map<String, Object> effectiveWidgetResp = resolveCoreferenceWidgetResponse(
                     conversationId, request.getContent(), request.getWidgetResponse());
+
+            // Pre-classify BEFORE running expensive IntentParseService LLM extraction:
+            // Pure QA / Casual / Unsupported turns skip IntentParseService completely (saves 1 full LLM call
+            // and guarantees informational questions never pollute the user's trip mustVisit!)
+            boolean skipIntentParsing = false;
+            if ((effectiveWidgetResp == null || effectiveWidgetResp.isEmpty())
+                    && request.getContent() != null && !request.getContent().isBlank()) {
+                AgentSkill.SkillContext preCtx = AgentSkill.SkillContext.builder()
+                        .ownerId(ownerId)
+                        .conversationId(conversationId)
+                        .latestUserText(request.getContent())
+                        .currentCity(request.getCurrentCity())
+                        .previousIntent(prevIntent)
+                        .mergedIntent(prevIntent != null ? prevIntent : TravelIntent.builder().build())
+                        .recentHistory(recentHistory)
+                        .build();
+                IntentClassification preClass = aiIntentClassifier.classify(preCtx);
+                if (preClass.mode() == IntentMode.TRAVEL_QA
+                        || preClass.mode() == IntentMode.CASUAL_CHAT
+                        || preClass.mode() == IntentMode.UNSUPPORTED) {
+                    skipIntentParsing = true;
+                }
+            }
+
             long parseT0 = System.nanoTime();
-            TravelIntent merged = intentParseService.parseAndMerge(
-                    prevIntent, request.getContent(), effectiveWidgetResp, recentHistory);
+            TravelIntent merged = skipIntentParsing
+                    ? (prevIntent != null ? prevIntent : TravelIntent.builder().build())
+                    : intentParseService.parseAndMerge(
+                            prevIntent, request.getContent(), effectiveWidgetResp, recentHistory);
             long parseMs = (System.nanoTime() - parseT0) / 1_000_000L;
-            AiTraceContext.recordSpan("TOOL_CALL", "IntentParseService.parseAndMerge", displayContent,
-                    jsonCodec.toJson(merged), "OK", parseMs);
+            AiTraceContext.recordSpan("TOOL_CALL",
+                    skipIntentParsing ? "IntentParseService.skippedForQa" : "IntentParseService.parseAndMerge",
+                    displayContent, jsonCodec.toJson(merged), "OK", parseMs);
 
             if (!isCasualGreeting(merged, request)
                     && merged.getMustVisit() != null && !merged.getMustVisit().isEmpty()

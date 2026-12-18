@@ -90,10 +90,10 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
         try {
             URI endpoint = buildCompletionsUri(cfg.baseUrl());
 
-            HttpResponse<String> response = sendJsonCompletion(endpoint, cfg, systemPrompt, userPrompt, true);
+            HttpResponse<String> response = sendJsonCompletion(endpoint, cfg, systemPrompt, userPrompt, true, true);
             if (response.statusCode() == 400) {
-                log.info("LLM provider rejected response_format=json_object (HTTP 400), retrying without response_format");
-                response = sendJsonCompletion(endpoint, cfg, systemPrompt, userPrompt, false);
+                log.info("LLM provider rejected json/no-think params (HTTP 400), retrying with standard payload");
+                response = sendJsonCompletion(endpoint, cfg, systemPrompt, userPrompt, false, false);
             }
             long ms = (System.nanoTime() - t0) / 1_000_000L;
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -123,12 +123,18 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
             AiModelRuntimeConfig cfg,
             String systemPrompt,
             String userPrompt,
-            boolean withResponseFormat) throws Exception {
+            boolean withResponseFormat,
+            boolean disableThinking) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", cfg.modelName());
         body.put("temperature", Math.min(0.4, cfg.temperature()));
         if (withResponseFormat) {
             body.put("response_format", Map.of("type", "json_object"));
+        }
+        if (disableThinking) {
+            // Disables hidden <think> reasoning on Qwen3/Qwen4/vLLM/Ollama/DashScope for fast structured JSON
+            body.put("enable_thinking", false);
+            body.put("chat_template_kwargs", Map.of("enable_thinking", false));
         }
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
@@ -151,37 +157,63 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
             return Optional.empty();
         }
         AiModelRuntimeConfig cfg = cfgOpt.get();
+        AiTraceContext.setModelName(cfg.modelName());
+        long t0 = System.nanoTime();
         try {
             URI endpoint = buildCompletionsUri(cfg.baseUrl());
-
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("model", cfg.modelName());
-            body.put("temperature", Math.max(0.4, cfg.temperature()));
-            body.put("messages", List.of(
-                    Map.of("role", "system", "content", systemPrompt),
-                    Map.of("role", "user", "content", userPrompt)
-            ));
-
-            String jsonBody = objectMapper.writeValueAsString(body);
-            HttpRequest request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(Math.max(15, cfg.timeoutSeconds())))
-                    .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + cfg.apiKey().trim())
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = sendTextCompletion(endpoint, cfg, systemPrompt, userPrompt, true);
+            if (response.statusCode() == 400) {
+                log.info("LLM provider rejected no-think params on text call (HTTP 400), retrying standard payload");
+                response = sendTextCompletion(endpoint, cfg, systemPrompt, userPrompt, false);
+            }
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.warn("LLM text call returned HTTP {}", response.statusCode());
+                AiTraceContext.recordSpan("LLM_CALL", "generateText(" + cfg.modelName() + ")", userPrompt,
+                        "HTTP " + response.statusCode(), "ERROR", ms);
                 return Optional.empty();
             }
             JsonNode root = objectMapper.readTree(response.body());
             String content = root.path("choices").path(0).path("message").path("content").asText("").trim();
+            content = content.replaceAll("(?s)<think>.*?</think>", "").trim();
+            AiTraceContext.recordSpan("LLM_CALL", "generateText(" + cfg.modelName() + ")", userPrompt,
+                    content.length() > 200 ? content.substring(0, 200) + "…" : content,
+                    content.isEmpty() ? "WARN" : "OK", ms);
             return content.isEmpty() ? Optional.empty() : Optional.of(content);
         } catch (Exception ex) {
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
             log.warn("LLM text call failed ({})", ex.getMessage());
+            AiTraceContext.recordSpan("LLM_CALL", "generateText(" + cfg.modelName() + ")", userPrompt,
+                    ex.getMessage(), "ERROR", ms);
             return Optional.empty();
         }
+    }
+
+    private HttpResponse<String> sendTextCompletion(
+            URI endpoint,
+            AiModelRuntimeConfig cfg,
+            String systemPrompt,
+            String userPrompt,
+            boolean disableThinking) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", cfg.modelName());
+        body.put("temperature", Math.max(0.4, cfg.temperature()));
+        if (disableThinking) {
+            body.put("enable_thinking", false);
+            body.put("chat_template_kwargs", Map.of("enable_thinking", false));
+        }
+        body.put("messages", List.of(
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userPrompt)
+        ));
+        String jsonBody = objectMapper.writeValueAsString(body);
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(Duration.ofSeconds(Math.max(15, cfg.timeoutSeconds())))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + cfg.apiKey().trim())
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private URI buildCompletionsUri(String rawBaseUrl) {
