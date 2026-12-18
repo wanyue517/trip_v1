@@ -10,6 +10,8 @@ public final class AIChatViewModel {
     public var messages: [AgentMessageItem] = []
     public var inputText: String = ""
     public var isSending: Bool = false
+    public var streamingStatusText: String = "正在思考…"
+    public var streamingMessageId: String? = nil
     public var latestPlans: [PlanCandidate] = []
     public var anchoredPlan: (index: Int, plan: PlanCandidate)? = nil
     public var historyConversations: [ConversationItem] = []
@@ -312,19 +314,103 @@ public final class AIChatViewModel {
                 }
                 if let cid = conversationId {
                     let liveCity = appState.currentCity.isEmpty ? nil : appState.currentCity
-                    let resp = try await appState.apiClient.sendMessage(
-                        conversationId: cid,
-                        content: text,
-                        widgetResponse: widgetResponse,
-                        currentCity: liveCity
-                    )
+                    streamingStatusText = "正在思考…"
+                    streamingMessageId = nil
+                    let tempStreamId = "stream_\(UUID().uuidString.prefix(8))"
+                    var streamedText = ""
+                    var streamedExtraBlocks: [AgentBlockItem] = []
+                    var lastFlushUptime: UInt64 = 0
+
+                    func upsertStreamingBubble(force: Bool = false) {
+                        let now = DispatchTime.now().uptimeNanoseconds
+                        if !force && now - lastFlushUptime < 40_000_000 { // 40ms UI throttle
+                            return
+                        }
+                        lastFlushUptime = now
+                        var liveBlocks: [AgentBlockItem] = []
+                        if !streamedText.isEmpty {
+                            liveBlocks.append(AgentBlockItem(
+                                id: tempStreamId + "_txt",
+                                blockType: "TEXT",
+                                content: .text(streamedText)
+                            ))
+                        }
+                        liveBlocks.append(contentsOf: streamedExtraBlocks)
+                        guard !liveBlocks.isEmpty else { return }
+                        if let idx = messages.firstIndex(where: { $0.id == tempStreamId }) {
+                            messages[idx] = AgentMessageItem(
+                                id: tempStreamId,
+                                role: "ASSISTANT",
+                                content: streamedText,
+                                blocks: liveBlocks
+                            )
+                        } else {
+                            streamingMessageId = tempStreamId
+                            messages.append(AgentMessageItem(
+                                id: tempStreamId,
+                                role: "ASSISTANT",
+                                content: streamedText,
+                                blocks: liveBlocks
+                            ))
+                        }
+                    }
+
+                    let resp: RemoteSendMessageResponse
+                    do {
+                        resp = try await appState.apiClient.streamMessage(
+                            conversationId: cid,
+                            content: text,
+                            widgetResponse: widgetResponse,
+                            currentCity: liveCity,
+                            onStatus: { [weak self] status in
+                                await MainActor.run {
+                                    self?.streamingStatusText = status
+                                }
+                            },
+                            onTextDelta: { [weak self] delta in
+                                await MainActor.run {
+                                    guard self != nil else { return }
+                                    streamedText += delta
+                                    upsertStreamingBubble(force: false)
+                                }
+                            },
+                            onBlock: { [weak self] remoteBlk in
+                                await MainActor.run {
+                                    guard self != nil else { return }
+                                    let mappedOne = APIClient.mapRemoteBlocks([remoteBlk])
+                                    streamedExtraBlocks.append(contentsOf: mappedOne)
+                                    upsertStreamingBubble(force: true)
+                                }
+                            }
+                        )
+                    } catch {
+                        // Graceful fallback to standard POST /messages if SSE failed before streaming text
+                        if streamedText.isEmpty {
+                            resp = try await appState.apiClient.sendMessage(
+                                conversationId: cid,
+                                content: text,
+                                widgetResponse: widgetResponse,
+                                currentCity: liveCity
+                            )
+                        } else {
+                            streamingMessageId = nil
+                            throw error
+                        }
+                    }
+
                     let mapped = APIClient.mapRemoteBlocks(resp.assistantMessage.blocks)
-                    messages.append(AgentMessageItem(
+                    let finalMsg = AgentMessageItem(
                         id: resp.assistantMessage.messageId,
                         role: "ASSISTANT",
                         content: resp.assistantMessage.content,
                         blocks: mapped
-                    ))
+                    )
+                    if let idx = messages.firstIndex(where: { $0.id == tempStreamId }) {
+                        messages[idx] = finalMsg
+                    } else {
+                        messages.append(finalMsg)
+                    }
+                    streamingMessageId = nil
                     if let jobId = resp.activeJobId {
                         await pollRemoteJob(jobId: jobId)
                     }

@@ -273,6 +273,101 @@ public final class APIClient {
         return try await request(path: "/api/v1/ai/conversations/\(conversationId)/messages", method: "POST", body: body)
     }
 
+    /// Streams typed SSE events (`status`, `text_delta`, `block`, `done`) from `/messages/stream`
+    /// so text replies render progressively token-by-token while structured UI cards arrive cleanly.
+    public func streamMessage(
+        conversationId: String,
+        content: String?,
+        widgetResponse: [String: Any]?,
+        currentCity: String? = nil,
+        onStatus: @escaping @Sendable (String) async -> Void,
+        onTextDelta: @escaping @Sendable (String) async -> Void,
+        onBlock: @escaping @Sendable (RemoteAgentBlock) async -> Void
+    ) async throws -> RemoteSendMessageResponse {
+        guard let url = URL(string: baseURL + "/api/v1/ai/conversations/\(conversationId)/messages/stream") else {
+            throw URLError(.badURL)
+        }
+        var body: [String: Any] = [:]
+        if let content { body["content"] = content }
+        if let widgetResponse { body["widgetResponse"] = widgetResponse }
+        if let currentCity, !currentCity.isEmpty { body["currentCity"] = currentCity }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 180
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        if let token = accessToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (bytes, response) = try await session.bytes(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+
+        let decoder = JSONDecoder()
+        var currentEvent = "message"
+        var dataLines: [String] = []
+        var finalResponse: RemoteSendMessageResponse?
+
+        func dispatchFrame(_ eventName: String, _ raw: String) async throws {
+            guard let data = raw.data(using: .utf8) else { return }
+            switch eventName {
+            case "status":
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let txt = obj["text"] as? String {
+                    await onStatus(txt)
+                }
+            case "text_delta":
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let delta = obj["delta"] as? String, !delta.isEmpty {
+                    await onTextDelta(delta)
+                }
+            case "block":
+                if let blk = try? decoder.decode(RemoteAgentBlock.self, from: data) {
+                    await onBlock(blk)
+                }
+            case "done":
+                if let doneResp = try? decoder.decode(RemoteSendMessageResponse.self, from: data) {
+                    finalResponse = doneResp
+                }
+            case "error":
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let msg = obj["message"] as? String {
+                    throw NSError(domain: "QingLvStream", code: 500, userInfo: [NSLocalizedDescriptionKey: msg])
+                }
+                throw URLError(.badServerResponse)
+            default:
+                break
+            }
+        }
+
+        for try await line in bytes.lines {
+            if line.isEmpty {
+                if !dataLines.isEmpty {
+                    let raw = dataLines.joined(separator: "\n")
+                    try await dispatchFrame(currentEvent, raw)
+                    dataLines.removeAll()
+                }
+                currentEvent = "message"
+            } else if line.hasPrefix("event:") {
+                currentEvent = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                dataLines.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+            }
+        }
+        if !dataLines.isEmpty {
+            let raw = dataLines.joined(separator: "\n")
+            try await dispatchFrame(currentEvent, raw)
+        }
+        if let finalResponse {
+            return finalResponse
+        }
+        throw URLError(.cannotParseResponse)
+    }
+
     public func getJob(jobId: String) async throws -> RemotePlanningJob {
         try await request(path: "/api/v1/planning/jobs/\(jobId)", method: "GET")
     }

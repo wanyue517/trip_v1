@@ -63,9 +63,9 @@ public struct AIChatView: View {
                             }
                         }
 
-                        // Live AI thinking / workflow status card so user ALWAYS gets immediate feedback
-                        if vm.isSending {
-                            AiThinkingStatusView(statusText: "正在规划…")
+                        // Live AI thinking / workflow status card (hides once first streaming text token arrives)
+                        if vm.isSending && vm.streamingMessageId == nil {
+                            AiThinkingStatusView(statusText: vm.streamingStatusText)
                                 .id("ai_thinking_indicator")
                         }
                     }
@@ -414,10 +414,7 @@ public struct AIChatView: View {
                     .background(AppColor.lavenderContainer)
                     .clipShape(Circle())
 
-                markdownTextView(text)
-                    .font(AppFont.bodyMd)
-                    .foregroundStyle(inkPrimary)
-                    .lineSpacing(5)
+                RichMarkdownView(text, isStreaming: vm.streamingMessageId != nil && vm.messages.last?.blocks.contains(where: { $0.id == block.id }) == true)
                     .textSelection(.enabled)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 13)

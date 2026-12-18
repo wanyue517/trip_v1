@@ -137,9 +137,18 @@ public class AgentMessageBuilder {
         String fallback = (directFallbackAnswer != null && !directFallbackAnswer.isBlank())
                 ? directFallbackAnswer
                 : "收到你的问题啦！如果你想进一步查某个城市的天气、交通比价，或直接规划行程，随时告诉我～";
-        String answer = modelGateway.isLiveConfigured()
-                ? modelGateway.generateText(systemPrompt, userPrompt).orElse(fallback)
-                : fallback;
+        ChatStreamContext.Sink streamSink = ChatStreamContext.current();
+        String answer;
+        if (modelGateway.isLiveConfigured()) {
+            if (streamSink != null) {
+                streamSink.emitStatus("正在整理回复…");
+                answer = modelGateway.streamText(systemPrompt, userPrompt, streamSink::emitDelta).orElse(fallback);
+            } else {
+                answer = modelGateway.generateText(systemPrompt, userPrompt).orElse(fallback);
+            }
+        } else {
+            answer = fallback;
+        }
 
         List<AgentBlock> result = new ArrayList<>();
         result.add(AgentBlock.builder()

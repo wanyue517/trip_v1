@@ -23,6 +23,7 @@ import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.routing.MultiModalEdge;
 import com.qinglv.trip.planning.routing.MultiModalGraph;
 import com.qinglv.trip.planning.routing.MultiModalGraphBuilder;
+import com.qinglv.trip.planning.service.ChatStreamContext;
 import com.qinglv.trip.planning.service.CityDynamicHeatService;
 import com.qinglv.trip.planning.service.CityHubService;
 import com.qinglv.trip.planning.service.CityMasterService;
@@ -181,6 +182,7 @@ public class UniversalQaQueryEngine {
             return legacyFallbackRegistry.gather(ctx, cleanQuery);
         }
 
+        ChatStreamContext.emitStatus("正在理解问题…");
         List<PlannedCall> plannedCalls = planQueries(ctx, cleanQuery);
         if (plannedCalls == null) {
             // Planner failed -> gracefully fallback to legacy registry
@@ -191,6 +193,7 @@ public class UniversalQaQueryEngine {
             return new KnowledgeToolRegistry.AggregatedKnowledge("", "", List.of(), List.of());
         }
 
+        ChatStreamContext.emitStatus("正在查询实时参考信息…");
         // Execute up to 4 planned primitives in parallel
         List<PlannedCall> bounded = plannedCalls.size() > 4 ? plannedCalls.subList(0, 4) : plannedCalls;
         List<CompletableFuture<PrimitiveResult>> futures = bounded.stream()

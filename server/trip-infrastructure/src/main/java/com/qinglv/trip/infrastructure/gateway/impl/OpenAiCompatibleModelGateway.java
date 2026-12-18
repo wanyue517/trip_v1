@@ -12,15 +12,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Universal OpenAI-compatible Chat Completions adapter.
@@ -214,6 +219,153 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Override
+    public Optional<String> streamText(String systemPrompt, String userPrompt, Consumer<String> onDelta) {
+        Optional<AiModelRuntimeConfig> cfgOpt = resolveRuntimeConfig();
+        if (cfgOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        AiModelRuntimeConfig cfg = cfgOpt.get();
+        AiTraceContext.setModelName(cfg.modelName());
+        long t0 = System.nanoTime();
+        try {
+            URI endpoint = buildCompletionsUri(cfg.baseUrl());
+            HttpResponse<InputStream> response = sendStreamingTextCompletion(endpoint, cfg, systemPrompt, userPrompt, true);
+            if (response.statusCode() == 400) {
+                log.info("LLM provider rejected no-think params on stream call (HTTP 400), retrying standard payload");
+                try (InputStream ignored = response.body()) { /* close */ }
+                response = sendStreamingTextCompletion(endpoint, cfg, systemPrompt, userPrompt, false);
+            }
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                long ms = (System.nanoTime() - t0) / 1_000_000L;
+                log.warn("LLM stream call returned HTTP {}", response.statusCode());
+                AiTraceContext.recordSpan("LLM_CALL", "streamText(" + cfg.modelName() + ")", userPrompt,
+                        "HTTP " + response.statusCode(), "ERROR", ms);
+                return Optional.empty();
+            }
+
+            StringBuilder fullVisible = new StringBuilder();
+            StringBuilder pendingTag = new StringBuilder();
+            boolean insideThink = false;
+
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!line.startsWith("data:")) continue;
+                    String data = line.substring(5).trim();
+                    if (data.isEmpty() || "[DONE]".equals(data)) break;
+                    try {
+                        JsonNode root = objectMapper.readTree(data);
+                        JsonNode deltaNode = root.path("choices").path(0).path("delta");
+                        String token = deltaNode.path("content").asText("");
+                        if (token.isEmpty()) continue;
+
+                        // Filter out <think>...</think> blocks on the fly so reasoning never leaks to chat UI
+                        pendingTag.append(token);
+                        while (!pendingTag.isEmpty()) {
+                            String buf = pendingTag.toString();
+                            if (insideThink) {
+                                int closeIdx = buf.indexOf("</think>");
+                                if (closeIdx >= 0) {
+                                    pendingTag.delete(0, closeIdx + "</think>".length());
+                                    insideThink = false;
+                                } else {
+                                    // Keep only last 8 chars in case "</think>" is split across chunks
+                                    if (pendingTag.length() > 8) {
+                                        pendingTag.delete(0, pendingTag.length() - 8);
+                                    }
+                                    break;
+                                }
+                            } else {
+                                int openIdx = buf.indexOf("<think>");
+                                if (openIdx >= 0) {
+                                    if (openIdx > 0) {
+                                        String before = buf.substring(0, openIdx);
+                                        fullVisible.append(before);
+                                        if (onDelta != null) onDelta.accept(before);
+                                    }
+                                    pendingTag.delete(0, openIdx + "<think>".length());
+                                    insideThink = true;
+                                } else if (buf.contains("<")) {
+                                    // Hold back potential partial "<think>" prefix at end of chunk
+                                    int lastLt = buf.lastIndexOf('<');
+                                    String tail = buf.substring(lastLt);
+                                    if ("<think>".startsWith(tail)) {
+                                        if (lastLt > 0) {
+                                            String safe = buf.substring(0, lastLt);
+                                            fullVisible.append(safe);
+                                            if (onDelta != null) onDelta.accept(safe);
+                                            pendingTag.delete(0, lastLt);
+                                        }
+                                        break;
+                                    } else {
+                                        fullVisible.append(buf);
+                                        if (onDelta != null) onDelta.accept(buf);
+                                        pendingTag.setLength(0);
+                                    }
+                                } else {
+                                    fullVisible.append(buf);
+                                    if (onDelta != null) onDelta.accept(buf);
+                                    pendingTag.setLength(0);
+                                }
+                            }
+                        }
+                    } catch (Exception ignoredChunk) {
+                        // Skip malformed SSE keepalive chunks
+                    }
+                }
+            }
+            if (!insideThink && !pendingTag.isEmpty()) {
+                String rem = pendingTag.toString();
+                fullVisible.append(rem);
+                if (onDelta != null) onDelta.accept(rem);
+            }
+
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
+            String finalText = fullVisible.toString().trim();
+            AiTraceContext.recordSpan("LLM_CALL", "streamText(" + cfg.modelName() + ")", userPrompt,
+                    finalText.length() > 200 ? finalText.substring(0, 200) + "…" : finalText,
+                    finalText.isEmpty() ? "WARN" : "OK", ms);
+            return finalText.isEmpty() ? Optional.empty() : Optional.of(finalText);
+        } catch (Exception ex) {
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
+            log.warn("LLM stream call failed ({})", ex.getMessage());
+            AiTraceContext.recordSpan("LLM_CALL", "streamText(" + cfg.modelName() + ")", userPrompt,
+                    ex.getMessage(), "ERROR", ms);
+            return Optional.empty();
+        }
+    }
+
+    private HttpResponse<InputStream> sendStreamingTextCompletion(
+            URI endpoint,
+            AiModelRuntimeConfig cfg,
+            String systemPrompt,
+            String userPrompt,
+            boolean disableThinking) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", cfg.modelName());
+        body.put("temperature", Math.max(0.4, cfg.temperature()));
+        body.put("stream", true);
+        if (disableThinking) {
+            body.put("enable_thinking", false);
+            body.put("chat_template_kwargs", Map.of("enable_thinking", false));
+        }
+        body.put("messages", List.of(
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userPrompt)
+        ));
+        String jsonBody = objectMapper.writeValueAsString(body);
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(Duration.ofSeconds(Math.max(30, cfg.timeoutSeconds())))
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .header("Authorization", "Bearer " + cfg.apiKey().trim())
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
     }
 
     private URI buildCompletionsUri(String rawBaseUrl) {
