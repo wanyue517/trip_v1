@@ -39,6 +39,7 @@ public struct RemotePlanningJob: Decodable {
     public let stage: String
     public let lastSeq: Int
     public let candidateIds: [String]?
+    public let errorMessage: String?
 }
 
 public enum JSONValue: Codable {
@@ -274,6 +275,57 @@ public final class APIClient {
 
     public func getJob(jobId: String) async throws -> RemotePlanningJob {
         try await request(path: "/api/v1/planning/jobs/\(jobId)", method: "GET")
+    }
+
+    public func unifiedSearchPlaces(query: String, limit: Int = 16) async throws -> UnifiedPlaceSearchResponse {
+        let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        return try await request(path: "/api/v1/places/unified-search?q=\(q)&limit=\(limit)", method: "GET", requiresAuth: false)
+    }
+
+    /// Streams live SSE events from `/api/v1/planning/jobs/{jobId}/events` for real-time stage progression.
+    public func streamPlanningJobEvents(
+        jobId: String,
+        onEvent: @escaping @Sendable (String, [String: Any]) async -> Void
+    ) async throws {
+        guard let url = URL(string: baseURL + "/api/v1/planning/jobs/\(jobId)/events") else {
+            throw URLError(.badURL)
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        if let token = accessToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (bytes, response) = try await session.bytes(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        var currentEvent = "message"
+        var dataLines: [String] = []
+        for try await line in bytes.lines {
+            if line.isEmpty {
+                if !dataLines.isEmpty {
+                    let raw = dataLines.joined(separator: "\n")
+                    if let d = raw.data(using: .utf8),
+                       let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                        await onEvent(currentEvent, obj)
+                    }
+                    dataLines.removeAll()
+                }
+                currentEvent = "message"
+            } else if line.hasPrefix("event:") {
+                currentEvent = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                dataLines.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+            }
+        }
+        if !dataLines.isEmpty {
+            let raw = dataLines.joined(separator: "\n")
+            if let d = raw.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                await onEvent(currentEvent, obj)
+            }
+        }
     }
 
     public func listPlans(jobId: String) async throws -> [PlanCandidate] {
@@ -829,9 +881,10 @@ public final class APIClient {
             case "REGION_RECOMMEND_LIST":
                 let region = block.payload["region"]?.stringValue ?? ""
                 let days = block.payload["days"]?.intValue ?? 5
+                let origin = block.payload["origin"]?.stringValue
                 let combos = block.payload["combos"]?.decode([RegionComboOption].self) ?? []
                 return AgentBlockItem(id: block.blockId, blockType: block.blockType,
-                                      content: .regionRecommendList(region: region, days: days, combos: combos))
+                                      content: .regionRecommendList(region: region, days: days, origin: origin, combos: combos))
             case "PLAN_CANDIDATE_LIST":
                 let jobId = block.payload["jobId"]?.stringValue ?? ""
                 let summary = block.payload["summary"]?.stringValue ?? "为你生成了以下推荐方案："

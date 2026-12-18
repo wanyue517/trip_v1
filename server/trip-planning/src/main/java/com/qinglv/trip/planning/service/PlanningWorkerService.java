@@ -81,17 +81,30 @@ public class PlanningWorkerService {
         emitStage(job, "PARSE_INTENT", "正在解析旅行约束与偏好");
         if (isCanceled(jobId)) return;
 
-        emitStage(job, "VERIFY_PLACES", "正在核实出发地、必去城市与顺路候选");
+        List<PlanPayload> payloads = optimizerService.generateCandidates(intent, snapshot.getVersionNo(), (stage, msg) -> {
+            if (!isCanceled(jobId)) {
+                try {
+                    emitStage(job, stage, msg);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
         if (isCanceled(jobId)) return;
 
-        emitStage(job, "QUERY_TRANSPORT", "正在查询城际高铁与交通门到门耗时");
-        if (isCanceled(jobId)) return;
+        // Zero silent fallback: if no valid plan passes physical & quality gates, explicitly explain why
+        if (payloads == null || payloads.isEmpty()) {
+            String reason = "当前条件下暂时没有合适的路线方案，建议放宽交通方式限制、调整出行天数或减少必去站点后重试。";
+            job.setState("FAILED");
+            job.setStage("FAILED");
+            job.setErrorMessage(reason);
+            job.setUpdatedAt(Instant.now());
+            jobMapper.updateById(job);
+            emitEvent(job, "error", Map.of("jobId", String.valueOf(jobId), "message", reason));
+            sseEventBroker.complete(jobId);
+            return;
+        }
 
-        emitStage(job, "OPTIMIZE_ROUTES", "正在计算顺路增量与多方案预算");
-        List<PlanPayload> payloads = optimizerService.generateCandidates(intent, snapshot.getVersionNo());
-        if (isCanceled(jobId)) return;
-
-        emitStage(job, "BUILD_CANDIDATES", "正在生成结构化推荐方案卡片");
         List<PlanCandidateVO> readyVOs = new ArrayList<>();
         for (PlanPayload payload : payloads) {
             PlanCandidate candidate = new PlanCandidate();

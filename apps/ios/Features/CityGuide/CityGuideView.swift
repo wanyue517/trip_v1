@@ -371,42 +371,40 @@ public struct CityGuideView: View {
 
     private func dayMapPreview(day: DayPlan) -> some View {
         let mappableItems = day.items.filter { $0.latitude != nil && $0.longitude != nil }
-        let coords = mappableItems.compactMap { item -> CLLocationCoordinate2D? in
-            guard let lat = item.latitude, let lon = item.longitude else { return nil }
-            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        let stops: [UnifiedMapStop] = mappableItems.enumerated().map { idx, item in
+            UnifiedMapStop(
+                id: item.id,
+                index: idx + 1,
+                title: item.title,
+                subtitle: item.type == "HOTEL" ? "住宿" : nil,
+                latitude: item.latitude ?? 0,
+                longitude: item.longitude ?? 0,
+                isHighlighted: item.type == "HOTEL" || item.type == "FOOD"
+            )
         }
-        return Map(position: $cameraPosition) {
-            if coords.count >= 2 {
-                MapPolyline(coordinates: coords)
-                    .stroke(AppColor.skyBlue, lineWidth: 3)
-            }
-            ForEach(mappableItems) { item in
-                if let lat = item.latitude, let lon = item.longitude {
-                    Annotation(item.title, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)) {
-                        Group {
-                            if item.type == "HOTEL" {
-                                Image(systemName: "bed.double.fill")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 28, height: 28)
-                                    .background(AppColor.onLavenderContainer)
-                                    .clipShape(Circle())
-                                    .overlay(Circle().stroke(.white, lineWidth: 1.5))
-                            } else {
-                                Text("\(item.seq)")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 26, height: 26)
-                                    .background(item.type == "FOOD" ? AppColor.orange : (item.type == "REST" ? AppColor.mintTeal : AppColor.primary))
-                                    .clipShape(Circle())
-                            }
-                        }
-                    }
+        var segments: [UnifiedMapSegment] = []
+        if mappableItems.count >= 2 {
+            for i in 0..<(mappableItems.count - 1) {
+                let a = mappableItems[i]
+                let b = mappableItems[i + 1]
+                if let lat1 = a.latitude, let lon1 = a.longitude, let lat2 = b.latitude, let lon2 = b.longitude {
+                    segments.append(UnifiedMapSegment(
+                        id: "\(a.id)-\(b.id)",
+                        mode: "DRIVE",
+                        start: CLLocationCoordinate2D(latitude: lat1, longitude: lon1),
+                        end: CLLocationCoordinate2D(latitude: lat2, longitude: lon2)
+                    ))
                 }
             }
         }
-        .frame(height: 170)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        return UnifiedRouteMapView(
+            stops: stops,
+            segments: segments,
+            height: 185,
+            interactive: true,
+            allowExpand: true,
+            fullScreenTitle: "\(viewModel.stop.primaryTitle) · 第\(day.dayIndex)天地图"
+        )
     }
 
     private func timelineSection(day: DayPlan) -> some View {

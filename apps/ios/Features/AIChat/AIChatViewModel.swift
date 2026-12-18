@@ -386,25 +386,76 @@ public final class AIChatViewModel {
         return ("exclamationmark.triangle", "AI 回复遇到一点小状况", "刚才的旅行条件已保留，点击重试再试一次。", true)
     }
 
+    private func updateProgressBlock(forJobId jobId: String, stage: String, message: String) {
+        for mIdx in messages.indices {
+            for bIdx in messages[mIdx].blocks.indices {
+                if case .planningProgress(let jid, _, _, let stages) = messages[mIdx].blocks[bIdx].content,
+                   jid == jobId {
+                    messages[mIdx].blocks[bIdx] = AgentBlockItem(
+                        id: messages[mIdx].blocks[bIdx].id,
+                        blockType: "PLANNING_PROGRESS",
+                        content: .planningProgress(jobId: jobId, stage: stage, message: message, stages: stages)
+                    )
+                }
+            }
+        }
+    }
+
+    private func stageDefaultMessage(_ stage: String) -> String {
+        switch stage {
+        case "PARSE_INTENT": return "正在解析旅行约束与偏好"
+        case "VERIFY_PLACES": return "正在核实出发地、必去节点与顺路候选"
+        case "QUERY_TRANSPORT": return "正在查询城际高铁/航班时刻与实时票价"
+        case "OPTIMIZE_ROUTES": return "正在多目标求解顺路组合与预算评估"
+        case "BUILD_CANDIDATES": return "正在执行路线质检并组装方案卡片"
+        case "COMPLETED": return "路线方案已就绪"
+        default: return "正在规划…"
+        }
+    }
+
     private func pollRemoteJob(jobId: String) async {
         defer {
             removeProgressBlocks(forJobId: jobId)
         }
-        for _ in 0..<360 {
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            guard let job = try? await appState.apiClient.getJob(jobId: jobId) else { continue }
+
+        // Primary: real-time SSE stream for instant node-by-node stage updates
+        var sseFinishedTerminal = false
+        do {
+            try await appState.apiClient.streamPlanningJobEvents(jobId: jobId) { [weak self] eventName, payload in
+                guard let self else { return }
+                await MainActor.run {
+                    if eventName == "progress", let stage = payload["stage"] as? String {
+                        let msg = (payload["message"] as? String) ?? self.stageDefaultMessage(stage)
+                        self.updateProgressBlock(forJobId: jobId, stage: stage, message: msg)
+                    } else if eventName == "completed" || eventName == "error" || eventName == "canceled" {
+                        sseFinishedTerminal = true
+                    }
+                }
+            }
+        } catch {
+            // Fall through to fast polling fallback below
+        }
+
+        // Fallback / terminal state resolution (fast 250ms polling that ALSO live-updates stage!)
+        for _ in 0..<720 {
+            guard let job = try? await appState.apiClient.getJob(jobId: jobId) else {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                continue
+            }
+            updateProgressBlock(forJobId: jobId, stage: job.stage, message: stageDefaultMessage(job.stage))
             if job.state == "FAILED" {
                 removeProgressBlocks(forJobId: jobId)
+                let errMsg = (job.errorMessage?.isEmpty == false ? job.errorMessage! : "当前条件下暂无合适方案，可以调整城市、天数或交通限制后重试。")
                 messages.append(AgentMessageItem(
                     role: "ASSISTANT",
-                    content: "这次没能生成合适方案",
+                    content: errMsg,
                     blocks: [
                         AgentBlockItem(
                             blockType: "ERROR_STATUS",
                             content: .errorStatus(
                                 icon: "exclamationmark.triangle",
-                                title: "这次没能生成合适方案",
-                                subtitle: "旅行条件已保留，可以点击重试或调整城市天数。",
+                                title: "暂未找到合适方案",
+                                subtitle: errMsg,
                                 canRetry: true
                             )
                         )
@@ -452,6 +503,8 @@ public final class AIChatViewModel {
                 }
                 return
             }
+            if sseFinishedTerminal { break }
+            try? await Task.sleep(nanoseconds: 250_000_000)
         }
         messages.append(AgentMessageItem(
             role: "ASSISTANT",

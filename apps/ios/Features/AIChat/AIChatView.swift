@@ -535,18 +535,24 @@ public struct AIChatView: View {
                 }
             )
 
-        case .regionRecommendList(let region, let days, let combos):
-            RouteChoiceCardView(region: region, days: days, combos: combos) { combo in
+        case .regionRecommendList(let region, let days, let origin, let combos):
+            RouteChoiceCardView(
+                region: region,
+                days: days,
+                origin: origin ?? (appState.currentCity.isEmpty ? nil : appState.currentCity),
+                combos: combos
+            ) { combo, editedCities in
+                let finalCities = editedCities.isEmpty ? combo.cities : editedCities
                 let payload: [String: Any] = [
                     "field": "mustVisit",
-                    "values": combo.cities,
+                    "values": finalCities,
                     "days": combo.days,
                     "replace": true
                 ]
                 Task {
                     await vm.submitWidgetResponse(
                         payload,
-                        displayText: combo.cities.joined(separator: " → ")
+                        displayText: finalCities.joined(separator: " → ")
                     )
                 }
             }

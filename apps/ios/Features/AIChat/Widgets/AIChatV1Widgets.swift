@@ -223,26 +223,57 @@ public struct AiGeneratingWorkflowCard: View {
     }
 }
 
-// MARK: - 4. Route Choice Card (`02-route-choice.png`)
+// MARK: - 4. Route Choice Card (`02-route-choice.png`) with inline stop add/remove
 public struct RouteChoiceCardView: View {
     public let region: String
     public let days: Int
+    public let origin: String?
     public let combos: [RegionComboOption]
-    public let onConfirmCombo: (RegionComboOption) -> Void
+    public let onConfirmCombo: (RegionComboOption, [String]) -> Void
 
     @State private var selectedId: String?
     @State private var confirmedId: String?
+    @State private var editingComboId: String?
+    @State private var editedCitiesByCombo: [String: [String]] = [:]
+    @State private var searchTargetComboId: String?
 
     private let brandDark = AppColor.primary
     private let inkPrimary = AppColor.textPrimary
     private let inkMuted = AppColor.textSecondary
 
-    public init(region: String, days: Int, combos: [RegionComboOption], onConfirmCombo: @escaping (RegionComboOption) -> Void) {
+    public init(
+        region: String,
+        days: Int,
+        origin: String? = nil,
+        combos: [RegionComboOption],
+        onConfirmCombo: @escaping (RegionComboOption, [String]) -> Void
+    ) {
         self.region = region
         self.days = days
+        self.origin = origin
         self.combos = combos
         self.onConfirmCombo = onConfirmCombo
         self._selectedId = State(initialValue: combos.first?.id)
+    }
+
+    private func currentCities(for combo: RegionComboOption) -> [String] {
+        editedCitiesByCombo[combo.id] ?? combo.cities
+    }
+
+    private func removeCity(_ city: String, from combo: RegionComboOption) {
+        var list = currentCities(for: combo)
+        guard list.count > 1 else { return }
+        list.removeAll { $0 == city }
+        editedCitiesByCombo[combo.id] = list
+    }
+
+    private func appendCity(_ city: String, to comboId: String) {
+        guard let combo = combos.first(where: { $0.id == comboId }) else { return }
+        var list = currentCities(for: combo)
+        if !list.contains(city) {
+            list.append(city)
+            editedCitiesByCombo[comboId] = list
+        }
     }
 
     public var body: some View {
@@ -254,14 +285,13 @@ public struct RouteChoiceCardView: View {
             VStack(spacing: 10) {
                 ForEach(combos) { combo in
                     let isSelected = selectedId == combo.id
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            selectedId = combo.id
-                        }
-                    } label: {
+                    let isEditing = editingComboId == combo.id
+                    let activeCities = currentCities(for: combo)
+
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
-                            TravelIllustrationView(scene: .resolve(themeName: combo.title, routeSummary: combo.cities.joined()))
-                                .frame(width: 64, height: 68)
+                            TravelIllustrationView(scene: .resolve(themeName: combo.title, routeSummary: activeCities.joined()))
+                                .frame(width: 60, height: 64)
                                 .clipShape(RoundedRectangle(cornerRadius: AppRadius.md))
 
                             VStack(alignment: .leading, spacing: 4) {
@@ -270,15 +300,39 @@ public struct RouteChoiceCardView: View {
                                     .foregroundStyle(inkPrimary)
                                     .lineLimit(1)
 
-                                Text(combo.cities.joined(separator: " → "))
+                                Text(activeCities.joined(separator: " → "))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(inkMuted)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
 
-                                Text("\(combo.tag) · \(combo.days)天")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(inkMuted)
-                                    .lineLimit(1)
+                                HStack(spacing: 8) {
+                                    Text("\(combo.tag) · \(combo.days)天")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(inkMuted)
+                                        .lineLimit(1)
+
+                                    Spacer(minLength: 4)
+
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                            selectedId = combo.id
+                                            editingComboId = isEditing ? nil : combo.id
+                                        }
+                                    } label: {
+                                        HStack(spacing: 3) {
+                                            Image(systemName: isEditing ? "checkmark" : "pencil")
+                                                .font(.system(size: 11, weight: .semibold))
+                                            Text(isEditing ? "完成" : "编辑")
+                                                .font(.system(size: 12, weight: .semibold))
+                                        }
+                                        .foregroundStyle(brandDark)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(brandDark.opacity(0.1))
+                                        .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -292,33 +346,88 @@ public struct RouteChoiceCardView: View {
                                     .frame(width: 21, height: 21)
                             }
                         }
-                        .padding(12)
-                        .background(isSelected ? AppColor.secondaryContainer : Color.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(isSelected ? brandDark.opacity(0.55) : AppColor.borderSubtle, lineWidth: 1.2)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                        if isEditing {
+                            Divider().opacity(0.6)
+                            FlowLayout(spacing: 8, lineSpacing: 8) {
+                                ForEach(activeCities, id: \.self) { stopName in
+                                    HStack(spacing: 4) {
+                                        Text(stopName)
+                                            .font(AppFont.captionBold)
+                                            .foregroundStyle(inkPrimary)
+                                        if activeCities.count > 1 {
+                                            Button {
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    removeCity(stopName, from: combo)
+                                                }
+                                            } label: {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .font(.system(size: 13))
+                                                    .foregroundStyle(AppColor.textTertiary)
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Color.white)
+                                    .clipShape(Capsule())
+                                    .overlay(
+                                        Capsule().stroke(AppColor.borderSubtle, lineWidth: 1)
+                                    )
+                                }
+
+                                Button {
+                                    searchTargetComboId = combo.id
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 11, weight: .bold))
+                                        Text("添加城市")
+                                            .font(AppFont.captionBold)
+                                    }
+                                    .foregroundStyle(brandDark)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(brandDark.opacity(0.1))
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .padding(12)
+                    .background(isSelected ? AppColor.secondaryContainer : Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(isSelected ? brandDark.opacity(0.55) : AppColor.borderSubtle, lineWidth: 1.2)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .onTapGesture {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            selectedId = combo.id
+                        }
+                    }
                 }
             }
 
             let chosen = combos.first(where: { $0.id == selectedId }) ?? combos.first
+            let chosenCities = chosen.map { currentCities(for: $0) } ?? []
             if let confirmedId, confirmedId == selectedId, let active = combos.first(where: { $0.id == confirmedId }) {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(brandDark)
-                    Text("已选定：\(active.cities.joined(separator: " → "))")
+                    Text("已选定：\(currentCities(for: active).joined(separator: " → "))")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(brandDark)
                 }
             } else {
                 Button {
                     guard let chosen else { return }
+                    editingComboId = nil
                     confirmedId = chosen.id
-                    onConfirmCombo(chosen)
+                    onConfirmCombo(chosen, chosenCities)
                 } label: {
                     Text(confirmedId == nil ? "就选这条路线" : "切换并规划此路线")
                         .font(.system(size: 16, weight: .semibold))
@@ -339,6 +448,23 @@ public struct RouteChoiceCardView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(AppColor.borderSubtle, lineWidth: 1)
         )
+        .sheet(isPresented: Binding(
+            get: { searchTargetComboId != nil },
+            set: { if !$0 { searchTargetComboId = nil } }
+        )) {
+            if let targetId = searchTargetComboId,
+               let targetCombo = combos.first(where: { $0.id == targetId }) {
+                let forbidden: Set<String> = origin.map { [$0] } ?? []
+                let existing = Set(currentCities(for: targetCombo))
+                UnifiedPlaceSearchSheet(
+                    title: "添加城市或景点",
+                    forbiddenNames: forbidden,
+                    existingNames: existing
+                ) { selectedValue, _, _, _ in
+                    appendCity(selectedValue, to: targetId)
+                }
+            }
+        }
     }
 }
 

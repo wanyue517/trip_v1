@@ -61,6 +61,12 @@ public class RouteOptimizerService {
     private final RouteRecommendationScorer recommendationScorer;
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
+        return generateCandidates(intent, intentVersion, null);
+    }
+
+    public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion,
+                                                java.util.function.BiConsumer<String, String> stageCallback) {
+        notifyStage(stageCallback, "VERIFY_PLACES", "正在核实出发地、必去节点与顺路候选");
         String originName = intent.getOrigin();
         // Defensive guardrail: never allow a province name (e.g. "山西") to become an ORIGIN node on the map
         if (originName != null && !originName.isBlank()) {
@@ -96,6 +102,7 @@ public class RouteOptimizerService {
             }
         }
         if (!detectedProvinceCities.isEmpty() && cleanedMustVisit.isEmpty()) {
+            notifyStage(stageCallback, "QUERY_TRANSPORT", "正在查询城际高铁/航班时刻与实时票价");
             List<List<String>> expandedProvinceRoutes = buildDynamicProvinceCombos(originName, detectedProvinceCities, totalDays);
             int idx = 0;
             for (List<String> cityCombo : expandedProvinceRoutes) {
@@ -106,11 +113,15 @@ public class RouteOptimizerService {
                     candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
                 }
             }
-            return recommendationScorer.scoreAndRank(
+            notifyStage(stageCallback, "OPTIMIZE_ROUTES", "正在多目标求解顺路组合与预算评估");
+            List<PlanPayload> ranked = recommendationScorer.scoreAndRank(
                     pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent)), intent);
+            notifyStage(stageCallback, "BUILD_CANDIDATES", "正在组装结构化方案卡片");
+            return ranked;
         }
 
         // 1. Pool A — Primary Multi-Modal Direct / Multi-City Solver (keeps all valid Flight/HSR/Train variants)
+        notifyStage(stageCallback, "QUERY_TRANSPORT", "正在查询城际高铁/航班时刻与实时票价");
         List<SolvedMultiModalRoute> solvedPrimary = solveMultiModalCandidates(originName, cleanedMustVisit, forbidden, preferred, roundTrip, 5);
         for (SolvedMultiModalRoute solved : solvedPrimary) {
             candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
@@ -137,6 +148,7 @@ public class RouteOptimizerService {
         }
 
         // 2. Pool B — Destination-Cluster Neighbor Expansion (within 260km of destination, e.g. 威海 -> 烟台/青岛)
+        notifyStage(stageCallback, "OPTIMIZE_ROUTES", "正在计算同片区联游、顺路串联与综合评分");
         if (cleanedMustVisit.size() == 1 && totalDays >= 4) {
             List<String> destNeighbors = findDestinationClusterNeighbors(
                     originName, cleanedMustVisit.get(0), intent.getExcluded(), 2);
@@ -197,8 +209,15 @@ public class RouteOptimizerService {
             ));
         }
 
+        notifyStage(stageCallback, "BUILD_CANDIDATES", "正在执行路线质检并组装方案卡片");
         return recommendationScorer.scoreAndRank(
                 pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent)), intent);
+    }
+
+    private void notifyStage(java.util.function.BiConsumer<String, String> cb, String stage, String message) {
+        if (cb != null) {
+            cb.accept(stage, message);
+        }
     }
 
     /**

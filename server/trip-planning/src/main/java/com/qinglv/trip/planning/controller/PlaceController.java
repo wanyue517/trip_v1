@@ -6,6 +6,8 @@ import com.qinglv.trip.common.error.ErrorCode;
 import com.qinglv.trip.infrastructure.gateway.MapGateway;
 import com.qinglv.trip.infrastructure.gateway.impl.RoutingMapGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
+import com.qinglv.trip.planning.service.UnifiedPlaceSearchService;
+import com.qinglv.trip.planning.vo.UnifiedPlaceSearchVO;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,14 @@ public class PlaceController {
 
     private final MapGateway mapGateway;
     private final RoutingMapGateway routingMapGateway;
+    private final UnifiedPlaceSearchService unifiedPlaceSearchService;
+
+    @GetMapping("/unified-search")
+    public R<UnifiedPlaceSearchVO> unifiedSearch(
+            @RequestParam(value = "q", required = false) String q,
+            @RequestParam(value = "limit", required = false, defaultValue = "16") int limit) {
+        return R.ok(unifiedPlaceSearchService.search(q, limit));
+    }
 
     @GetMapping("/search")
     public R<List<PlaceCandidate>> searchPlaces(@RequestParam(value = "keyword", required = false) String keyword) {

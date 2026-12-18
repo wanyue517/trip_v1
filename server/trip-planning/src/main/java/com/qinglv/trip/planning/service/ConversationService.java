@@ -165,6 +165,9 @@ public class ConversationService {
             conversationMapper.updateById(conv);
 
             List<String> recentHistory = loadRecentHistory(conversationId);
+            RecommendSessionState recState = loadRecommendSessionState(conversationId);
+            boolean isRefinement = isRecommendRefinementUtterance(
+                    request.getContent(), effectiveWidgetResp, recState.activeRegion());
 
             AgentSkill.SkillContext skillCtx = AgentSkill.SkillContext.builder()
                     .ownerId(ownerId)
@@ -173,10 +176,13 @@ public class ConversationService {
                     .intentVersionNo(newSnap.getVersionNo())
                     .latestUserText(request.getContent())
                     .currentCity(request.getCurrentCity())
-                    .widgetResponse(request.getWidgetResponse())
+                    .widgetResponse(effectiveWidgetResp)
                     .previousIntent(prevIntent)
                     .mergedIntent(merged)
                     .recentHistory(recentHistory)
+                    .activeRecommendRegion(recState.activeRegion())
+                    .seenComboSignatures(recState.seenSignatures())
+                    .recommendRefinementRequested(isRefinement)
                     .build();
 
             AgentSkill.SkillResult skillResult = strategyDispatcher.dispatch(skillCtx);
@@ -305,6 +311,79 @@ public class ConversationService {
         }
         m.appendTail(sb);
         return sb.toString().replace("我想去：", "我想去 ");
+    }
+
+    private record RecommendSessionState(String activeRegion, java.util.Set<String> seenSignatures) {}
+
+    private RecommendSessionState loadRecommendSessionState(Long conversationId) {
+        List<AiMessage> recentAssistants = messageMapper.selectList(new LambdaQueryWrapper<AiMessage>()
+                .eq(AiMessage::getConversationId, conversationId)
+                .eq(AiMessage::getRole, "ASSISTANT")
+                .orderByDesc(AiMessage::getCreatedAt)
+                .last("LIMIT 8"));
+        String activeRegion = null;
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        boolean planGeneratedMoreRecently = false;
+        for (AiMessage msg : recentAssistants) {
+            if (msg.getBlocksJson() == null || msg.getBlocksJson().isBlank()) continue;
+            try {
+                List<AgentBlock> blocks = jsonCodec.fromJson(
+                        msg.getBlocksJson(), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+                for (AgentBlock b : blocks) {
+                    if ("PLAN_CANDIDATE_LIST".equals(b.getBlockType()) && activeRegion == null) {
+                        planGeneratedMoreRecently = true;
+                    }
+                    if ("REGION_RECOMMEND_LIST".equals(b.getBlockType()) && b.getPayload() != null) {
+                        if (activeRegion == null && !planGeneratedMoreRecently) {
+                            Object reg = b.getPayload().get("region");
+                            if (reg != null && !String.valueOf(reg).isBlank()) {
+                                activeRegion = String.valueOf(reg).trim();
+                            }
+                        }
+                        Object combosObj = b.getPayload().get("combos");
+                        if (combosObj instanceof List<?> combos) {
+                            for (Object cObj : combos) {
+                                if (cObj instanceof Map<?, ?> cm && cm.get("cities") instanceof List<?> cl) {
+                                    List<String> sigParts = cl.stream()
+                                            .filter(java.util.Objects::nonNull)
+                                            .map(Object::toString)
+                                            .map(String::trim)
+                                            .filter(s -> !s.isBlank())
+                                            .sorted()
+                                            .toList();
+                                    if (!sigParts.isEmpty()) {
+                                        seen.add(String.join("|", sigParts));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return new RecommendSessionState(activeRegion, seen);
+    }
+
+    private boolean isRecommendRefinementUtterance(String text, Map<String, Object> effectiveWidgetResp, String activeRegion) {
+        if (effectiveWidgetResp != null && !effectiveWidgetResp.isEmpty()) {
+            return false;
+        }
+        if (text == null || text.isBlank() || activeRegion == null || activeRegion.isBlank()) {
+            return false;
+        }
+        boolean explicitSelectOrPlan = text.contains("选第") || text.contains("就走") || text.contains("就选")
+                || text.contains("规划一下") || text.contains("帮我排") || text.contains("生成方案");
+        if (explicitSelectOrPlan) {
+            return false;
+        }
+        return text.contains("换一批") || text.contains("换几个") || text.contains("换几条")
+                || text.contains("不太喜欢") || text.contains("不喜欢") || text.contains("都不太")
+                || text.contains("其他路线") || text.contains("别的路线") || text.contains("其他方向")
+                || text.contains("重新推荐") || text.contains("再推荐") || text.contains("还有其他")
+                || text.contains("包含") || text.contains("加上") || text.contains("放进去")
+                || text.contains("不太想去") || text.contains("不想去") || text.contains("不要去")
+                || text.contains("避开") || text.contains("别去") || text.contains("去掉");
     }
 
     private Map<String, Object> resolveCoreferenceWidgetResponse(Long conversationId, String text, Map<String, Object> existing) {

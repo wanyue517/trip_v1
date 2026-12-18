@@ -521,33 +521,36 @@ public struct TripDetailView: View {
                         .foregroundStyle(AppColor.textTertiary)
                 }
 
-                Map(position: $cameraPosition) {
-                    if coords.count >= 2 {
-                        MapPolyline(coordinates: coords)
-                            .stroke(AppColor.primary, lineWidth: 3.5)
-                    }
-                    ForEach(trip.stops) { stop in
-                        Annotation(stop.primaryTitle, coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)) {
-                            VStack(spacing: 1) {
-                                Text(stop.primaryTitle)
-                                    .font(AppFont.captionBold)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                if let cityLabel = stop.anchorCityLabel {
-                                    Text(cityLabel)
-                                        .font(.system(size: 9, weight: .medium))
-                                        .foregroundStyle(AppColor.textSecondary)
-                                }
-                            }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(AppColor.surfaceCard)
-                            .clipShape(Capsule())
-                            .shadow(color: AppColor.shadowControl, radius: 4, x: 0, y: 2)
-                        }
-                    }
+                let unifiedStops = trip.stops.enumerated().map { idx, stop in
+                    UnifiedMapStop(
+                        id: stop.id,
+                        index: idx + 1,
+                        title: stop.primaryTitle,
+                        subtitle: stop.anchorCityLabel,
+                        latitude: stop.latitude,
+                        longitude: stop.longitude,
+                        isHighlighted: stop.role != "ORIGIN" && stop.role != "RETURN"
+                    )
                 }
-                .frame(height: 156)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+                let stopByKey = Dictionary(trip.stops.map { ($0.nodeKey, $0) }, uniquingKeysWith: { a, _ in a })
+                let unifiedSegments: [UnifiedMapSegment] = trip.legs.compactMap { leg in
+                    guard let from = stopByKey[leg.fromNodeKey], let to = stopByKey[leg.toNodeKey] else { return nil }
+                    return UnifiedMapSegment(
+                        id: leg.id,
+                        mode: leg.mode,
+                        start: CLLocationCoordinate2D(latitude: from.latitude, longitude: from.longitude),
+                        end: CLLocationCoordinate2D(latitude: to.latitude, longitude: to.longitude),
+                        isReturnArc: false
+                    )
+                }
+                UnifiedRouteMapView(
+                    stops: unifiedStops,
+                    segments: unifiedSegments,
+                    height: 185,
+                    interactive: true,
+                    allowExpand: true,
+                    fullScreenTitle: "\(trip.title) · 旅程地图"
+                )
             }
         }
     }

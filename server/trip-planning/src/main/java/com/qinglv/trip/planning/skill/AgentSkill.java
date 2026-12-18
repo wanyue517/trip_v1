@@ -46,6 +46,9 @@ public interface AgentSkill {
         private List<String> compareCandidates;
         private String conflictReason;
         private List<Map<String, String>> conflictAlternatives;
+        private String activeRecommendRegion;
+        private java.util.Set<String> seenComboSignatures;
+        private boolean recommendRefinementRequested;
     }
 
     @Data

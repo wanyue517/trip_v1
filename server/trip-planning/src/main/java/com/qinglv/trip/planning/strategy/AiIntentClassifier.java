@@ -89,6 +89,11 @@ public class AiIntentClassifier {
             return IntentClassification.of(IntentMode.INSIST_PLAN);
         }
 
+        // 0.3 Recommendation-stage multi-turn refinement ("换一批 / 不太喜欢 / 不想去太原 / 包含小西天")
+        if (ctx.isRecommendRefinementRequested() && ctx.getActiveRecommendRegion() != null) {
+            return new IntentClassification(IntentMode.DISCOVER_DESTINATION, false, ctx.getActiveRecommendRegion(), 0.98);
+        }
+
         // 0.5 DB-First Loop / Nearby Self-Drive Discovery Guard:
         // Requests like "西安附近的自驾环线" / "成都周边自驾" MUST route to DB-backed DISCOVER_DESTINATION
         // (kb_classic_route + kb_city_profile) instead of pure free-text LLM Q&A!

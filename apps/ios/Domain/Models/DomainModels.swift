@@ -160,12 +160,54 @@ public struct TripRecapItem: Codable {
     public let byCategory: [String: Double]
 }
 
+public struct UnifiedPlaceSearchResponse: Codable {
+    public let query: String
+    public let source: String
+    public let provinces: [UnifiedProvinceResult]
+    public let cities: [UnifiedCityResult]
+    public let pois: [UnifiedPoiResult]
+}
+
+public struct UnifiedProvinceResult: Codable, Identifiable {
+    public var id: String { province }
+    public let province: String
+    public let cityCount: Int
+    public let cities: [UnifiedCityResult]
+}
+
+public struct UnifiedCityResult: Codable, Identifiable {
+    public var id: String { cityCode ?? cityName }
+    public let cityCode: String?
+    public let cityName: String
+    public let province: String?
+    public let region: String?
+    public let latitude: Double?
+    public let longitude: Double?
+    public let popularScore: Int?
+    public let intro: String?
+}
+
+public struct UnifiedPoiResult: Codable, Identifiable {
+    public var id: String { poiId }
+    public let poiId: String
+    public let title: String
+    public let anchorName: String?
+    public let cityName: String
+    public let province: String?
+    public let category: String?
+    public let poiType: String?
+    public let routeAnchor: Bool
+    public let selectValue: String
+    public let latitude: Double?
+    public let longitude: Double?
+}
+
 public enum AgentBlockContent: Equatable {
     case text(String)
     case intentSummary(title: String, statusBadge: String, chips: [IntentChip])
     case locationPicker(field: String, title: String, subtitle: String, multiSelect: Bool, allowCurrentLocation: Bool, cities: [PlaceCandidate])
     case datePicker(field: String, title: String, subtitle: String, defaultStartDate: String, presets: [DatePreset])
-    case regionRecommendList(region: String, days: Int, combos: [RegionComboOption])
+    case regionRecommendList(region: String, days: Int, origin: String?, combos: [RegionComboOption])
     case planningProgress(jobId: String, stage: String, message: String, stages: [PlanningStageItem])
     case planCandidateList(jobId: String, summary: String, plans: [PlanCandidate])
     case followupSuggestions([FollowupSuggestion])

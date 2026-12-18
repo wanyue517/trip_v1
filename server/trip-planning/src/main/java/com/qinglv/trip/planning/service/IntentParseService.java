@@ -31,7 +31,7 @@ public class IntentParseService {
 
     private static final Pattern ORIGIN_PATTERN = Pattern.compile("从([\\u4e00-\\u9fa5]{2,5}?)(?:出发|走|坐|飞|去)");
     private static final Pattern NEARBY_ORIGIN_PATTERN = Pattern.compile("([\\u4e00-\\u9fa5]{2,4}?)(?:附近|周边)");
-    private static final Pattern EXCLUDE_PATTERN = Pattern.compile("(?:不去|排除|不要去|去掉|移除)([\\u4e00-\\u9fa5]{2,5})");
+    private static final Pattern EXCLUDE_PATTERN = Pattern.compile("(?:不太想去|不想去|不要去|不去|排除|避开|别去|跳过|不考虑|去掉|移除)([\\u4e00-\\u9fa5]{2,5})");
     private static final Pattern DAYS_NUM_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:天|日)");
     private static final Pattern BUDGET_PATTERN = Pattern.compile("(?:预算|控制在|不超过|大概)?\\s*(\\d{3,5})\\s*(?:元|块|以内|左右)?");
     private static final Pattern DATE_PATTERN = Pattern.compile("(20\\d{2}-\\d{2}-\\d{2})");
@@ -43,7 +43,9 @@ public class IntentParseService {
     );
 
     private static final List<String> KNOWN_INTERESTS = List.of(
-            "美食", "大熊猫", "熊猫", "自然", "历史", "人文", "摄影", "夜景", "古镇", "园林", "海滨", "亲子", "茶馆"
+            "美食", "大熊猫", "熊猫", "看海", "海边", "海岛", "滑雪", "看雪", "冰雪",
+            "草原", "沙漠", "温泉", "古建", "悬塑", "石窟", "兵马俑", "自然", "历史",
+            "人文", "摄影", "夜景", "古镇", "水乡", "园林", "海滨", "亲子", "茶馆", "峡谷", "瀑布", "博物馆"
     );
 
     private static final String INTENT_SYSTEM_PROMPT = """
