@@ -73,6 +73,9 @@ public struct AIChatView: View {
                     .padding(.vertical, 16)
                 }
                 .background(Color.clear)
+                .onAppear {
+                    Task { await vm.resumeIfGenerating() }
+                }
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: vm.messages.last?.id) { _, _ in
                     if let last = vm.messages.last {
@@ -622,6 +625,39 @@ public struct AIChatView: View {
                 .padding(.leading, 18)
                 .padding(.trailing, 10)
                 .frame(height: 58)
+                .background(AppColor.surfaceCard)
+                .clipShape(boxShape)
+                .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
+            } else if vm.isSending {
+                HStack(spacing: 10) {
+                    Text(vm.streamingStatusText)
+                        .font(AppFont.bodyMd)
+                        .foregroundStyle(inkMuted)
+                        .lineLimit(1)
+                        .padding(.leading, 16)
+                    Spacer(minLength: 0)
+                    Button {
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        Task { await vm.stopGeneration() }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("停止")
+                                .font(AppFont.labelMd)
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .background(AppColor.textPrimary)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("停止生成")
+                }
+                .padding(.vertical, 8)
+                .padding(.trailing, 10)
+                .frame(minHeight: 58)
                 .background(AppColor.surfaceCard)
                 .clipShape(boxShape)
                 .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)

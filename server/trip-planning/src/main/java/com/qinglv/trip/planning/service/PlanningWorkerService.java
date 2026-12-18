@@ -45,6 +45,7 @@ public class PlanningWorkerService {
     private final SseEventBroker sseEventBroker;
     private final JsonCodec jsonCodec;
     private final InfrastructureProperties infraProperties;
+    private final ErrorLogService errorLogService;
 
     @Async("planningExecutor")
     public void executeJobAsync(Long jobId) {
@@ -53,6 +54,10 @@ public class PlanningWorkerService {
         } catch (Exception ex) {
             log.error("Planning job {} failed", jobId, ex);
             PlanningJob job = jobMapper.selectById(jobId);
+            errorLogService.recordBackendError("ROUTE_PLAN", "PLANNING_JOB_FAILED",
+                    ex.getMessage(), ex, "/planning/job/" + jobId,
+                    job != null ? job.getConversationId() : null,
+                    job != null ? job.getOwnerId() : null);
             if (job != null && !"CANCELED".equals(job.getState())) {
                 job.setState("FAILED");
                 job.setErrorMessage("规划任务执行异常，请重试");

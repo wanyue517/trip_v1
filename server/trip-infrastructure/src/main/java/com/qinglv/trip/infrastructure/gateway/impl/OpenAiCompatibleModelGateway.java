@@ -254,6 +254,10 @@ public class OpenAiCompatibleModelGateway implements ModelGateway {
                     new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        log.info("LLM stream interrupted by user cancellation");
+                        break;
+                    }
                     if (!line.startsWith("data:")) continue;
                     String data = line.substring(5).trim();
                     if (data.isEmpty() || "[DONE]".equals(data)) break;

@@ -368,6 +368,137 @@ public final class APIClient {
         throw URLError(.cannotParseResponse)
     }
 
+    /// Re-attaches to an in-flight background generation (returns nil if server already finished/idle).
+    public func resumeGenerationStream(
+        conversationId: String,
+        onStatus: @escaping @Sendable (String) async -> Void,
+        onTextDelta: @escaping @Sendable (String) async -> Void,
+        onBlock: @escaping @Sendable (RemoteAgentBlock) async -> Void
+    ) async throws -> RemoteSendMessageResponse? {
+        guard let url = URL(string: baseURL + "/api/v1/ai/conversations/\(conversationId)/generation/stream") else {
+            throw URLError(.badURL)
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 180
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        if let token = accessToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (bytes, response) = try await session.bytes(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            return nil
+        }
+
+        let decoder = JSONDecoder()
+        var currentEvent = "message"
+        var dataLines: [String] = []
+        var finalResponse: RemoteSendMessageResponse?
+        var isIdle = false
+
+        func dispatchFrame(_ eventName: String, _ raw: String) async {
+            guard let data = raw.data(using: .utf8) else { return }
+            switch eventName {
+            case "idle", "cancelled":
+                isIdle = true
+            case "status":
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let txt = obj["text"] as? String {
+                    await onStatus(txt)
+                }
+            case "text_delta":
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let delta = obj["delta"] as? String, !delta.isEmpty {
+                    await onTextDelta(delta)
+                }
+            case "block":
+                if let blk = try? decoder.decode(RemoteAgentBlock.self, from: data) {
+                    await onBlock(blk)
+                }
+            case "done":
+                if let doneResp = try? decoder.decode(RemoteSendMessageResponse.self, from: data) {
+                    finalResponse = doneResp
+                }
+            default:
+                break
+            }
+        }
+
+        for try await line in bytes.lines {
+            if line.isEmpty {
+                if !dataLines.isEmpty {
+                    await dispatchFrame(currentEvent, dataLines.joined(separator: "\n"))
+                    dataLines.removeAll()
+                }
+                currentEvent = "message"
+                if isIdle { break }
+            } else if line.hasPrefix("event:") {
+                currentEvent = String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                dataLines.append(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+            }
+        }
+        if !dataLines.isEmpty && !isIdle {
+            await dispatchFrame(currentEvent, dataLines.joined(separator: "\n"))
+        }
+        return finalResponse
+    }
+
+    /// Explicitly interrupts an active backend AI generation and optional planning job.
+    public func cancelGeneration(conversationId: String, activeJobId: String? = nil) async {
+        guard let url = URL(string: baseURL + "/api/v1/ai/conversations/\(conversationId)/generation/cancel") else { return }
+        var body: [String: Any] = [:]
+        if let activeJobId, !activeJobId.isEmpty {
+            body["activeJobId"] = activeJobId
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 10
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = accessToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        _ = try? await session.data(for: req)
+    }
+
+    /// Fire-and-forget silent client error telemetry -> unified Admin Error Monitor (`sys_error_log`).
+    public func reportClientError(
+        module: String,
+        errorCode: String,
+        message: String,
+        requestPath: String? = nil,
+        conversationId: String? = nil,
+        stackTrace: String? = nil
+    ) {
+        guard let url = URL(string: baseURL + "/api/v1/telemetry/client-errors") else { return }
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let osVer = ProcessInfo.processInfo.operatingSystemVersionString
+        var body: [String: Any] = [
+            "source": "IOS_APP",
+            "level": "ERROR",
+            "module": module,
+            "errorCode": errorCode,
+            "message": message,
+            "clientInfo": "iOS \(osVer) · App v\(version)"
+        ]
+        if let requestPath { body["requestPath"] = requestPath }
+        if let conversationId { body["conversationId"] = conversationId }
+        if let stackTrace { body["stackTrace"] = stackTrace }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = accessToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        Task.detached(priority: .utility) { [session = self.session, req] in
+            _ = try? await session.data(for: req)
+        }
+    }
+
     public func getJob(jobId: String) async throws -> RemotePlanningJob {
         try await request(path: "/api/v1/planning/jobs/\(jobId)", method: "GET")
     }

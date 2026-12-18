@@ -19,6 +19,7 @@ import WeatherView from '@/views/WeatherView.vue'
 import SchedulerView from '@/views/SchedulerView.vue'
 import ProposalReviewView from '@/views/ProposalReviewView.vue'
 import ClassicRoutesView from '@/views/ClassicRoutesView.vue'
+import ErrorLogsView from '@/views/ErrorLogsView.vue'
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -34,6 +35,7 @@ export const router = createRouter({
     { path: '/pois', name: 'pois', component: PoisView },
     { path: '/tags', name: 'tags', component: TagsView },
     { path: '/ai-traces', name: 'ai-traces', component: AiTracesView },
+    { path: '/error-logs', name: 'error-logs', component: ErrorLogsView },
     { path: '/themes', name: 'themes', component: ThemesView },
     { path: '/banners', name: 'banners', component: BannersView },
     { path: '/kb', name: 'kb', component: KnowledgeBaseView },

@@ -2,13 +2,15 @@ package com.qinglv.trip.planning.controller;
 
 import com.qinglv.trip.common.api.R;
 import com.qinglv.trip.common.security.SecurityContextHelper;
-import com.qinglv.trip.common.util.JsonCodec;
 import com.qinglv.trip.planning.domain.model.AgentBlock;
 import com.qinglv.trip.planning.dto.CreateConversationRequest;
 import com.qinglv.trip.planning.dto.PatchIntentRequest;
 import com.qinglv.trip.planning.dto.SendMessageRequest;
+import com.qinglv.trip.planning.service.ActiveChatGenerationRegistry;
 import com.qinglv.trip.planning.service.ChatStreamContext;
 import com.qinglv.trip.planning.service.ConversationService;
+import com.qinglv.trip.planning.service.ErrorLogService;
+import com.qinglv.trip.planning.service.PlanningJobService;
 import com.qinglv.trip.planning.vo.AgentMessageVO;
 import com.qinglv.trip.planning.vo.ConversationVO;
 import com.qinglv.trip.planning.vo.IntentSnapshotVO;
@@ -27,6 +29,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 @Slf4j
@@ -36,7 +39,9 @@ import java.util.concurrent.CompletableFuture;
 public class ConversationController {
 
     private final ConversationService conversationService;
-    private final JsonCodec jsonCodec;
+    private final ActiveChatGenerationRegistry generationRegistry;
+    private final PlanningJobService planningJobService;
+    private final ErrorLogService errorLogService;
 
     @PostMapping("/conversations")
     public R<ConversationVO> createConversation(@RequestBody(required = false) CreateConversationRequest request) {
@@ -61,25 +66,31 @@ public class ConversationController {
     }
 
     /**
-     * Typed SSE streaming chat endpoint (`status` -> `text_delta` -> `block` -> `done`).
-     * Streams LLM text tokens live while emitting structured UI cards (route recommendations, widgets, plans)
-     * as complete `block` events, ending with the persisted `SendMessageResponseVO` in `done`.
+     * Typed SSE streaming chat endpoint (`status` -> `text_delta` -> `block` -> `done` / `cancelled`).
+     * Runs independently in background via ActiveChatGenerationRegistry so navigating away continues
+     * generation to completion while tapping Stop genuinely interrupts the backend LLM/planning job.
      */
     @PostMapping(value = "/conversations/{id}/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter streamMessage(@PathVariable("id") Long conversationId,
                                     @RequestBody SendMessageRequest request) {
         Long ownerId = SecurityContextHelper.requireCurrentUserId();
+        ActiveChatGenerationRegistry.ActiveGeneration gen = generationRegistry.start(conversationId, ownerId);
         SseEmitter emitter = new SseEmitter(180_000L);
+        gen.attachSubscriber(emitter);
 
         CompletableFuture.runAsync(() -> {
-            ChatStreamContext.Sink sink = new ChatStreamContext.Sink(
-                    statusText -> safeSend(emitter, "status", Map.of("text", statusText)),
-                    delta -> safeSend(emitter, "text_delta", Map.of("delta", delta))
-            );
+            gen.bindWorkerThread(Thread.currentThread());
+            ChatStreamContext.Sink sink = new ChatStreamContext.Sink(gen::emitStatus, gen::emitDelta);
             ChatStreamContext.bind(sink);
             try {
-                sink.emitStatus("正在思考…");
+                gen.emitStatus("思考中…");
                 SendMessageResponseVO response = conversationService.sendMessage(ownerId, conversationId, request);
+                if (gen.isCancelled() || Thread.currentThread().isInterrupted()) {
+                    if (response.getActiveJobId() != null) {
+                        try { planningJobService.cancelJob(ownerId, Long.parseLong(response.getActiveJobId())); } catch (Exception ignored) {}
+                    }
+                    return;
+                }
                 AgentMessageVO assistant = response.getAssistantMessage();
                 if (assistant != null && assistant.getBlocks() != null) {
                     for (AgentBlock blk : assistant.getBlocks()) {
@@ -87,34 +98,84 @@ public class ConversationController {
                             if (!sink.hasStreamedAnyDelta()) {
                                 Object txt = blk.getPayload() != null ? blk.getPayload().get("text") : null;
                                 if (txt != null && !String.valueOf(txt).isBlank()) {
-                                    safeSend(emitter, "text_delta", Map.of("delta", String.valueOf(txt)));
+                                    gen.emitDelta(String.valueOf(txt));
                                 }
                             }
                         } else {
-                            safeSend(emitter, "block", blk);
+                            gen.emitBlock(blk);
                         }
                     }
                 }
-                safeSend(emitter, "done", response);
-                emitter.complete();
+                gen.completeWith(response);
             } catch (Exception ex) {
-                log.warn("SSE chat stream failed for conversation {}: {}", conversationId, ex.getMessage());
-                safeSend(emitter, "error", Map.of("message", ex.getMessage() != null ? ex.getMessage() : "服务暂时繁忙，请重试"));
-                emitter.complete();
+                if (gen.isCancelled() || Thread.currentThread().isInterrupted()) {
+                    log.info("SSE chat generation cancelled for conversation {}", conversationId);
+                } else {
+                    log.warn("SSE chat stream failed for conversation {}: {}", conversationId, ex.getMessage());
+                    errorLogService.recordBackendError("SSE_STREAM", "CHAT_STREAM_ERR",
+                            ex.getMessage(), ex, "/api/v1/ai/conversations/" + conversationId + "/messages/stream",
+                            conversationId, ownerId);
+                    gen.failWith(ex.getMessage());
+                }
             } finally {
                 ChatStreamContext.clear();
+                generationRegistry.cleanup(conversationId, gen);
             }
         });
         return emitter;
     }
 
-    private void safeSend(SseEmitter emitter, String eventName, Object payload) {
-        try {
-            String json = jsonCodec.toJson(payload);
-            emitter.send(SseEmitter.event().name(eventName).data(json, MediaType.APPLICATION_JSON));
-        } catch (Exception ignored) {
-            // Client disconnected or emitter already completed
+    /**
+     * Checks whether a conversation currently has an in-flight background generation.
+     */
+    @GetMapping("/conversations/{id}/generation/status")
+    public R<Map<String, Object>> generationStatus(@PathVariable("id") Long conversationId) {
+        Long ownerId = SecurityContextHelper.requireCurrentUserId();
+        Optional<ActiveChatGenerationRegistry.ActiveGeneration> active = generationRegistry.findActive(conversationId, ownerId);
+        if (active.isEmpty()) {
+            return R.ok(Map.of("active", false));
         }
+        ActiveChatGenerationRegistry.ActiveGeneration gen = active.get();
+        return R.ok(Map.of(
+                "active", true,
+                "status", gen.getCurrentStatus(),
+                "partialText", gen.getAccumulatedText()
+        ));
+    }
+
+    /**
+     * Re-attaches to an in-flight background generation (immediately replaying partial text + live tail deltas).
+     */
+    @GetMapping(value = "/conversations/{id}/generation/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter resumeGenerationStream(@PathVariable("id") Long conversationId) {
+        Long ownerId = SecurityContextHelper.requireCurrentUserId();
+        SseEmitter emitter = new SseEmitter(180_000L);
+        Optional<ActiveChatGenerationRegistry.ActiveGeneration> active = generationRegistry.findActive(conversationId, ownerId);
+        if (active.isEmpty()) {
+            try {
+                emitter.send(SseEmitter.event().name("idle").data(Map.of("active", false), MediaType.APPLICATION_JSON));
+                emitter.complete();
+            } catch (Exception ignored) {}
+            return emitter;
+        }
+        active.get().attachSubscriber(emitter);
+        return emitter;
+    }
+
+    /**
+     * Explicitly interrupts an active AI generation (and optional active planning job) on user Stop tap.
+     */
+    @PostMapping("/conversations/{id}/generation/cancel")
+    public R<Map<String, Object>> cancelGeneration(@PathVariable("id") Long conversationId,
+                                                   @RequestBody(required = false) Map<String, Object> body) {
+        Long ownerId = SecurityContextHelper.requireCurrentUserId();
+        String partial = generationRegistry.cancel(conversationId, ownerId);
+        if (body != null && body.get("activeJobId") != null) {
+            try {
+                planningJobService.cancelJob(ownerId, Long.parseLong(String.valueOf(body.get("activeJobId"))));
+            } catch (Exception ignored) {}
+        }
+        return R.ok(Map.of("cancelled", true, "partialText", partial));
     }
 
     @GetMapping("/conversations/{id}/intent")

@@ -21,7 +21,8 @@ import {
   ChevronRight,
   Clock,
   ClipboardCheck,
-  Route
+  Route,
+  Bug
 } from 'lucide-vue-next'
 import { getApiBaseUrl, setAccessToken } from '@/lib/api'
 import { loadSystemDicts } from '@/lib/dict'
@@ -77,6 +78,7 @@ const navGroups: NavGroup[] = [
     title: 'AI 引擎管理',
     items: [
       { to: '/ai-traces', label: 'AI 问答追踪', icon: Activity },
+      { to: '/error-logs', label: '错误监控', icon: Bug },
       { to: '/skills', label: 'AI 技能', icon: Cpu },
       { to: '/ai-models', label: 'AI 模型', icon: Bot }
     ]

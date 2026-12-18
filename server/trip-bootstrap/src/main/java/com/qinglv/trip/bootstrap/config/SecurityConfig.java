@@ -59,6 +59,7 @@ public class SecurityConfig {
                                 "/api/v1/places/**",
                                 "/api/v1/app/banners",
                                 "/api/v1/system/capabilities",
+                                "/api/v1/telemetry/client-errors",
                                 "/actuator/health"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/media/**").permitAll()

@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS sys_error_log (
+    id BIGINT PRIMARY KEY,
+    source VARCHAR(24) NOT NULL DEFAULT 'BACKEND',
+    level VARCHAR(16) NOT NULL DEFAULT 'ERROR',
+    module VARCHAR(48) NOT NULL DEFAULT 'SYSTEM',
+    error_code VARCHAR(64) NULL,
+    message VARCHAR(500) NOT NULL,
+    stack_trace TEXT NULL,
+    request_path VARCHAR(255) NULL,
+    conversation_id BIGINT NULL,
+    user_id BIGINT NULL,
+    client_info VARCHAR(255) NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'OPEN',
+    resolved_note VARCHAR(255) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_error_log_source_status (source, status, created_at),
+    INDEX idx_error_log_module (module, created_at),
+    INDEX idx_error_log_conv (conversation_id)
+);

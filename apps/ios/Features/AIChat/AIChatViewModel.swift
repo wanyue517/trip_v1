@@ -12,6 +12,8 @@ public final class AIChatViewModel {
     public var isSending: Bool = false
     public var streamingStatusText: String = "思考中…"
     public var streamingMessageId: String? = nil
+    private var activePlanningJobId: String? = nil
+    private var userRequestedStop: Bool = false
     public var latestPlans: [PlanCandidate] = []
     public var anchoredPlan: (index: Int, plan: PlanCandidate)? = nil
     public var historyConversations: [ConversationItem] = []
@@ -87,6 +89,119 @@ public final class AIChatViewModel {
     public func submitWidgetResponse(_ payload: [String: Any], displayText: String) async {
         guard !isSending else { return }
         await processTurn(text: nil, widgetResponse: payload, displayText: displayText)
+    }
+
+    public func stopGeneration() async {
+        guard isSending else { return }
+        userRequestedStop = true
+        let cid = conversationId
+        let jobId = activePlanningJobId
+        activePlanningJobId = nil
+        if let cid {
+            await appState.apiClient.cancelGeneration(conversationId: cid, activeJobId: jobId)
+        }
+        if let sid = streamingMessageId, let idx = messages.firstIndex(where: { $0.id == sid }) {
+            let partial = messages[idx].content.trimmingCharacters(in: .whitespacesAndNewlines)
+            if partial.isEmpty {
+                messages.remove(at: idx)
+            } else {
+                messages[idx] = AgentMessageItem(
+                    id: sid,
+                    role: "ASSISTANT",
+                    content: partial + "\n\n*（已停止生成）*",
+                    blocks: [AgentBlockItem(blockType: "TEXT", content: .text(partial + "\n\n*（已停止生成）*"))]
+                )
+            }
+        }
+        streamingMessageId = nil
+        isSending = false
+    }
+
+    /// Called when returning to chat screen: seamlessly resumes an in-flight background generation
+    /// (showing already-generated partial text + live remaining deltas) or syncs newly completed messages.
+    public func resumeIfGenerating() async {
+        guard !appState.useOfflineDemoMode, !isSending, let cid = conversationId else { return }
+        isSending = true
+        streamingStatusText = "思考中…"
+        let tempStreamId = "resume_\(UUID().uuidString.prefix(8))"
+        var streamedText = ""
+        var streamedExtraBlocks: [AgentBlockItem] = []
+
+        func upsertResumeBubble() {
+            var liveBlocks: [AgentBlockItem] = []
+            if !streamedText.isEmpty {
+                liveBlocks.append(AgentBlockItem(id: tempStreamId + "_txt", blockType: "TEXT", content: .text(streamedText)))
+            }
+            liveBlocks.append(contentsOf: streamedExtraBlocks)
+            guard !liveBlocks.isEmpty else { return }
+            if let idx = messages.firstIndex(where: { $0.id == tempStreamId }) {
+                messages[idx] = AgentMessageItem(id: tempStreamId, role: "ASSISTANT", content: streamedText, blocks: liveBlocks)
+            } else {
+                streamingMessageId = tempStreamId
+                messages.append(AgentMessageItem(id: tempStreamId, role: "ASSISTANT", content: streamedText, blocks: liveBlocks))
+            }
+        }
+
+        defer {
+            streamingMessageId = nil
+            isSending = false
+        }
+
+        if let doneResp = try? await appState.apiClient.resumeGenerationStream(
+            conversationId: cid,
+            onStatus: { [weak self] status in
+                await MainActor.run { self?.streamingStatusText = status }
+            },
+            onTextDelta: { [weak self] delta in
+                await MainActor.run {
+                    guard self != nil else { return }
+                    streamedText += delta
+                    upsertResumeBubble()
+                }
+            },
+            onBlock: { [weak self] remoteBlk in
+                await MainActor.run {
+                    guard self != nil else { return }
+                    streamedExtraBlocks.append(contentsOf: APIClient.mapRemoteBlocks([remoteBlk]))
+                    upsertResumeBubble()
+                }
+            }
+        ) {
+            let mapped = APIClient.mapRemoteBlocks(doneResp.assistantMessage.blocks)
+            let finalMsg = AgentMessageItem(
+                id: doneResp.assistantMessage.messageId,
+                role: "ASSISTANT",
+                content: doneResp.assistantMessage.content,
+                blocks: mapped
+            )
+            if let idx = messages.firstIndex(where: { $0.id == tempStreamId }) {
+                messages[idx] = finalMsg
+            } else {
+                messages.append(finalMsg)
+            }
+            if let jobId = doneResp.activeJobId {
+                activePlanningJobId = jobId
+                await pollRemoteJob(jobId: jobId)
+                activePlanningJobId = nil
+            }
+        } else if let remoteMsgs = try? await appState.apiClient.listMessages(conversationId: cid),
+                  remoteMsgs.count > messages.count {
+            // Generation finished while user was away -> seamlessly append completed messages!
+            for m in remoteMsgs where !messages.contains(where: { $0.id == m.messageId }) {
+                let mapped = APIClient.mapRemoteBlocks(m.blocks)
+                let finalBlocks = mapped.isEmpty && !m.content.isEmpty
+                    ? [AgentBlockItem(blockType: "TEXT", content: .text(m.content))]
+                    : mapped
+                if !finalBlocks.isEmpty {
+                    messages.append(AgentMessageItem(
+                        id: m.messageId,
+                        role: m.role.uppercased(),
+                        content: m.content,
+                        blocks: finalBlocks
+                    ))
+                }
+            }
+        }
     }
 
     public func retryLastTurn() async {
@@ -314,6 +429,7 @@ public final class AIChatViewModel {
                 }
                 if let cid = conversationId {
                     let liveCity = appState.currentCity.isEmpty ? nil : appState.currentCity
+                    userRequestedStop = false
                     streamingStatusText = "思考中…"
                     streamingMessageId = nil
                     let tempStreamId = "stream_\(UUID().uuidString.prefix(8))"
@@ -398,6 +514,9 @@ public final class AIChatViewModel {
                         }
                     }
 
+                    if userRequestedStop {
+                        return
+                    }
                     let mapped = APIClient.mapRemoteBlocks(resp.assistantMessage.blocks)
                     let finalMsg = AgentMessageItem(
                         id: resp.assistantMessage.messageId,
@@ -412,11 +531,25 @@ public final class AIChatViewModel {
                     }
                     streamingMessageId = nil
                     if let jobId = resp.activeJobId {
+                        activePlanningJobId = jobId
                         await pollRemoteJob(jobId: jobId)
+                        activePlanningJobId = nil
                     }
                     return
                 }
             } catch {
+                if userRequestedStop {
+                    return
+                }
+                // Silent fire-and-forget telemetry to Admin Error Monitor
+                appState.apiClient.reportClientError(
+                    module: "CLIENT_DECODE",
+                    errorCode: String((error as NSError).code),
+                    message: error.localizedDescription,
+                    requestPath: "/api/v1/ai/conversations/\(conversationId ?? "new")/messages/stream",
+                    conversationId: conversationId,
+                    stackTrace: String(describing: error)
+                )
                 let mappedErr = classifyError(error)
                 messages.append(AgentMessageItem(
                     role: "ASSISTANT",

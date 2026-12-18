@@ -233,6 +233,24 @@ const FALLBACK_DICTS: Record<string, Record<string, DictMeta>> = {
     SKIPPED: { label: '已跳过', variant: 'outline' },
     FALLBACK: { label: '已降级', variant: 'secondary' }
   },
+  ERROR_SOURCE: {
+    BACKEND: { label: '后端服务', variant: 'destructive' },
+    IOS_APP: { label: 'iOS 客户端', variant: 'secondary' },
+    ADMIN_WEB: { label: '后台管理', variant: 'outline' }
+  },
+  ERROR_MODULE: {
+    ROUTE_PLAN: { label: '路线规划引擎', variant: 'destructive' },
+    SSE_STREAM: { label: '流式对话通道', variant: 'secondary' },
+    AI_CHAT: { label: 'AI 对话', variant: 'secondary' },
+    CLIENT_DECODE: { label: '客户端解码/网络', variant: 'default' },
+    FARE_API: { label: '实时票价接口', variant: 'outline' },
+    SYSTEM: { label: '系统通用', variant: 'outline' }
+  },
+  ERROR_STATUS: {
+    OPEN: { label: '待处理', variant: 'destructive' },
+    RESOLVED: { label: '已排查', variant: 'default' },
+    IGNORED: { label: '已忽略', variant: 'outline' }
+  },
   INTENT_MODE: {
     DISCOVER_DESTINATION: { label: '目的地发现', variant: 'secondary' },
     PLAN_OR_REFINE: { label: '路线规划', variant: 'default' },
