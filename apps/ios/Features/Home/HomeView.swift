@@ -10,10 +10,6 @@ public struct HomeView: View {
     let onOpenChat: (String?) -> Void
     let onOpenTrip: (TripDetail) -> Void
 
-    private var featuredTrip: TripDetail? {
-        appState.trips.first(where: { $0.isOngoing }) ?? appState.trips.first
-    }
-
     private var originCityLabel: String {
         appState.currentCity.isEmpty ? "西安" : appState.currentCity
     }
@@ -25,7 +21,7 @@ public struct HomeView: View {
                 aiHeroBanner
                 categoryGridCard
                 weekendInspirationSection
-                myTripsSection
+                HomeDiscoveryWaterfallSection(onOpenTrip: onOpenTrip)
             }
             .padding(.horizontal, AppSpacing.pageMargin)
             .padding(.top, AppSpacing.sm)
@@ -338,98 +334,6 @@ public struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                 }
-            }
-        }
-    }
-
-    // MARK: - My Trips Horizontal Card (Borderless)
-
-    private var myTripsSection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack {
-                Text("我的旅行")
-                    .font(AppFont.sectionTitle)
-                    .foregroundStyle(AppColor.textPrimary)
-                Spacer()
-                Button {
-                    appState.selectedTab = .trips
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("全部行程")
-                            .font(AppFont.labelMd)
-                        Image(systemName: "chevron.right")
-                            .font(AppFont.micro)
-                    }
-                    .foregroundStyle(AppColor.textSecondary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            if let trip = featuredTrip {
-                Button { onOpenTrip(trip) } label: {
-                    AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
-                        HStack(spacing: 14) {
-                            TravelIllustrationView(
-                                scene: .resolve(themeName: trip.themeName, routeSummary: trip.routeSummary),
-                                remoteURL: trip.themeIllustrationUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
-                            )
-                            .frame(width: 96, height: 78)
-                            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(trip.themeName ?? trip.title)
-                                    .font(AppFont.titleLg)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                    .lineLimit(1)
-
-                                Text("\(trip.routeSummary) · \(trip.totalDays)天\(max(1, trip.totalDays - 1))晚")
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                                    .lineLimit(1)
-
-                                AppTag(
-                                    trip.isOngoing ? "进行中" : "待出发",
-                                    icon: trip.isOngoing ? "figure.walk" : "calendar",
-                                    tone: .secondary
-                                )
-                            }
-
-                            Spacer(minLength: 4)
-
-                            Image(systemName: "chevron.right")
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(AppColor.textTertiary)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-            } else {
-                Button { onOpenChat(nil) } label: {
-                    AppCard(padding: AppSpacing.lg, cornerRadius: AppRadius.xl, style: .standard) {
-                        HStack(spacing: 14) {
-                            AppIconTile(
-                                systemName: "suitcase.rolling.fill",
-                                tint: AppColor.primary,
-                                background: AppColor.primaryContainer,
-                                size: 48,
-                                cornerRadius: 14
-                            )
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("开启第一趟轻旅")
-                                    .font(AppFont.cardTitle)
-                                    .foregroundStyle(AppColor.textPrimary)
-                                Text("和轻旅 AI 聊聊目的地与天数")
-                                    .font(AppFont.bodySm)
-                                    .foregroundStyle(AppColor.textSecondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(AppColor.textTertiary)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
             }
         }
     }

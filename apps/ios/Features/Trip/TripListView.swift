@@ -215,6 +215,7 @@ public struct TripDetailView: View {
     @State private var showEditSheet = false
     @State private var showEditStopsSheet = false
     @State private var showBookingImportSheet = false
+    @State private var showShareTripSheet = false
     @State private var showDeleteConfirm = false
     @State private var navigateToTravelMode = false
     @State private var isStartingTrip = false
@@ -236,6 +237,11 @@ public struct TripDetailView: View {
             VStack(spacing: 0) {
                 AppPageHeader(title: "行程总览", onBack: { dismiss() }) {
                     Menu {
+                        Button {
+                            showShareTripSheet = true
+                        } label: {
+                            Label("分享行程", systemImage: "square.and.arrow.up")
+                        }
                         Button {
                             showBookingImportSheet = true
                         } label: {
@@ -364,6 +370,11 @@ public struct TripDetailView: View {
             TripRecapSheet(trip: trip)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showShareTripSheet) {
+            ShareComposerSheet(title: trip.title, tripId: trip.tripId)
+                .environment(appState)
+                .presentationDetents([.height(320)])
+        }
         .sheet(isPresented: $showBookingImportSheet) {
             BookingImportView(trip: trip) {
                 Task {

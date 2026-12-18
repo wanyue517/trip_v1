@@ -3,7 +3,9 @@ package com.qinglv.trip.memory.controller;
 import com.qinglv.trip.common.api.R;
 import com.qinglv.trip.common.security.AuthPrincipal;
 import com.qinglv.trip.common.security.SecurityContextHelper;
+import com.qinglv.trip.itinerary.vo.TripDetailVO;
 import com.qinglv.trip.memory.service.SocialMomentService;
+import com.qinglv.trip.memory.service.TripShareForkService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,40 @@ import java.util.Map;
 public class SocialMomentController {
 
     private final SocialMomentService socialMomentService;
+    private final TripShareForkService tripShareForkService;
+
+    @GetMapping("/feed/discover")
+    public R<List<Map<String, Object>>> discoverFeed(@RequestParam(required = false) String postType,
+                                                     @RequestParam(required = false) Long cursorId,
+                                                     @RequestParam(defaultValue = "20") int limit) {
+        Long viewerId = SecurityContextHelper.currentUserIdOrNull();
+        return R.ok(socialMomentService.listDiscoverFeed(viewerId, postType, cursorId, limit));
+    }
+
+    @PostMapping("/shares/trip/{tripId}")
+    public R<Map<String, Object>> shareTrip(@PathVariable Long tripId,
+                                            @RequestBody(required = false) Map<String, Object> body) {
+        AuthPrincipal user = SecurityContextHelper.requireCurrentUser();
+        return R.ok(tripShareForkService.shareTrip(user.userId(), user.username(), tripId, body != null ? body : Map.of()));
+    }
+
+    @PostMapping("/shares/city-guide")
+    public R<Map<String, Object>> shareCityGuide(@RequestBody Map<String, Object> body) {
+        AuthPrincipal user = SecurityContextHelper.requireCurrentUser();
+        return R.ok(tripShareForkService.shareCityGuide(user.userId(), user.username(), body));
+    }
+
+    @PostMapping("/shares/{postId}/fork-options")
+    public R<Map<String, Object>> previewForkOptions(@PathVariable Long postId,
+                                                     @RequestBody Map<String, Object> body) {
+        return R.ok(tripShareForkService.previewForkOptions(SecurityContextHelper.requireCurrentUserId(), postId, body));
+    }
+
+    @PostMapping("/shares/{postId}/fork")
+    public R<TripDetailVO> forkShare(@PathVariable Long postId,
+                                     @RequestBody(required = false) Map<String, Object> body) {
+        return R.ok(tripShareForkService.forkShareToMyTrip(SecurityContextHelper.requireCurrentUserId(), postId, body != null ? body : Map.of()));
+    }
 
     @PostMapping("/posts")
     public R<Map<String, Object>> createPost(@RequestBody Map<String, Object> body) {

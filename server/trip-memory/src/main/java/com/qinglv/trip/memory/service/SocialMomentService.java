@@ -134,6 +134,32 @@ public class SocialMomentService {
         return enrichPosts(rows, viewerId);
     }
 
+    public List<Map<String, Object>> listDiscoverFeed(Long viewerId, String postType, Long cursorId, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 30));
+        StringBuilder sql = new StringBuilder("""
+                SELECT * FROM social_post
+                WHERE visibility = 'PUBLIC' AND status = 'PUBLISHED'
+                """);
+        List<Object> args = new ArrayList<>();
+        if (postType != null && !postType.isBlank() && !"ALL".equalsIgnoreCase(postType)) {
+            if ("TRIP".equalsIgnoreCase(postType)) {
+                sql.append(" AND post_type IN ('TRIP_FULL', 'TRIP_PLAN')");
+            } else {
+                sql.append(" AND post_type = ?");
+                args.add(postType.trim().toUpperCase());
+            }
+        }
+        if (cursorId != null) {
+            sql.append(" AND id < ?");
+            args.add(cursorId);
+        }
+        sql.append(" ORDER BY created_at DESC, id DESC LIMIT ?");
+        args.add(safeLimit);
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
+        return enrichPosts(rows, viewerId);
+    }
+
     public List<Map<String, Object>> listMyPosts(Long userId, String tab, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 50));
         List<Map<String, Object>> rows;
@@ -416,9 +442,16 @@ public class SocialMomentService {
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", String.valueOf(pid));
+            item.put("postType", r.get("post_type") != null ? String.valueOf(r.get("post_type")) : "MOMENT");
             item.put("authorId", String.valueOf(r.get("author_id")));
             item.put("authorName", r.get("author_name"));
             item.put("tripId", r.get("trip_id") != null ? String.valueOf(r.get("trip_id")) : null);
+            item.put("refStopNodeKey", r.get("ref_stop_node_key"));
+            item.put("originCityName", r.get("origin_city_name"));
+            item.put("coverUrl", r.get("cover_url"));
+            item.put("summaryTag", r.get("summary_tag"));
+            item.put("snapshotJson", r.get("snapshot_json"));
+            item.put("forkCount", r.get("fork_count") != null ? r.get("fork_count") : 0);
             item.put("cityId", r.get("city_id") != null ? String.valueOf(r.get("city_id")) : null);
             item.put("cityName", r.get("city_name"));
             item.put("poiId", r.get("poi_id") != null ? String.valueOf(r.get("poi_id")) : null);

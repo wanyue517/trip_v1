@@ -38,9 +38,16 @@ public struct SocialMediaItem: Codable, Identifiable, Hashable, Sendable {
 
 public struct SocialPostItem: Codable, Identifiable, Hashable, Sendable {
     public let id: String
+    public let postType: String?
     public let authorId: String
     public let authorName: String
     public let tripId: String?
+    public let refStopNodeKey: String?
+    public let originCityName: String?
+    public let coverUrl: String?
+    public let summaryTag: String?
+    public let snapshotJson: String?
+    public var forkCount: Int?
     public let cityId: String?
     public let cityName: String?
     public let poiId: String?
@@ -57,6 +64,88 @@ public struct SocialPostItem: Codable, Identifiable, Hashable, Sendable {
     public var bookmarkedByMe: Bool
     public let media: [SocialMediaItem]
     public let createdAt: String?
+
+    public var resolvedPostType: String {
+        let t = (postType ?? "MOMENT").uppercased()
+        return t.isEmpty ? "MOMENT" : t
+    }
+
+    public var isShareCard: Bool {
+        resolvedPostType != "MOMENT"
+    }
+}
+
+public struct ShareSnapshotItem: Codable, Hashable, Sendable {
+    public let type: String?
+    public let poiType: String?
+    public let title: String?
+    public let startsAt: String?
+    public let endsAt: String?
+    public let durationMin: Int?
+}
+
+public struct ShareSnapshotDayPlan: Codable, Hashable, Sendable {
+    public let dayIndex: Int?
+    public let summary: String?
+    public let items: [ShareSnapshotItem]?
+}
+
+public struct ShareSnapshotStop: Codable, Hashable, Sendable {
+    public let nodeKey: String?
+    public let displayName: String?
+    public let role: String?
+    public let stayNights: Int?
+    public let highlights: [String]?
+    public let dayPlans: [ShareSnapshotDayPlan]?
+}
+
+public struct ShareSnapshotLeg: Codable, Hashable, Sendable {
+    public let fromName: String?
+    public let toName: String?
+    public let mode: String?
+    public let fromStation: String?
+    public let toStation: String?
+    public let durationMin: Int?
+}
+
+public struct ShareSnapshotData: Codable, Hashable, Sendable {
+    public let postType: String?
+    public let title: String?
+    public let cityName: String?
+    public let originCity: String?
+    public let totalDays: Int?
+    public let arrivalHub: String?
+    public let departureHub: String?
+    public let poiSeeds: [String]?
+    public let stops: [ShareSnapshotStop]?
+    public let legs: [ShareSnapshotLeg]?
+    public let dayPlans: [ShareSnapshotDayPlan]?
+}
+
+public struct ForkRouteOption: Codable, Identifiable, Hashable, Sendable {
+    public var id: Int { optionIndex }
+    public let optionIndex: Int
+    public let strategyLabel: String?
+    public let title: String?
+    public let totalDays: Int?
+    public let budgetMin: Int?
+    public let budgetMax: Int?
+    public let firstArrivalHub: String?
+    public let firstArrivalMode: String?
+    public let firstLegDurationMin: Int?
+    public let origFirstHub: String?
+    public let hubChanged: Bool?
+    public let lateArrivalRisk: Bool?
+}
+
+public struct ForkOptionsResponse: Codable, Sendable {
+    public let postId: String
+    public let postType: String
+    public let originCity: String
+    public let originalOriginCity: String?
+    public let baseDays: Int
+    public let effectiveDays: Int
+    public let options: [ForkRouteOption]
 }
 
 public struct SocialCommentItem: Codable, Identifiable, Hashable, Sendable {
@@ -301,5 +390,72 @@ extension APIClient {
         ]
         if let reasonDetail { body["reasonDetail"] = reasonDetail }
         return try await request(path: "/api/v1/social/reports", method: "POST", body: body)
+    }
+
+    // MARK: - Home Discovery Waterfall & Trip/CityGuide Sharing + Forking
+
+    public func fetchDiscoverFeed(
+        postType: String = "ALL",
+        cursorId: String? = nil,
+        limit: Int = 20
+    ) async throws -> [SocialPostItem] {
+        var parts = ["limit=\(limit)"]
+        if !postType.isEmpty, postType != "ALL" {
+            parts.append("postType=\(postType)")
+        }
+        if let c = cursorId, !c.isEmpty {
+            parts.append("cursorId=\(c)")
+        }
+        return try await request(path: "/api/v1/social/feed/discover?\(parts.joined(separator: "&"))", method: "GET")
+    }
+
+    public func shareTrip(tripId: String, content: String?, visibility: String = "PUBLIC") async throws -> SocialPostItem {
+        var body: [String: Any] = ["visibility": visibility]
+        if let content, !content.isEmpty { body["content"] = content }
+        return try await request(path: "/api/v1/social/shares/trip/\(tripId)", method: "POST", body: body)
+    }
+
+    public func shareCityGuide(tripId: String, nodeKey: String, content: String?, visibility: String = "PUBLIC") async throws -> SocialPostItem {
+        var body: [String: Any] = [
+            "tripId": tripId,
+            "nodeKey": nodeKey,
+            "visibility": visibility
+        ]
+        if let content, !content.isEmpty { body["content"] = content }
+        return try await request(path: "/api/v1/social/shares/city-guide", method: "POST", body: body)
+    }
+
+    public func fetchForkOptions(
+        postId: String,
+        originCity: String,
+        customDays: Int? = nil,
+        extendDayOnLateArrival: Bool = false
+    ) async throws -> ForkOptionsResponse {
+        var body: [String: Any] = [
+            "originCity": originCity,
+            "extendDayOnLateArrival": extendDayOnLateArrival
+        ]
+        if let customDays { body["customDays"] = customDays }
+        return try await request(path: "/api/v1/social/shares/\(postId)/fork-options", method: "POST", body: body)
+    }
+
+    public func forkShareToMyTrip(
+        postId: String,
+        mode: String,
+        originCity: String? = nil,
+        optionIndex: Int = 0,
+        customDays: Int? = nil,
+        customPois: [String]? = nil,
+        extendDayOnLateArrival: Bool = false
+    ) async throws -> TripDetail {
+        var body: [String: Any] = [
+            "mode": mode,
+            "optionIndex": optionIndex,
+            "extendDayOnLateArrival": extendDayOnLateArrival
+        ]
+        if let originCity, !originCity.isEmpty { body["originCity"] = originCity }
+        if let customDays { body["customDays"] = customDays }
+        if let customPois, !customPois.isEmpty { body["customPois"] = customPois }
+        return try await request(path: "/api/v1/social/shares/\(postId)/fork", method: "POST", body: body)
     }
 }

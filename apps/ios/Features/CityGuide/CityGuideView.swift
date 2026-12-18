@@ -8,6 +8,7 @@ public struct CityGuideView: View {
     @State private var showAddSheet = false
     @State private var showHotelSheet = false
     @State private var showBookingImportSheet = false
+    @State private var showShareGuideSheet = false
     @State private var showMomentComposer = false
     @State private var momentsRefreshToken = 0
     @State private var actionSheetItem: (item: PlanItem, isFirst: Bool, isLast: Bool)?
@@ -44,6 +45,11 @@ public struct CityGuideView: View {
                                     Label(label, systemImage: viewModel.selectedPace == code ? "checkmark" : "slider.horizontal.3")
                                 }
                             }
+                        }
+                        Button {
+                            showShareGuideSheet = true
+                        } label: {
+                            Label("分享城市攻略", systemImage: "square.and.arrow.up")
                         }
                         Button {
                             showAddSheet = true
@@ -144,6 +150,15 @@ public struct CityGuideView: View {
                     .padding(.bottom, 22)
                 }
             }
+        }
+        .sheet(isPresented: $showShareGuideSheet) {
+            ShareComposerSheet(
+                title: viewModel.stop.primaryTitle,
+                tripId: viewModel.trip.tripId,
+                stopNodeKey: viewModel.stop.nodeKey
+            )
+            .environment(appState)
+            .presentationDetents([.height(320)])
         }
         .sheet(isPresented: $showMomentComposer) {
             let pois = (viewModel.guide?.days ?? [])
