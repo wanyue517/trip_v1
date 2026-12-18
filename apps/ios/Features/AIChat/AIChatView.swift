@@ -483,6 +483,8 @@ public struct AIChatView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .padding(.leading, 42)
+            .padding(.trailing, 24)
 
         case .locationPicker(let field, let title, let subtitle, let multiSelect, let allowLoc, let cities):
             LocationPickerWidget(
@@ -495,6 +497,8 @@ public struct AIChatView: View {
             ) { payload, display in
                 Task { await vm.submitWidgetResponse(payload, displayText: display) }
             }
+            .padding(.leading, 42)
+            .padding(.trailing, 24)
 
         case .datePicker(let field, let title, let subtitle, _, let presets):
             DatePickerWidget(
@@ -505,6 +509,8 @@ public struct AIChatView: View {
             ) { payload, display in
                 Task { await vm.submitWidgetResponse(payload, displayText: display) }
             }
+            .padding(.leading, 42)
+            .padding(.trailing, 24)
 
         case .planningProgress(_, let stage, let message, let stages):
             AiGeneratingWorkflowCard(currentStage: stage, message: message, stages: stages)
@@ -566,11 +572,15 @@ public struct AIChatView: View {
 
         case .followupSuggestions(let suggestions):
             followupSuggestionsView(suggestions)
+                .padding(.leading, 42)
+                .padding(.trailing, 24)
 
         case .errorStatus(let icon, let title, let subtitle, let canRetry):
             AiErrorStatusCard(icon: icon, title: title, subtitle: subtitle, canRetry: canRetry) {
                 Task { await vm.retryLastTurn() }
             }
+            .padding(.leading, 42)
+            .padding(.trailing, 24)
         }
     }
 

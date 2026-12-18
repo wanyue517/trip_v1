@@ -40,6 +40,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -301,7 +302,7 @@ public class UniversalQaQueryEngine {
                 case "query_weather" -> executeWeather(p);
                 case "query_distance_transport" -> executeDistanceAndTransport(ctx, p);
                 case "query_pois" -> executePois(p);
-                case "query_cities" -> executeCities(p, rawQuery);
+                case "query_cities" -> executeCities(ctx, p, rawQuery);
                 case "query_classic_routes" -> executeClassicRoutes(p);
                 case "query_advisories" -> executeAdvisories(p);
                 case "query_holidays" -> executeHolidays(p);
@@ -651,7 +652,7 @@ public class UniversalQaQueryEngine {
 
     // ==================== 4. query_cities ====================
 
-    private PrimitiveResult executeCities(JsonNode p, String rawQuery) {
+    private PrimitiveResult executeCities(AgentSkill.SkillContext ctx, JsonNode p, String rawQuery) {
         String city = textOrNull(p, "city");
         String province = textOrNull(p, "province");
         String region = textOrNull(p, "region");
@@ -659,6 +660,13 @@ public class UniversalQaQueryEngine {
         Double dailyBudgetMax = doubleOrNull(p, "dailyBudgetMax");
         boolean trendingOnly = boolOrFalse(p, "trendingOnly");
         int limit = clampLimit(intOrDefault(p, "limit", 6), 8);
+
+        String excludeOrigin = null;
+        if (ctx != null && ctx.getMergedIntent() != null && ctx.getMergedIntent().getOrigin() != null) {
+            excludeOrigin = ctx.getMergedIntent().getOrigin().replace("市", "").trim();
+        } else if (ctx != null && ctx.getCurrentCity() != null && !ctx.getCurrentCity().isBlank()) {
+            excludeOrigin = ctx.getCurrentCity().replace("市", "").trim();
+        }
 
         List<KbCityProfile> all = cityMasterService.listAllEnabled();
         Map<Long, KbCityCostProfile> costByCity = new HashMap<>();
@@ -676,6 +684,12 @@ public class UniversalQaQueryEngine {
             candidates = all;
         }
 
+        if (city == null && excludeOrigin != null && !excludeOrigin.isBlank()) {
+            String orig = excludeOrigin;
+            candidates = candidates.stream()
+                    .filter(c -> c.getCityName() == null || !c.getCityName().equals(orig))
+                    .toList();
+        }
         if (province != null) {
             candidates = candidates.stream()
                     .filter(c -> c.getProvince() != null && c.getProvince().contains(province))
@@ -699,13 +713,54 @@ public class UniversalQaQueryEngine {
 
         if (trendingOnly) {
             Map<Long, CityDynamicHeatService.CityHeatScore> heat = cityDynamicHeatService.evaluateCities(candidates);
-            candidates = candidates.stream()
+            int month = LocalDate.now().getMonthValue();
+            boolean isWinter = (month == 12 || month <= 2);
+            boolean isSummer = (month >= 6 && month <= 8);
+
+            // Top-24 seasonal + heat pool, then pick diverse provinces/regions with slight rotation so it never repeats the exact same 5 cities
+            List<KbCityProfile> topPool = new ArrayList<>(candidates.stream()
                     .sorted(Comparator.comparingDouble((KbCityProfile c) -> {
                         CityDynamicHeatService.CityHeatScore hs = heat.get(c.getId());
-                        return hs != null ? (hs.totalScore() + hs.viralPoiBoost() * 1.4) : 0.0;
+                        double base = hs != null ? (hs.totalScore() + hs.viralPoiBoost() * 1.4) : 0.0;
+                        double seasonal = 0.0;
+                        String reg = c.getRegion() == null ? "" : c.getRegion();
+                        String prov = c.getProvince() == null ? "" : c.getProvince();
+                        if (isWinter) {
+                            if ("东北".equals(reg) || prov.contains("海南") || prov.contains("云南") || prov.contains("福建") || prov.contains("广西")) {
+                                seasonal += 8.0;
+                            }
+                            if ("伊犁".equals(c.getCityName()) || "呼伦贝尔".equals(c.getCityName())) {
+                                seasonal -= 14.0; // Summer grassland destinations shouldn't dominate December recommendations
+                            }
+                        } else if (isSummer) {
+                            if ("西北".equals(reg) || "东北".equals(reg) || prov.contains("贵州") || prov.contains("云南") || prov.contains("山东")) {
+                                seasonal += 8.0;
+                            }
+                        }
+                        return base + seasonal;
                     }).reversed())
-                    .limit(limit)
-                    .toList();
+                    .limit(24)
+                    .toList());
+
+            java.util.Collections.shuffle(topPool);
+            List<KbCityProfile> diverse = new ArrayList<>();
+            Set<String> seenProvinces = new HashSet<>();
+            for (KbCityProfile c : topPool) {
+                String prov = nonBlank(c.getProvince(), c.getCityName());
+                if (seenProvinces.add(prov)) {
+                    diverse.add(c);
+                    if (diverse.size() >= limit) break;
+                }
+            }
+            if (diverse.size() < limit) {
+                for (KbCityProfile c : topPool) {
+                    if (!diverse.contains(c)) {
+                        diverse.add(c);
+                        if (diverse.size() >= limit) break;
+                    }
+                }
+            }
+            candidates = diverse;
         } else {
             candidates = candidates.stream()
                     .sorted(Comparator.comparingInt((KbCityProfile c) -> c.getPopularScore() != null ? c.getPopularScore() : 60).reversed())
