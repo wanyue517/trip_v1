@@ -101,13 +101,18 @@ public struct DatePickerWidget: View {
                 }
             }
 
-            // Row 3: Directly Embedded Native Compact DatePickers (Zero secondary expand panel!)
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("出发")
-                        .font(AppFont.micro)
-                        .foregroundStyle(inkMuted)
-                        .padding(.leading, 2)
+            // Row 3: Directly Embedded Native Compact DatePickers (2 clean rows -> zero horizontal clipping on any screen width!)
+            VStack(spacing: 6) {
+                HStack {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(brandDark)
+                            .frame(width: 6, height: 6)
+                        Text("出发日期")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(inkMuted)
+                    }
+                    Spacer()
                     DatePicker("", selection: $startDate, in: Date()..., displayedComponents: .date)
                         .labelsHidden()
                         .datePickerStyle(.compact)
@@ -121,20 +126,20 @@ public struct DatePickerWidget: View {
                         }
                 }
 
-                Spacer(minLength: 2)
+                Rectangle()
+                    .fill(AppColor.borderSubtle.opacity(0.7))
+                    .frame(height: 0.5)
 
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(brandDark.opacity(0.75))
-                    .padding(.top, 12)
-
-                Spacer(minLength: 2)
-
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("返程")
-                        .font(AppFont.micro)
-                        .foregroundStyle(inkMuted)
-                        .padding(.trailing, 2)
+                HStack {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(AppColor.secondary)
+                            .frame(width: 6, height: 6)
+                        Text("返程日期")
+                            .font(AppFont.bodySm)
+                            .foregroundStyle(inkMuted)
+                    }
+                    Spacer()
                     DatePicker("", selection: $endDate, in: startDate..., displayedComponents: .date)
                         .labelsHidden()
                         .datePickerStyle(.compact)
@@ -143,7 +148,7 @@ public struct DatePickerWidget: View {
                         .disabled(isSubmitted)
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(AppColor.bgSoft)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
