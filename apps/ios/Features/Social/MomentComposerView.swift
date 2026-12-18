@@ -233,39 +233,64 @@ public struct MomentComposerView: View {
                 }
             } else if let data = try? await item.loadTransferable(type: Data.self),
                       let uiImg = UIImage(data: data),
-                      let compressed = compressImage(uiImg, maxEdge: 1920) {
+                      let compressed = compressImage(uiImg, maxEdge: 1600, maxBytes: min(limits.maxImageMb * 1024 * 1024, 1_500_000)) {
                 attachments.append(DraftMediaAttachment(
                     isVideo: false,
-                    previewImage: uiImg,
-                    uploadData: compressed,
+                    previewImage: compressed.preview,
+                    uploadData: compressed.data,
                     coverData: nil,
-                    fileName: "img_\(Int(Date().timeIntervalSince1970)).jpg",
+                    fileName: "img_\(Int(Date().timeIntervalSince1970))_\(attachments.count).jpg",
                     mimeType: "image/jpeg",
-                    width: Int(uiImg.size.width),
-                    height: Int(uiImg.size.height),
+                    width: compressed.pixelWidth,
+                    height: compressed.pixelHeight,
                     durationSec: nil
                 ))
             }
         }
     }
 
-    private func compressImage(_ image: UIImage, maxEdge: CGFloat) -> Data? {
-        let maxSide = max(image.size.width, image.size.height)
-        let targetImage: UIImage
-        if maxSide > maxEdge {
-            let scale = maxEdge / maxSide
-            let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            let renderer = UIGraphicsImageRenderer(size: newSize)
-            targetImage = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: newSize)) }
+    private func compressImage(
+        _ image: UIImage,
+        maxEdge: CGFloat,
+        maxBytes: Int = 1_500_000
+    ) -> (data: Data, preview: UIImage, pixelWidth: Int, pixelHeight: Int)? {
+        let origW = image.size.width * image.scale
+        let origH = image.size.height * image.scale
+        let maxSide = max(origW, origH)
+        let targetSize: CGSize
+        if maxSide > maxEdge && maxSide > 0 {
+            let ratio = maxEdge / maxSide
+            targetSize = CGSize(width: max(1, (origW * ratio).rounded()), height: max(1, (origH * ratio).rounded()))
         } else {
-            targetImage = image
+            targetSize = CGSize(width: max(1, origW.rounded()), height: max(1, origH.rounded()))
         }
-        return targetImage.jpegData(compressionQuality: 0.78)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+        let rendered = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+
+        for quality in [CGFloat(0.76), 0.62, 0.48] {
+            if let jpg = rendered.jpegData(compressionQuality: quality), jpg.count <= maxBytes {
+                return (jpg, rendered, Int(targetSize.width), Int(targetSize.height))
+            }
+        }
+        guard let fallback = rendered.jpegData(compressionQuality: 0.42) else { return nil }
+        return (fallback, rendered, Int(targetSize.width), Int(targetSize.height))
     }
 
     private func compressAndBuildVideo(rawData: Data, maxMb: Int, maxSec: Int) async -> DraftMediaAttachment? {
         let tmpIn = FileManager.default.temporaryDirectory.appendingPathComponent("in_\(UUID().uuidString).mp4")
         let tmpOut = FileManager.default.temporaryDirectory.appendingPathComponent("out_\(UUID().uuidString).mp4")
+        let tmpOutMedium = FileManager.default.temporaryDirectory.appendingPathComponent("out_m_\(UUID().uuidString).mp4")
+        defer {
+            try? FileManager.default.removeItem(at: tmpIn)
+            try? FileManager.default.removeItem(at: tmpOut)
+            try? FileManager.default.removeItem(at: tmpOutMedium)
+        }
         do {
             try rawData.write(to: tmpIn)
             let asset = AVURLAsset(url: tmpIn)
@@ -276,14 +301,15 @@ public struct MomentComposerView: View {
                 return nil
             }
 
-            // Extract cover thumbnail
+            // Extract cover thumbnail (1x pixel scale, lightweight JPEG)
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
             let cgImg = try generator.copyCGImage(at: .zero, actualTime: nil)
             let coverUi = UIImage(cgImage: cgImg)
-            let coverJpg = compressImage(coverUi, maxEdge: 1280)
+            let coverResult = compressImage(coverUi, maxEdge: 1080, maxBytes: 400_000)
 
-            // Compress to 720p H.264 if needed
+            // Primary compression: 720p H.264 MP4 optimized for streaming
+            let maxBytes = maxMb * 1024 * 1024
             var finalData = rawData
             if let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset1280x720) {
                 exporter.outputURL = tmpOut
@@ -294,22 +320,31 @@ public struct MomentComposerView: View {
                     finalData = exported
                 }
             }
-            if finalData.count > maxMb * 1024 * 1024 {
+            // Secondary fallback compression if still over budget
+            if finalData.count > maxBytes,
+               let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) {
+                exporter.outputURL = tmpOutMedium
+                exporter.outputFileType = .mp4
+                exporter.shouldOptimizeForNetworkUse = true
+                await exporter.export()
+                if exporter.status == .completed, let exported = try? Data(contentsOf: tmpOutMedium) {
+                    finalData = exported
+                }
+            }
+            if finalData.count > maxBytes {
                 errorMessage = "压缩后视频仍超过 \(maxMb) MB"
                 return nil
             }
-            try? FileManager.default.removeItem(at: tmpIn)
-            try? FileManager.default.removeItem(at: tmpOut)
 
             return DraftMediaAttachment(
                 isVideo: true,
-                previewImage: coverUi,
+                previewImage: coverResult?.preview ?? coverUi,
                 uploadData: finalData,
-                coverData: coverJpg,
+                coverData: coverResult?.data,
                 fileName: "vid_\(Int(Date().timeIntervalSince1970)).mp4",
                 mimeType: "video/mp4",
-                width: Int(coverUi.size.width),
-                height: Int(coverUi.size.height),
+                width: coverResult?.pixelWidth ?? Int(coverUi.size.width),
+                height: coverResult?.pixelHeight ?? Int(coverUi.size.height),
                 durationSec: max(1, sec)
             )
         } catch {
