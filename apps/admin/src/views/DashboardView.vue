@@ -1,32 +1,59 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Image as ImageIcon, MapPin, Flag, Cpu, RefreshCw } from 'lucide-vue-next'
-import { adminApi, type SystemCapabilities } from '@/lib/api'
-import Card from '@/components/ui/Card.vue'
-import Badge from '@/components/ui/Badge.vue'
-import Button from '@/components/ui/Button.vue'
+import { useRouter } from 'vue-router'
+import {
+  ReloadOutlined,
+  BankOutlined,
+  EnvironmentOutlined,
+  AuditOutlined,
+  BugOutlined,
+  FlagOutlined,
+  ApiOutlined,
+  PictureOutlined,
+  ClockCircleOutlined
+} from '@ant-design/icons-vue'
+import { adminApi, api, automationApi, type SystemCapabilities } from '@/lib/api'
 
+const router = useRouter()
 const loading = ref(false)
 const caps = ref<SystemCapabilities | null>(null)
-const counts = ref({ banners: 0, kb: 0, pendingFeedback: 0, enabledSkills: 0, totalSkills: 0 })
+const stats = ref({
+  cities: 0,
+  kb: 0,
+  banners: 0,
+  pendingFeedback: 0,
+  pendingProposals: 0,
+  openErrors: 0,
+  enabledSkills: 0,
+  totalSkills: 0,
+  activeJobs: 0
+})
 
 async function load() {
   loading.value = true
   try {
-    const [capRes, banners, kb, fb, skills] = await Promise.all([
+    const [capRes, cities, banners, kb, fb, skills, proposals, jobs, errors] = await Promise.all([
       adminApi.capabilities(),
-      adminApi.listBanners(),
-      adminApi.listKbEntries(),
-      adminApi.listFeedback('PENDING'),
-      adminApi.listSkills()
+      adminApi.listCities().catch(() => []),
+      adminApi.listBanners().catch(() => []),
+      adminApi.listKbEntries().catch(() => []),
+      adminApi.listFeedback('PENDING').catch(() => []),
+      adminApi.listSkills().catch(() => []),
+      automationApi.listProposals({ status: 'PENDING' }).catch(() => ({ stats: { totalPending: 0 } })),
+      automationApi.listJobs().catch(() => []),
+      api<{ items: unknown[] }>('/api/v1/admin/error-logs?status=OPEN&limit=100').catch(() => ({ items: [] }))
     ])
     caps.value = capRes
-    counts.value = {
-      banners: banners.filter((b) => b.enabled).length,
+    stats.value = {
+      cities: cities.length,
       kb: kb.length,
+      banners: banners.filter((b) => b.enabled).length,
       pendingFeedback: fb.length,
+      pendingProposals: proposals.stats?.totalPending ?? 0,
+      openErrors: errors.items?.length ?? 0,
       enabledSkills: skills.filter((s) => s.enabled).length,
-      totalSkills: skills.length
+      totalSkills: skills.length,
+      activeJobs: jobs.filter((j) => j.enabled).length
     }
   } finally {
     loading.value = false
@@ -37,62 +64,95 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold tracking-tight">概览</h1>
-      <Button variant="outline" size="sm" :disabled="loading" @click="load">
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" />
-        <span>刷新</span>
-      </Button>
+      <h2 class="m-0 text-lg font-semibold text-slate-900">工作台总览</h2>
+      <a-button :loading="loading" @click="load">
+        <template #icon><ReloadOutlined /></template>
+        刷新数据
+      </a-button>
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <Card class="p-5">
-        <div class="flex items-center justify-between">
-          <span class="text-sm text-muted-foreground">在线横幅</span>
-          <ImageIcon class="h-4 w-4 text-primary" />
-        </div>
-        <div class="mt-2 text-3xl font-bold">{{ counts.banners }}</div>
-      </Card>
+    <a-row :gutter="[16, 16]">
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/cities')">
+          <a-statistic title="覆盖城市" :value="stats.cities" suffix="座">
+            <template #prefix><BankOutlined class="text-blue-600" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/pois')">
+          <a-statistic title="景点与攻略资产" :value="stats.kb" suffix="条">
+            <template #prefix><EnvironmentOutlined class="text-emerald-600" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/proposals')">
+          <a-statistic
+            title="待审变更提案"
+            :value="stats.pendingProposals"
+            :value-style="stats.pendingProposals > 0 ? { color: '#d97706' } : undefined"
+          >
+            <template #prefix><AuditOutlined class="text-amber-500" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/error-logs')">
+          <a-statistic
+            title="待排查异常"
+            :value="stats.openErrors"
+            :value-style="stats.openErrors > 0 ? { color: '#dc2626' } : undefined"
+          >
+            <template #prefix><BugOutlined class="text-rose-500" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
 
-      <Card class="p-5">
-        <div class="flex items-center justify-between">
-          <span class="text-sm text-muted-foreground">知识库条目</span>
-          <MapPin class="h-4 w-4 text-emerald-600" />
-        </div>
-        <div class="mt-2 text-3xl font-bold">{{ counts.kb }}</div>
-      </Card>
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/scheduler')">
+          <a-statistic title="运行中定时任务" :value="stats.activeJobs" suffix="项">
+            <template #prefix><ClockCircleOutlined class="text-indigo-600" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/feedback')">
+          <a-statistic title="待处理纠错" :value="stats.pendingFeedback">
+            <template #prefix><FlagOutlined class="text-orange-500" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/skills')">
+          <a-statistic title="已启用 AI 技能" :value="`${stats.enabledSkills} / ${stats.totalSkills}`">
+            <template #prefix><ApiOutlined class="text-violet-600" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+      <a-col :xs="24" :sm="12" :lg="6">
+        <a-card hoverable size="small" @click="router.push('/banners')">
+          <a-statistic title="在线首页横幅" :value="stats.banners">
+            <template #prefix><PictureOutlined class="text-cyan-600" /></template>
+          </a-statistic>
+        </a-card>
+      </a-col>
+    </a-row>
 
-      <Card class="p-5">
-        <div class="flex items-center justify-between">
-          <span class="text-sm text-muted-foreground">待审纠错</span>
-          <Flag class="h-4 w-4 text-amber-600" />
-        </div>
-        <div class="mt-2 text-3xl font-bold">{{ counts.pendingFeedback }}</div>
-      </Card>
-
-      <Card class="p-5">
-        <div class="flex items-center justify-between">
-          <span class="text-sm text-muted-foreground">AI 技能</span>
-          <Cpu class="h-4 w-4 text-violet-600" />
-        </div>
-        <div class="mt-2 text-3xl font-bold">{{ counts.enabledSkills }} / {{ counts.totalSkills }}</div>
-      </Card>
-    </div>
-
-    <Card v-if="caps" class="p-5">
-      <h2 class="mb-4 text-sm font-semibold">服务状态</h2>
-      <div class="flex flex-wrap gap-3">
-        <Badge :variant="caps.llmEnabled ? 'success' : 'secondary'">
-          LLM · {{ caps.llmEnabled ? '已接入' : '未配置' }}
-        </Badge>
-        <Badge :variant="caps.amapEnabled ? 'success' : 'secondary'">
-          高德地图 · {{ caps.amapEnabled ? '已接入' : '未配置' }}
-        </Badge>
-        <Badge v-if="caps.storageMode" variant="outline">
-          存储 · {{ caps.storageMode }}
-        </Badge>
-      </div>
-    </Card>
+    <a-card v-if="caps" title="基础引擎状态" size="small">
+      <a-space wrap>
+        <a-tag :color="caps.llmEnabled ? 'success' : 'default'">
+          大模型引擎 · {{ caps.llmEnabled ? '已接入' : '未配置' }}
+        </a-tag>
+        <a-tag :color="caps.amapEnabled ? 'success' : 'warning'">
+          高德地图服务 · {{ caps.amapEnabled ? '已接入' : '未配置' }}
+        </a-tag>
+        <a-tag v-if="caps.storageMode" color="blue">
+          对象存储 · {{ caps.storageMode }}
+        </a-tag>
+      </a-space>
+    </a-card>
   </div>
 </template>

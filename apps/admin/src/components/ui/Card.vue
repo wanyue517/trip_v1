@@ -5,7 +5,7 @@ defineProps<{ class?: string }>()
 </script>
 
 <template>
-  <div :class="cn('rounded-xl border bg-card text-card-foreground shadow-sm', $props.class)">
+  <div :class="cn('rounded-lg border border-slate-200/80 bg-white text-slate-900 shadow-xs', $props.class)">
     <slot />
   </div>
 </template>

@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { cn } from '@/lib/utils'
-
 export interface TabItem {
   value: string
   label: string
@@ -18,33 +16,29 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="inline-flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
-    <button
-      v-for="item in items"
-      :key="item.value"
-      type="button"
-      :class="
-        cn(
-          'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-all',
-          modelValue === item.value
-            ? 'bg-background text-foreground shadow-sm'
-            : 'text-muted-foreground hover:text-foreground'
-        )
-      "
-      @click="emit('update:modelValue', item.value)"
-    >
-      <span>{{ item.label }}</span>
-      <span
-        v-if="item.count !== undefined"
-        :class="
-          cn(
-            'rounded-full px-1.5 py-0.5 text-[11px] leading-none',
-            modelValue === item.value ? 'bg-primary/10 text-primary' : 'bg-background/60 text-muted-foreground'
-          )
-        "
-      >
-        {{ item.count }}
-      </span>
-    </button>
-  </div>
+  <a-tabs
+    :active-key="modelValue"
+    size="small"
+    class="vben-inline-tabs"
+    @update:active-key="(k: string | number) => emit('update:modelValue', String(k))"
+  >
+    <a-tab-pane v-for="item in items" :key="item.value">
+      <template #tab>
+        <span class="inline-flex items-center gap-1.5">
+          <span>{{ item.label }}</span>
+          <a-badge
+            v-if="item.count !== undefined"
+            :count="item.count"
+            :overflow-count="9999"
+            :number-style="{
+              backgroundColor: modelValue === item.value ? '#e6f4ff' : '#f1f5f9',
+              color: modelValue === item.value ? '#1677ff' : '#64748b',
+              boxShadow: 'none',
+              fontSize: '11px'
+            }"
+          />
+        </span>
+      </template>
+    </a-tab-pane>
+  </a-tabs>
 </template>

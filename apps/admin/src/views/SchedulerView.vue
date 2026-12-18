@@ -1,32 +1,35 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Play, Clock, Mail, History, RefreshCw } from 'lucide-vue-next'
+import { message } from 'ant-design-vue'
+import {
+  PlayCircleOutlined,
+  ClockCircleOutlined,
+  MailOutlined,
+  HistoryOutlined,
+  ReloadOutlined,
+  SettingOutlined
+} from '@ant-design/icons-vue'
 import { automationApi, type JobExecutionLogItem, type ScheduledJobItem } from '@/lib/api'
-import { dictLabel, dictVariant, loadSystemDicts } from '@/lib/dict'
-import Card from '@/components/ui/Card.vue'
-import Button from '@/components/ui/Button.vue'
-import Badge from '@/components/ui/Badge.vue'
-import Switch from '@/components/ui/Switch.vue'
-import Select, { type SelectOption } from '@/components/ui/Select.vue'
-import Input from '@/components/ui/Input.vue'
-import Dialog from '@/components/ui/Dialog.vue'
+import { loadSystemDicts } from '@/lib/dict'
+import DictTag from '@/components/DictTag.vue'
 
 const jobs = ref<ScheduledJobItem[]>([])
 const logs = ref<JobExecutionLogItem[]>([])
 const loading = ref(false)
 const runningId = ref<string | number | null>(null)
 const editingJob = ref<ScheduledJobItem | null>(null)
-const logsDialogOpen = ref(false)
+const logsModalOpen = ref(false)
 const activeLogJobCode = ref<string>('')
-const feedbackMsg = ref('')
+const saving = ref(false)
 
-const cronPresets: SelectOption[] = [
-  { value: '0 0 */6 * * *', label: '每 6 小时', description: '0 0 */6 * * *' },
-  { value: '0 0 4 * * *', label: '每天 04:00', description: '0 0 4 * * *' },
-  { value: '0 0 8 * * *', label: '每天 08:00', description: '0 0 8 * * *' },
-  { value: '0 30 8 * * *', label: '每天 08:30', description: '0 30 8 * * *' },
-  { value: '0 0 8,18 * * *', label: '每天 08:00 / 18:00', description: '0 0 8,18 * * *' },
-  { value: '0 30 9 * * 1', label: '每周一 09:30', description: '0 30 9 * * 1' }
+const cronPresets = [
+  { value: '0 0 */6 * * *', label: '每 6 小时 (0 0 */6 * * *)' },
+  { value: '0 15 3 * * *', label: '每天 03:15 (0 15 3 * * *)' },
+  { value: '0 0 4 * * *', label: '每天 04:00 (0 0 4 * * *)' },
+  { value: '0 0 8 * * *', label: '每天 08:00 (0 0 8 * * *)' },
+  { value: '0 30 8 * * *', label: '每天 08:30 (0 30 8 * * *)' },
+  { value: '0 0 8,18 * * *', label: '每天 08:00 / 18:00 (0 0 8,18 * * *)' },
+  { value: '0 30 9 * * 1', label: '每周一 09:30 (0 30 9 * * 1)' }
 ]
 
 const editForm = ref({
@@ -35,6 +38,16 @@ const editForm = ref({
   notifyEmailEnabled: true,
   notifyEmailTo: ''
 })
+
+const logColumns = [
+  { title: '状态', key: 'status', width: 90 },
+  { title: '任务名称', key: 'jobName', width: 200 },
+  { title: '触发方式', key: 'triggerType', width: 100 },
+  { title: '耗时', key: 'durationMs', width: 90 },
+  { title: '新增 / 合并', key: 'proposals', width: 110 },
+  { title: '执行摘要', key: 'summary', ellipsis: true },
+  { title: '开始时间', key: 'startedAt', width: 165 }
+]
 
 async function loadJobs() {
   loading.value = true
@@ -49,14 +62,14 @@ async function toggleEnabled(job: ScheduledJobItem, checked: boolean) {
   const updated = await automationApi.updateJob(job.id, { enabled: checked })
   const idx = jobs.value.findIndex((j) => j.id === job.id)
   if (idx >= 0) jobs.value[idx] = updated
-  feedbackMsg.value = `${job.jobName} 已${checked ? '启用' : '暂停'}（实时生效）`
+  message.success(`${job.jobName} 已${checked ? '启用' : '暂停'}（实时生效）`)
 }
 
 async function runNow(job: ScheduledJobItem) {
   runningId.value = job.id
   try {
     const res = await automationApi.runJobNow(job.id)
-    feedbackMsg.value = `${job.jobName} 执行完成：${res.summary || res.status}`
+    message.success(`${job.jobName} 执行完成：${res.summary || res.status}`)
     await loadJobs()
   } finally {
     runningId.value = null
@@ -73,30 +86,36 @@ function openEdit(job: ScheduledJobItem) {
   }
 }
 
-function onPresetChange(val: string) {
-  editForm.value.cronExpr = val
-  const found = cronPresets.find((p) => p.value === val)
-  if (found) editForm.value.intervalLabel = found.label
+function onPresetChange(val: unknown) {
+  const next = String(val || '')
+  editForm.value.cronExpr = next
+  const found = cronPresets.find((p) => p.value === next)
+  if (found) editForm.value.intervalLabel = found.label.split(' (')[0]
 }
 
 async function saveEdit() {
   if (!editingJob.value) return
-  const updated = await automationApi.updateJob(editingJob.value.id, {
-    cronExpr: editForm.value.cronExpr,
-    intervalLabel: editForm.value.intervalLabel,
-    notifyEmailEnabled: editForm.value.notifyEmailEnabled,
-    notifyEmailTo: editForm.value.notifyEmailTo
-  })
-  const idx = jobs.value.findIndex((j) => j.id === updated.id)
-  if (idx >= 0) jobs.value[idx] = updated
-  editingJob.value = null
-  feedbackMsg.value = `调度规则已保存并热生效`
+  saving.value = true
+  try {
+    const updated = await automationApi.updateJob(editingJob.value.id, {
+      cronExpr: editForm.value.cronExpr,
+      intervalLabel: editForm.value.intervalLabel,
+      notifyEmailEnabled: editForm.value.notifyEmailEnabled,
+      notifyEmailTo: editForm.value.notifyEmailTo
+    })
+    const idx = jobs.value.findIndex((j) => j.id === updated.id)
+    if (idx >= 0) jobs.value[idx] = updated
+    editingJob.value = null
+    message.success('调度规则已保存并热生效')
+  } finally {
+    saving.value = false
+  }
 }
 
 async function openLogs(job?: ScheduledJobItem) {
   activeLogJobCode.value = job?.jobCode || ''
   logs.value = await automationApi.listJobLogs(activeLogJobCode.value || undefined, 40)
-  logsDialogOpen.value = true
+  logsModalOpen.value = true
 }
 
 function formatTime(iso?: string | null) {
@@ -111,124 +130,162 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-semibold tracking-tight">定时任务调度中心</h2>
-      </div>
-      <div class="flex items-center gap-2">
-        <Button variant="outline" size="sm" @click="openLogs()">
-          <History class="mr-1.5 h-3.5 w-3.5" />
+      <h2 class="m-0 text-lg font-semibold text-slate-900">定时任务调度中心</h2>
+      <a-space>
+        <a-button @click="openLogs()">
+          <template #icon><HistoryOutlined /></template>
           执行日志
-        </Button>
-        <Button variant="outline" size="sm" :disabled="loading" @click="loadJobs">
-          <RefreshCw class="mr-1.5 h-3.5 w-3.5" :class="loading && 'animate-spin'" />
+        </a-button>
+        <a-button :loading="loading" @click="loadJobs">
+          <template #icon><ReloadOutlined /></template>
           刷新
-        </Button>
-      </div>
+        </a-button>
+      </a-space>
     </div>
 
-    <div v-if="feedbackMsg" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-      {{ feedbackMsg }}
-    </div>
+    <a-spin :spinning="loading">
+      <a-row :gutter="[16, 16]">
+        <a-col v-for="job in jobs" :key="job.id" :xs="24" :lg="12">
+          <a-card size="small" class="h-full">
+            <template #title>
+              <a-space :size="8">
+                <span class="font-semibold">{{ job.jobName }}</span>
+                <DictTag dict-type="JOB_GROUP" :code="job.jobGroup" />
+              </a-space>
+            </template>
+            <template #extra>
+              <a-switch
+                :checked="job.enabled"
+                checked-children="运行"
+                un-checked-children="暂停"
+                @update:checked="(v: boolean) => toggleEnabled(job, Boolean(v))"
+              />
+            </template>
 
-    <div class="grid gap-4 md:grid-cols-2">
-      <Card v-for="job in jobs" :key="job.id" class="flex flex-col justify-between p-5">
-        <div class="space-y-3">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <h3 class="truncate text-sm font-semibold">{{ job.jobName }}</h3>
-                <Badge :variant="dictVariant('JOB_GROUP', job.jobGroup)">{{ dictLabel('JOB_GROUP', job.jobGroup) }}</Badge>
+            <div class="space-y-3">
+              <p class="m-0 text-xs text-slate-500">{{ job.description }}</p>
+
+              <a-space wrap :size="6">
+                <a-tag color="default" class="!m-0 font-mono">
+                  <ClockCircleOutlined class="mr-1" />
+                  {{ job.intervalLabel || job.cronExpr }}
+                </a-tag>
+                <a-tag v-if="job.notifyEmailEnabled" color="blue" class="!m-0">
+                  <MailOutlined class="mr-1" />
+                  {{ job.notifyEmailTo || '邮件摘要已开启' }}
+                </a-tag>
+                <DictTag dict-type="JOB_STATUS" :code="job.lastStatus || 'IDLE'" />
+              </a-space>
+
+              <div class="rounded bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <div>最近结果：{{ job.lastSummary || '尚未执行' }}</div>
+                <div class="mt-0.5 text-slate-400">上次运行：{{ formatTime(job.lastRunAt) }}</div>
               </div>
-              <p class="mt-1 text-xs text-muted-foreground">{{ job.description }}</p>
+
+              <div class="flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
+                <a-button size="small" type="text" @click="openLogs(job)">日志</a-button>
+                <a-button size="small" @click="openEdit(job)">
+                  <template #icon><SettingOutlined /></template>
+                  调整频率
+                </a-button>
+                <a-button
+                  size="small"
+                  type="primary"
+                  :loading="runningId === job.id"
+                  @click="runNow(job)"
+                >
+                  <template #icon><PlayCircleOutlined /></template>
+                  立即执行
+                </a-button>
+              </div>
             </div>
-            <Switch :checked="job.enabled" @update:checked="(v) => toggleEnabled(job, v)" />
-          </div>
+          </a-card>
+        </a-col>
+      </a-row>
+    </a-spin>
 
-          <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span class="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 font-mono">
-              <Clock class="h-3 w-3" />
-              {{ job.intervalLabel || job.cronExpr }}
-            </span>
-            <span v-if="job.notifyEmailEnabled" class="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-blue-700">
-              <Mail class="h-3 w-3" />
-              {{ job.notifyEmailTo || '邮件摘要已开启' }}
-            </span>
-            <Badge :variant="dictVariant('JOB_STATUS', job.lastStatus || 'IDLE')">
-              {{ dictLabel('JOB_STATUS', job.lastStatus || 'IDLE') }}
-            </Badge>
+    <!-- Edit Cron & Email Modal -->
+    <a-modal
+      :open="Boolean(editingJob)"
+      :title="`调度配置 · ${editingJob?.jobName || ''}`"
+      :confirm-loading="saving"
+      ok-text="保存并热生效"
+      @ok="saveEdit"
+      @cancel="editingJob = null"
+    >
+      <a-form layout="vertical" class="mt-2">
+        <a-form-item label="快捷执行频率">
+          <a-select
+            :value="editForm.cronExpr"
+            :options="cronPresets"
+            placeholder="选择预设频率"
+            @update:value="onPresetChange"
+          />
+        </a-form-item>
+        <a-row :gutter="12">
+          <a-col :span="12">
+            <a-form-item label="Cron 表达式">
+              <a-input v-model:value="editForm.cronExpr" placeholder="0 0 8 * * *" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="频率标签">
+              <a-input v-model:value="editForm.intervalLabel" placeholder="每天 08:00" />
+            </a-form-item>
+          </a-col>
+        </a-row>
+        <a-form-item>
+          <div class="flex items-center justify-between rounded border border-slate-200 px-3 py-2">
+            <span class="text-sm font-medium">发现变更时发送邮件摘要</span>
+            <a-switch v-model:checked="editForm.notifyEmailEnabled" />
           </div>
+        </a-form-item>
+        <a-form-item v-if="editForm.notifyEmailEnabled" label="收件人邮箱">
+          <a-input v-model:value="editForm.notifyEmailTo" placeholder="admin@example.com" />
+        </a-form-item>
+      </a-form>
+    </a-modal>
 
-          <div class="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            <div>最近结果：{{ job.lastSummary || '尚未执行' }}</div>
-            <div class="mt-0.5">上次运行：{{ formatTime(job.lastRunAt) }}</div>
-          </div>
-        </div>
-
-        <div class="mt-4 flex items-center justify-end gap-2 border-t pt-3">
-          <Button variant="ghost" size="sm" @click="openLogs(job)">日志</Button>
-          <Button variant="outline" size="sm" @click="openEdit(job)">调整频率</Button>
-          <Button size="sm" :disabled="runningId === job.id" @click="runNow(job)">
-            <Play class="mr-1 h-3.5 w-3.5" />
-            {{ runningId === job.id ? '执行中…' : '立即执行' }}
-          </Button>
-        </div>
-      </Card>
-    </div>
-
-    <!-- Edit Cron & Email Dialog -->
-    <Dialog :open="Boolean(editingJob)" :title="`调度配置 · ${editingJob?.jobName || ''}`" @update:open="(v) => !v && (editingJob = null)">
-      <div class="space-y-4">
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">快捷执行频率</label>
-          <Select :model-value="editForm.cronExpr" :options="cronPresets" placeholder="选择预设频率" class="w-full" @update:model-value="onPresetChange" />
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium text-muted-foreground">Cron 表达式</label>
-            <Input v-model="editForm.cronExpr" placeholder="0 0 8 * * *" />
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-medium text-muted-foreground">频率标签</label>
-            <Input v-model="editForm.intervalLabel" placeholder="每天 08:00" />
-          </div>
-        </div>
-        <div class="flex items-center justify-between rounded-lg border px-3.5 py-2.5">
-          <span class="text-sm font-medium">发现变更时发送邮件摘要</span>
-          <Switch :checked="editForm.notifyEmailEnabled" @update:checked="(v) => (editForm.notifyEmailEnabled = v)" />
-        </div>
-        <div v-if="editForm.notifyEmailEnabled" class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">收件人邮箱</label>
-          <Input v-model="editForm.notifyEmailTo" placeholder="admin@example.com" />
-        </div>
-      </div>
-      <template #footer>
-        <Button variant="outline" size="sm" @click="editingJob = null">取消</Button>
-        <Button size="sm" @click="saveEdit">保存并热生效</Button>
-      </template>
-    </Dialog>
-
-    <!-- Execution Logs Dialog -->
-    <Dialog :open="logsDialogOpen" :title="activeLogJobCode ? `执行日志 · ${activeLogJobCode}` : '全部任务执行日志'" max-width-class="max-w-4xl" @update:open="(v) => (logsDialogOpen = v)">
-      <div v-if="logs.length === 0" class="py-10 text-center text-sm text-muted-foreground">暂无执行记录</div>
-      <div v-else class="divide-y">
-        <div v-for="log in logs" :key="log.id" class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
-          <div class="min-w-0 space-y-0.5">
-            <div class="flex items-center gap-2">
-              <Badge :variant="dictVariant('JOB_STATUS', log.status)">{{ dictLabel('JOB_STATUS', log.status) }}</Badge>
-              <span class="font-medium">{{ jobs.find((j) => j.jobCode === log.jobCode)?.jobName || log.jobCode }}</span>
-              <Badge :variant="dictVariant('TRIGGER_TYPE', log.triggerType)">{{ dictLabel('TRIGGER_TYPE', log.triggerType) }}</Badge>
-              <span class="text-muted-foreground">{{ log.durationMs }} ms</span>
-            </div>
-            <div class="text-muted-foreground">{{ log.summary || log.errorMessage }}</div>
-          </div>
-          <div class="text-right text-muted-foreground">
-            <div>新增 {{ log.proposalsCreated }} / 合并 {{ log.proposalsMerged }}</div>
-            <div>{{ formatTime(log.startedAt) }}</div>
-          </div>
-        </div>
-      </div>
-    </Dialog>
+    <!-- Execution Logs Modal -->
+    <a-modal
+      v-model:open="logsModalOpen"
+      :title="activeLogJobCode ? `执行日志 · ${activeLogJobCode}` : '全部任务执行日志'"
+      width="960px"
+      :footer="null"
+    >
+      <a-table
+        :columns="logColumns"
+        :data-source="logs"
+        row-key="id"
+        size="small"
+        :pagination="{ pageSize: 12 }"
+      >
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'status'">
+            <DictTag dict-type="JOB_STATUS" :code="record.status" />
+          </template>
+          <template v-else-if="column.key === 'jobName'">
+            <span class="font-medium">{{ jobs.find((j) => j.jobCode === record.jobCode)?.jobName || record.jobCode }}</span>
+          </template>
+          <template v-else-if="column.key === 'triggerType'">
+            <DictTag dict-type="TRIGGER_TYPE" :code="record.triggerType" />
+          </template>
+          <template v-else-if="column.key === 'durationMs'">
+            <span class="font-mono text-xs">{{ record.durationMs }} ms</span>
+          </template>
+          <template v-else-if="column.key === 'proposals'">
+            <span class="text-xs">{{ record.proposalsCreated }} / {{ record.proposalsMerged }}</span>
+          </template>
+          <template v-else-if="column.key === 'summary'">
+            <span class="text-xs text-slate-600">{{ record.summary || record.errorMessage || '-' }}</span>
+          </template>
+          <template v-else-if="column.key === 'startedAt'">
+            <span class="font-mono text-xs text-slate-500">{{ formatTime(record.startedAt) }}</span>
+          </template>
+        </template>
+      </a-table>
+    </a-modal>
   </div>
 </template>

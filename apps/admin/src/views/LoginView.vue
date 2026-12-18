@@ -1,30 +1,33 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Compass, Server } from 'lucide-vue-next'
+import { message } from 'ant-design-vue'
+import { CompassOutlined, UserOutlined, LockOutlined, SettingOutlined } from '@ant-design/icons-vue'
 import { adminApi, getApiBaseUrl, setAccessToken, setApiBaseUrl } from '@/lib/api'
-import Card from '@/components/ui/Card.vue'
-import Input from '@/components/ui/Input.vue'
-import Button from '@/components/ui/Button.vue'
 
 const router = useRouter()
-const username = ref('')
-const password = ref('')
+const form = ref({
+  username: '',
+  password: ''
+})
 const apiBaseUrl = ref(getApiBaseUrl())
 const showServer = ref(false)
 const loading = ref(false)
-const error = ref('')
 
 async function submit() {
-  error.value = ''
+  if (!form.value.username.trim() || !form.value.password) {
+    message.warning('请输入账号与密码')
+    return
+  }
   loading.value = true
   try {
     setApiBaseUrl(apiBaseUrl.value)
-    const session = await adminApi.login(username.value.trim(), password.value)
+    const session = await adminApi.login(form.value.username.trim(), form.value.password)
     setAccessToken(session.accessToken)
+    message.success('登录成功')
     router.push('/')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '登录失败'
+    message.error(e instanceof Error ? e.message : '登录失败')
   } finally {
     loading.value = false
   }
@@ -32,42 +35,46 @@ async function submit() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50/40 to-teal-50/40 p-4">
-    <Card class="w-full max-w-sm p-6">
+  <div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 p-4">
+    <a-card class="w-full max-w-sm shadow-2xl" :bordered="false">
       <div class="mb-6 flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Compass class="h-5 w-5" />
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow">
+            <CompassOutlined class="text-xl" />
           </div>
-          <h1 class="text-lg font-semibold">轻旅后台</h1>
+          <div>
+            <div class="text-lg font-semibold text-slate-900">轻旅数据控制台</div>
+            <div class="text-xs text-slate-500">QingLv Admin</div>
+          </div>
         </div>
-        <Button variant="ghost" size="icon" @click="showServer = !showServer">
-          <Server class="h-4 w-4 text-muted-foreground" />
-        </Button>
+        <a-tooltip title="接口地址">
+          <a-button type="text" shape="circle" @click="showServer = !showServer">
+            <template #icon><SettingOutlined /></template>
+          </a-button>
+        </a-tooltip>
       </div>
 
-      <form class="space-y-4" @submit.prevent="submit">
-        <div v-if="showServer" class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">接口地址</label>
-          <Input v-model="apiBaseUrl" placeholder="https://trip.prixz.fun" />
-        </div>
+      <a-form layout="vertical" :model="form" @finish="submit">
+        <a-form-item v-if="showServer" label="接口地址">
+          <a-input v-model:value="apiBaseUrl" placeholder="https://trip.prixz.fun" />
+        </a-form-item>
 
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">账号</label>
-          <Input v-model="username" placeholder="用户名" />
-        </div>
+        <a-form-item label="账号">
+          <a-input v-model:value="form.username" size="large" placeholder="用户名" autocomplete="username">
+            <template #prefix><UserOutlined class="text-slate-400" /></template>
+          </a-input>
+        </a-form-item>
 
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">密码</label>
-          <Input v-model="password" type="password" placeholder="密码" />
-        </div>
+        <a-form-item label="密码">
+          <a-input-password v-model:value="form.password" size="large" placeholder="密码" autocomplete="current-password">
+            <template #prefix><LockOutlined class="text-slate-400" /></template>
+          </a-input-password>
+        </a-form-item>
 
-        <p v-if="error" class="text-xs font-medium text-destructive">{{ error }}</p>
-
-        <Button type="submit" class="w-full" :disabled="loading || !username || !password">
-          {{ loading ? '登录中…' : '登录' }}
-        </Button>
-      </form>
-    </Card>
+        <a-button type="primary" html-type="submit" size="large" block :loading="loading" class="mt-2">
+          登录
+        </a-button>
+      </a-form>
+    </a-card>
   </div>
 </template>
