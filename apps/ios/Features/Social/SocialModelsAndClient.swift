@@ -163,9 +163,18 @@ extension APIClient {
             putReq.setValue(mimeType, forHTTPHeaderField: "Content-Type")
             grant.headers?.forEach { putReq.setValue($1, forHTTPHeaderField: $0) }
             putReq.httpBody = data
-            let (_, resp) = try await URLSession.shared.data(for: putReq)
+            let (putData, resp) = try await URLSession.shared.data(for: putReq)
             guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                throw NSError(domain: "TripAPI", code: 500, userInfo: [NSLocalizedDescriptionKey: "直传存储失败"])
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 500
+                let bodyText = String(data: putData.prefix(300), encoding: .utf8) ?? ""
+                let msg = "直传存储失败（HTTP \(code)）"
+                reportClientError(
+                    module: "STORAGE_UPLOAD",
+                    errorCode: "DIRECT_PUT_HTTP_\(code)",
+                    message: "\(msg) file=\(fileName) size=\(data.count) \(bodyText)",
+                    requestPath: grant.uploadUrl
+                )
+                throw NSError(domain: "TripAPI", code: code, userInfo: [NSLocalizedDescriptionKey: msg])
             }
             return (grant.assetId, grant.publicUrl)
         } else {
@@ -189,10 +198,25 @@ extension APIClient {
 
             let (respData, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                throw NSError(domain: "TripAPI", code: 500, userInfo: [NSLocalizedDescriptionKey: "文件上传失败"])
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 500
+                let parsedMsg = (try? JSONDecoder().decode(APIResponse<String?>.self, from: respData))?.message
+                let msg = (parsedMsg?.isEmpty == false) ? parsedMsg! : "文件上传失败（HTTP \(code)）"
+                reportClientError(
+                    module: "STORAGE_UPLOAD",
+                    errorCode: "LOCAL_UPLOAD_HTTP_\(code)",
+                    message: "\(msg) file=\(fileName) size=\(data.count)",
+                    requestPath: grant.uploadUrl
+                )
+                throw NSError(domain: "TripAPI", code: code, userInfo: [NSLocalizedDescriptionKey: msg])
             }
             let envelope = try JSONDecoder().decode(APIResponse<LocalUploadResult>.self, from: respData)
             guard envelope.code == 0, let res = envelope.data else {
+                reportClientError(
+                    module: "STORAGE_UPLOAD",
+                    errorCode: "LOCAL_UPLOAD_BIZ_\(envelope.code)",
+                    message: "\(envelope.message) file=\(fileName) size=\(data.count)",
+                    requestPath: grant.uploadUrl
+                )
                 throw NSError(domain: "TripAPI", code: envelope.code, userInfo: [NSLocalizedDescriptionKey: envelope.message])
             }
             return (res.assetId, res.publicUrl)

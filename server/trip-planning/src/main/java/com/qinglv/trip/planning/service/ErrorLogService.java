@@ -1,6 +1,7 @@
 package com.qinglv.trip.planning.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qinglv.trip.common.error.ServerErrorRecorder;
 import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.planning.domain.entity.SysErrorLog;
 import com.qinglv.trip.planning.mapper.SysErrorLogMapper;
@@ -18,10 +19,11 @@ import java.util.Map;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ErrorLogService {
+public class ErrorLogService implements ServerErrorRecorder {
 
     private final SysErrorLogMapper errorLogMapper;
 
+    @Override
     public void recordBackendError(String module, String errorCode, String message,
                                    Throwable ex, String requestPath, Long conversationId, Long userId) {
         try {
