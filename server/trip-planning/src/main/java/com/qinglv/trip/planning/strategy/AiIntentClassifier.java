@@ -149,6 +149,8 @@ public class AiIntentClassifier {
         boolean hasPlanModifyVerb = text.contains("不要飞机") || text.contains("不坐飞机") || text.contains("不要高铁")
                 || text.contains("还是看看直飞") || text.contains("改坐") || text.contains("换个方向")
                 || text.contains("加一天") || text.contains("减一天") || text.contains("删掉")
+                || text.contains("不用返程") || text.contains("不返程") || text.contains("单程")
+                || text.contains("要返程") || text.contains("结束") || text.contains("终点")
                 || text.contains("选第") || text.contains("出发") && (text.contains("自驾") || hasTripDuration);
         boolean isBudgetOrFeasibilityAsk = text.contains("花多少钱") || text.contains("预算") || text.contains("大概费用")
                 || text.contains("来得及吗") || text.contains("划算吗");

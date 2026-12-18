@@ -185,8 +185,8 @@ class EndToEndPlanningPipelineTest {
                 .andReturn();
         JsonNode firstPlan = objectMapper.readTree(plansRes.getResponse().getContentAsString())
                 .path("data").get(0).path("payload");
-        // Geographic order from Wuhan: Nanjing -> Suzhou -> Shanghai (no backtracking)
-        assertThat(firstPlan.path("routeSummary").asText()).isEqualTo("武汉 → 南京 → 苏州 → 上海");
+        // Geographic order from Wuhan: Nanjing -> Suzhou -> Shanghai -> return to Wuhan (default ROUND_TRIP)
+        assertThat(firstPlan.path("routeSummary").asText()).isEqualTo("武汉 → 南京 → 苏州 → 上海 → 武汉");
         // Origin node must NOT have tourist highlights
         JsonNode originNode = firstPlan.path("nodes").get(0);
         assertThat(originNode.path("role").asText()).isEqualTo("ORIGIN");

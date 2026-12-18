@@ -221,6 +221,15 @@ public class AgentMessageBuilder {
         if (intent.getOrigin() != null) {
             chips.add(Map.of("key", "origin", "label", "出发 · " + intent.getOrigin(), "tone", "primary", "removable", false));
         }
+        if ("OPEN_JAW".equalsIgnoreCase(intent.getReturnMode())) {
+            if (intent.getEndCity() != null && !intent.getEndCity().isBlank()) {
+                chips.add(Map.of("key", "endCity", "label", "终点 · " + intent.getEndCity(), "tone", "secondary", "removable", true));
+            } else {
+                chips.add(Map.of("key", "returnMode", "label", "单程 · 不返程", "tone", "neutral", "removable", true));
+            }
+        } else {
+            chips.add(Map.of("key", "returnMode", "label", "往返 · 含返程", "tone", "secondary", "removable", false));
+        }
         if (intent.getMustVisit() != null && !intent.getMustVisit().isEmpty()) {
             chips.add(Map.of("key", "mustVisit", "label", "必去 · " + String.join("、", intent.getMustVisit()), "tone", "primary", "removable", false));
         }

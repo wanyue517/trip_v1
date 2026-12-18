@@ -78,7 +78,8 @@ public class RouteOptimizerService {
         List<String> rawMustVisit = intent.getMustVisit() == null ? List.of() : intent.getMustVisit();
         int totalDays = intent.getDays() != null ? intent.getDays() : 5;
         int travelers = intent.getTravelers() != null ? intent.getTravelers() : 1;
-        boolean roundTrip = "ROUND_TRIP".equals(intent.getReturnMode());
+        boolean roundTrip = !"OPEN_JAW".equalsIgnoreCase(intent.getReturnMode());
+        String fixedEndCity = roundTrip ? null : intent.getEndCity();
         List<String> forbidden = intent.getForbiddenModes() == null ? List.of() : intent.getForbiddenModes();
         List<String> preferred = intent.getPreferredModes() == null ? List.of() : intent.getPreferredModes();
         boolean allowFlight = !forbidden.contains("FLIGHT") && (preferred.isEmpty() || preferred.contains("FLIGHT"));
@@ -108,7 +109,7 @@ public class RouteOptimizerService {
             for (List<String> cityCombo : expandedProvinceRoutes) {
                 idx++;
                 // Solve multi-modal graph (jointly optimizes city visiting order + per-leg transport mode!)
-                List<SolvedMultiModalRoute> solvedList = solveMultiModalCandidates(originName, cityCombo, forbidden, preferred, roundTrip, idx == 1 ? 3 : 2);
+                List<SolvedMultiModalRoute> solvedList = solveMultiModalCandidates(originName, cityCombo, forbidden, preferred, roundTrip, fixedEndCity, idx == 1 ? 3 : 2);
                 for (SolvedMultiModalRoute solved : solvedList) {
                     candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
                 }
@@ -122,7 +123,7 @@ public class RouteOptimizerService {
 
         // 1. Pool A — Primary Multi-Modal Direct / Multi-City Solver (keeps all valid Flight/HSR/Train variants)
         notifyStage(stageCallback, "QUERY_TRANSPORT", "正在查询城际高铁/航班时刻与实时票价");
-        List<SolvedMultiModalRoute> solvedPrimary = solveMultiModalCandidates(originName, cleanedMustVisit, forbidden, preferred, roundTrip, 5);
+        List<SolvedMultiModalRoute> solvedPrimary = solveMultiModalCandidates(originName, cleanedMustVisit, forbidden, preferred, roundTrip, fixedEndCity, 5);
         for (SolvedMultiModalRoute solved : solvedPrimary) {
             candidates.add(assemblePlanFromSolvedRoute(solved, originName, totalDays, roundTrip, intent, intentVersion, travelers));
         }
@@ -137,7 +138,7 @@ public class RouteOptimizerService {
                 && p.getLegs().stream().allMatch(l -> "DRIVE".equalsIgnoreCase(l.getMode())));
         if (allowDrive && !alreadyHasPureDrive && preferred.isEmpty() && primaryDistKm > 0 && primaryDistKm <= 1350.0) {
             List<SolvedMultiModalRoute> driveSolved = solveMultiModalCandidates(
-                    originName, cleanedMustVisit, forbidden, List.of("DRIVE"), roundTrip, 1);
+                    originName, cleanedMustVisit, forbidden, List.of("DRIVE"), roundTrip, fixedEndCity, 1);
             for (SolvedMultiModalRoute ds : driveSolved) {
                 SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
                         "SELF_DRIVE_ALT", "自驾备选", false,
@@ -155,7 +156,7 @@ public class RouteOptimizerService {
             for (String neighbor : destNeighbors) {
                 List<String> clusterCombo = List.of(cleanedMustVisit.get(0), neighbor);
                 List<SolvedMultiModalRoute> solvedCluster = solveMultiModalCandidates(
-                        originName, clusterCombo, forbidden, preferred, roundTrip, 1);
+                        originName, clusterCombo, forbidden, preferred, roundTrip, fixedEndCity, 1);
                 for (SolvedMultiModalRoute solved : solvedCluster) {
                     SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
                             "CLUSTER_" + solved.strategyCode(), "同片区联游", solved.budgetOptimized(),
@@ -172,7 +173,7 @@ public class RouteOptimizerService {
         if (cleanedMustVisit.size() <= 2 && !enRouteCities.isEmpty() && totalDays >= 4) {
             List<String> expanded = new ArrayList<>(cleanedMustVisit);
             expanded.add(enRouteCities.get(0).getName());
-            List<SolvedMultiModalRoute> solvedExpanded = solveMultiModalCandidates(originName, expanded, forbidden, preferred, roundTrip, 2);
+            List<SolvedMultiModalRoute> solvedExpanded = solveMultiModalCandidates(originName, expanded, forbidden, preferred, roundTrip, fixedEndCity, 2);
             for (SolvedMultiModalRoute solved : solvedExpanded) {
                 SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
                         "EN_ROUTE_" + solved.strategyCode(), "顺路串联", solved.budgetOptimized(),
@@ -186,7 +187,7 @@ public class RouteOptimizerService {
             List<String> loopCities = new ArrayList<>(cleanedMustVisit);
             loopCities.add(enRouteCities.get(0).getName());
             loopCities.add(enRouteCities.get(1).getName());
-            List<SolvedMultiModalRoute> solvedLoop = solveMultiModalCandidates(originName, loopCities, forbidden, preferred, roundTrip, 2);
+            List<SolvedMultiModalRoute> solvedLoop = solveMultiModalCandidates(originName, loopCities, forbidden, preferred, roundTrip, fixedEndCity, 2);
             for (SolvedMultiModalRoute solved : solvedLoop) {
                 SolvedMultiModalRoute relabeled = new SolvedMultiModalRoute(
                         "REGIONAL_LOOP_" + solved.strategyCode(), "多城环线", solved.budgetOptimized(),
@@ -254,11 +255,22 @@ public class RouteOptimizerService {
                                                                   List<String> forbiddenModes,
                                                                   List<String> preferredModes,
                                                                   boolean roundTrip,
+                                                                  String fixedEndCity,
                                                                   int maxResults) {
         if (destinations == null || destinations.isEmpty()) {
             return List.of();
         }
         MultiModalGraph graph = graphBuilder.build(originName, destinations, forbiddenModes, preferredModes);
+        int fixedEndIdx = -1;
+        if (!roundTrip && fixedEndCity != null && !fixedEndCity.isBlank()) {
+            for (int i = 1; i < graph.nodeCount(); i++) {
+                String cn = graph.cityName(i);
+                if (cn != null && (cn.equals(fixedEndCity) || cn.contains(fixedEndCity) || fixedEndCity.contains(cn))) {
+                    fixedEndIdx = i - 1;
+                    break;
+                }
+            }
+        }
         List<RouteObjectiveStrategy> sortedStrategies = objectiveStrategies.stream()
                 .sorted(Comparator.comparingInt(RouteObjectiveStrategy::priority))
                 .toList();
@@ -267,7 +279,7 @@ public class RouteOptimizerService {
         Set<String> primaryEdgePenalties = new LinkedHashSet<>();
 
         for (RouteObjectiveStrategy strategy : sortedStrategies) {
-            multiModalSolver.solve(graph, strategy, roundTrip, Set.of()).ifPresent(solved -> {
+            multiModalSolver.solve(graph, strategy, roundTrip, Set.of(), fixedEndIdx).ifPresent(solved -> {
                 rawSolved.add(solved);
                 if (primaryEdgePenalties.isEmpty()) {
                     for (MultiModalEdge e : solved.legs()) {
@@ -280,7 +292,7 @@ public class RouteOptimizerService {
         // K-Shortest Diversity Pass: penalize the primary route's edges to surface genuine alternative orders/mode mixes
         if (!primaryEdgePenalties.isEmpty() && !sortedStrategies.isEmpty()) {
             RouteObjectiveStrategy primaryObj = sortedStrategies.get(0);
-            multiModalSolver.solve(graph, primaryObj, roundTrip, primaryEdgePenalties).ifPresent(alt -> {
+            multiModalSolver.solve(graph, primaryObj, roundTrip, primaryEdgePenalties, fixedEndIdx).ifPresent(alt -> {
                 rawSolved.add(new SolvedMultiModalRoute(
                         "ALT_MIXED",
                         alt.isMixedMode() ? "备选混搭" : "备选顺序",

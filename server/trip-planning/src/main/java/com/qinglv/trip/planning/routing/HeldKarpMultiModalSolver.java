@@ -27,15 +27,23 @@ public class HeldKarpMultiModalSolver {
                                                  RouteObjectiveStrategy objective,
                                                  boolean roundTrip,
                                                  Set<String> penalizedEdgeKeys) {
+        return solve(graph, objective, roundTrip, penalizedEdgeKeys, -1);
+    }
+
+    public Optional<SolvedMultiModalRoute> solve(MultiModalGraph graph,
+                                                 RouteObjectiveStrategy objective,
+                                                 boolean roundTrip,
+                                                 Set<String> penalizedEdgeKeys,
+                                                 int fixedEndDestIndex) {
         int destCount = graph.nodeCount() - 1;
         if (destCount <= 0) {
             return Optional.empty();
         }
         Set<String> penalties = penalizedEdgeKeys == null ? Set.of() : penalizedEdgeKeys;
         if (destCount <= EXACT_DP_MAX_DESTINATIONS) {
-            return solveExactHeldKarp(graph, objective, roundTrip, penalties);
+            return solveExactHeldKarp(graph, objective, roundTrip, penalties, fixedEndDestIndex);
         }
-        return solveBeamSearch(graph, objective, roundTrip, penalties);
+        return solveBeamSearch(graph, objective, roundTrip, penalties, fixedEndDestIndex);
     }
 
     public static String edgeKey(MultiModalEdge e) {
@@ -45,7 +53,8 @@ public class HeldKarpMultiModalSolver {
     private Optional<SolvedMultiModalRoute> solveExactHeldKarp(MultiModalGraph graph,
                                                                RouteObjectiveStrategy objective,
                                                                boolean roundTrip,
-                                                               Set<String> penalties) {
+                                                               Set<String> penalties,
+                                                               int fixedEndDestIndex) {
         int k = graph.nodeCount() - 1;
         int totalMasks = 1 << k;
         double[][] dp = new double[totalMasks][k];
@@ -96,6 +105,7 @@ public class HeldKarpMultiModalSolver {
 
         for (int last = 0; last < k; last++) {
             if (Double.isInfinite(dp[fullMask][last])) continue;
+            if (!roundTrip && fixedEndDestIndex >= 0 && last != fixedEndDestIndex) continue;
             if (roundTrip) {
                 String lastMode = prevEdge[fullMask][last] != null ? prevEdge[fullMask][last].mode() : null;
                 BestEdge ret = pickBestEdge(graph, last + 1, 0, objective, penalties, lastMode);
@@ -143,7 +153,8 @@ public class HeldKarpMultiModalSolver {
     private Optional<SolvedMultiModalRoute> solveBeamSearch(MultiModalGraph graph,
                                                             RouteObjectiveStrategy objective,
                                                             boolean roundTrip,
-                                                            Set<String> penalties) {
+                                                            Set<String> penalties,
+                                                            int fixedEndDestIndex) {
         int k = graph.nodeCount() - 1;
         record BeamState(int lastNode, List<Integer> visited, List<MultiModalEdge> legs, double weight) {
         }

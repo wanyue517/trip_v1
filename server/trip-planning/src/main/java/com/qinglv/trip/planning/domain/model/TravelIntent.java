@@ -24,7 +24,8 @@ public class TravelIntent {
     private String endDate;   // YYYY-MM-DD, nullable
     private Integer days;     // nullable
     @Builder.Default
-    private String returnMode = "OPEN_JAW"; // ROUND_TRIP, OPEN_JAW, UNDECIDED
+    private String returnMode = "ROUND_TRIP"; // ROUND_TRIP (default), OPEN_JAW
+    private String endCity;   // nullable: explicit final destination when user ends trip in another city (implies OPEN_JAW)
     @Builder.Default
     private Integer travelers = 1;
     @Builder.Default

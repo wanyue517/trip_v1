@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 public class IntentParseService {
 
     private static final Pattern ORIGIN_PATTERN = Pattern.compile("从([\\u4e00-\\u9fa5]{2,5}?)(?:出发|走|坐|飞|去)");
+    private static final Pattern END_CITY_PATTERN = Pattern.compile("(?:最后|最终|玩完|旅游完|行程结束|终点)(?:到|去|在|到达|落脚|停在|回到)?([\\u4e00-\\u9fa5]{2,5})|到([\\u4e00-\\u9fa5]{2,5}?)(?:结束|为止)");
     private static final Pattern NEARBY_ORIGIN_PATTERN = Pattern.compile("([\\u4e00-\\u9fa5]{2,4}?)(?:附近|周边)");
     private static final Pattern EXCLUDE_PATTERN = Pattern.compile("(?:不太想去|不想去|不要去|不去|排除|避开|别去|跳过|不考虑|去掉|移除)([\\u4e00-\\u9fa5]{2,5})");
     private static final Pattern DAYS_NUM_PATTERN = Pattern.compile("(\\d{1,2})\\s*(?:天|日)");
@@ -58,7 +59,8 @@ public class IntentParseService {
               "startDate": "YYYY-MM-DD或null",
               "endDate": "YYYY-MM-DD或null",
               "days": 整数或null,
-              "returnMode": "OPEN_JAW或ROUND_TRIP",
+              "returnMode": "ROUND_TRIP或OPEN_JAW（默认ROUND_TRIP需要返程；仅用户明确说不用返程/单程或指定不同终点城市时才用OPEN_JAW）",
+              "endCity": "用户明确指定的结束/到达终点城市名或null",
               "travelers": 整数或null,
               "budgetMax": 数字或null,
               "forbiddenModes": ["FLIGHT","DRIVE"等禁用交通],
@@ -121,10 +123,8 @@ public class IntentParseService {
                         "OK", 0);
             }
 
-            // Loop / ring-route keywords automatically set ROUND_TRIP
-            if (text.contains("环线") || text.contains("环岛") || text.contains("往返") || text.contains("来回")) {
-                intent.setReturnMode("ROUND_TRIP");
-            }
+            // Return-mode & explicit end-city resolution (default ROUND_TRIP unless user explicitly opts out or sets a different endCity)
+            applyReturnAndEndCityRules(intent, text);
             // First-class transport whitelist (preferredModes): replaces ad-hoc blacklisting
             applyPreferredTransportModes(intent, text);
             // Explicit date/holiday in the latest message ALWAYS overrides previous default dates,
@@ -595,8 +595,60 @@ public class IntentParseService {
         }
         intent.setInterests(new ArrayList<>(interests));
 
-        if (text.contains("往返") || text.contains("回程")) {
+        // Handled uniformly by applyReturnAndEndCityRules after merge
+    }
+
+    private void applyReturnAndEndCityRules(TravelIntent intent, String text) {
+        if (intent.getReturnMode() == null || intent.getReturnMode().isBlank() || "UNDECIDED".equalsIgnoreCase(intent.getReturnMode())) {
             intent.setReturnMode("ROUND_TRIP");
+        }
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        boolean explicitNoReturn = text.contains("不用返程") || text.contains("不返程") || text.contains("无需返程")
+                || text.contains("不用回") || text.contains("不回去了") || text.contains("不回来了")
+                || text.contains("单程") || text.contains("只去不回") || text.contains("不回出发地");
+        boolean explicitRoundTrip = !explicitNoReturn && (text.contains("环线") || text.contains("环岛")
+                || text.contains("往返") || text.contains("来回") || text.contains("要返程")
+                || text.contains("需要返程") || text.contains("回到出发地") || text.contains("返回出发地"));
+
+        // Check explicit end city (e.g. "玩完到上海结束", "最后到北京", "终点是成都")
+        Matcher endMatcher = END_CITY_PATTERN.matcher(text);
+        String detectedEnd = null;
+        while (endMatcher.find()) {
+            String raw = endMatcher.group(1) != null ? endMatcher.group(1) : endMatcher.group(2);
+            if (raw == null || raw.isBlank()) continue;
+            // Strip trailing verbs/particles
+            String cleaned = raw.replaceAll("(结束|为止|落脚|就好|就行|吧|了)$", "").trim();
+            if (cleaned.length() < 2) continue;
+            Optional<EntityGroundingService.GroundedStop> gs = entityGroundingService.groundStop(cleaned);
+            if (gs.isPresent()) {
+                detectedEnd = gs.get().displayName();
+                break;
+            }
+        }
+
+        if (detectedEnd != null) {
+            String normOrigin = intent.getOrigin() == null ? "" : intent.getOrigin().replace("市", "").trim();
+            String normEnd = detectedEnd.replace("市", "").trim();
+            if (!normOrigin.isBlank() && normEnd.equals(normOrigin)) {
+                intent.setReturnMode("ROUND_TRIP");
+                intent.setEndCity(null);
+            } else {
+                intent.setReturnMode("OPEN_JAW");
+                intent.setEndCity(detectedEnd);
+                List<String> must = new ArrayList<>(intent.getMustVisit() == null ? List.of() : intent.getMustVisit());
+                if (!must.contains(detectedEnd)) {
+                    must.add(detectedEnd);
+                    intent.setMustVisit(must);
+                }
+            }
+        } else if (explicitNoReturn) {
+            intent.setReturnMode("OPEN_JAW");
+            intent.setEndCity(null);
+        } else if (explicitRoundTrip) {
+            intent.setReturnMode("ROUND_TRIP");
+            intent.setEndCity(null);
         }
     }
 
@@ -695,6 +747,7 @@ public class IntentParseService {
                 .endDate(prev.getEndDate())
                 .days(prev.getDays())
                 .returnMode(prev.getReturnMode())
+                .endCity(prev.getEndCity())
                 .travelers(prev.getTravelers())
                 .travelersAssumed(prev.getTravelersAssumed())
                 .budgetMax(prev.getBudgetMax())
