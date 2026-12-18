@@ -32,6 +32,7 @@ import Select from '@/components/ui/Select.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import PoiDetailDrawer, { type AnyPoiRecord } from '@/components/PoiDetailDrawer.vue'
 import Pagination from '@/components/ui/Pagination.vue'
+import Tabs from '@/components/ui/Tabs.vue'
 
 const POI_TYPES = [
   { code: 'SCENIC', label: '核心景区' },
@@ -852,14 +853,18 @@ onMounted(async () => {
           <Button variant="ghost" size="sm" @click="showImport = false"><X class="h-4 w-4" /></Button>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex gap-2">
-            <Button :variant="importTab === 'upload' ? 'default' : 'outline'" size="sm" @click="importTab = 'upload'">文件上传 (.xlsx / .csv / .json)</Button>
-            <Button :variant="importTab === 'json' ? 'default' : 'outline'" size="sm" @click="importTab = 'json'">粘贴 JSON</Button>
-            <Button :variant="importTab === 'batches' ? 'default' : 'outline'" size="sm" @click="importTab = 'batches'">导入批次与回滚</Button>
-          </div>
-          <Button variant="outline" size="sm" @click="adminApi.downloadPoiTemplate()">
-            <Download class="h-3.5 w-3.5" />
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-1">
+          <Tabs
+            :model-value="importTab"
+            :items="[
+              { value: 'upload', label: '文件上传 (.xlsx / .csv / .json)' },
+              { value: 'json', label: '粘贴 JSON' },
+              { value: 'batches', label: '导入批次与回滚' }
+            ]"
+            @update:model-value="(v) => (importTab = v as 'upload' | 'json' | 'batches')"
+          />
+          <Button variant="outline" @click="adminApi.downloadPoiTemplate()">
+            <Download class="h-4 w-4" />
             <span>下载 Excel 模板</span>
           </Button>
         </div>

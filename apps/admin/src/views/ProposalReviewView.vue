@@ -14,6 +14,7 @@ import { adminApi, automationApi, type ChangeProposalItem, type CityProfileItem,
 import { loadSystemDicts } from '@/lib/dict'
 import DictTag from '@/components/DictTag.vue'
 import StructuredJsonView from '@/components/StructuredJsonView.vue'
+import Tabs from '@/components/ui/Tabs.vue'
 
 const activeSection = ref('PROPOSALS')
 const batchScope = ref('ALL')
@@ -316,12 +317,15 @@ onMounted(async () => {
 
 <template>
   <div class="space-y-4">
-    <a-card size="small">
+    <a-card size="small" :body-style="{ padding: '4px 16px' }">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <a-radio-group v-model:value="activeSection" button-style="solid">
-          <a-radio-button value="PROPOSALS">变更审核队列 ({{ stats.totalPending }})</a-radio-button>
-          <a-radio-button value="HISTORY">景点生命周期档案</a-radio-button>
-        </a-radio-group>
+        <Tabs
+          v-model="activeSection"
+          :items="[
+            { value: 'PROPOSALS', label: '变更审核队列', count: stats.totalPending },
+            { value: 'HISTORY', label: '景点生命周期档案' }
+          ]"
+        />
 
         <a-button :loading="loading" @click="activeSection === 'HISTORY' ? loadChangeLogs() : loadProposals()">
           <template #icon><ReloadOutlined /></template>

@@ -18,8 +18,7 @@ const emit = defineEmits<{
 <template>
   <a-tabs
     :active-key="modelValue"
-    size="small"
-    class="vben-inline-tabs"
+    class="vben-inline-tabs [&_.ant-tabs-nav]:!mb-0"
     @update:active-key="(k: string | number) => emit('update:modelValue', String(k))"
   >
     <a-tab-pane v-for="item in items" :key="item.value">

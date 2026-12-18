@@ -16,6 +16,7 @@ import DictTag from '@/components/DictTag.vue'
 const jobs = ref<ScheduledJobItem[]>([])
 const logs = ref<JobExecutionLogItem[]>([])
 const loading = ref(false)
+const logsLoading = ref(false)
 const runningId = ref<string | number | null>(null)
 const editingJob = ref<ScheduledJobItem | null>(null)
 const logsModalOpen = ref(false)
@@ -137,10 +138,21 @@ async function saveEdit() {
   }
 }
 
+async function loadLogs(jobCode?: string) {
+  logsLoading.value = true
+  try {
+    logs.value = await automationApi.listJobLogs(jobCode || undefined, 50)
+  } catch (e) {
+    message.error(e instanceof Error ? e.message : '加载执行日志失败')
+  } finally {
+    logsLoading.value = false
+  }
+}
+
 async function openLogs(job?: ScheduledJobItem) {
   activeLogJobCode.value = job?.jobCode || ''
-  logs.value = await automationApi.listJobLogs(activeLogJobCode.value || undefined, 40)
   logsModalOpen.value = true
+  await loadLogs(activeLogJobCode.value)
 }
 
 function formatTime(iso?: string | null) {
@@ -276,16 +288,29 @@ onMounted(() => {
     <!-- Execution Logs Modal -->
     <a-modal
       v-model:open="logsModalOpen"
-      :title="activeLogJobCode ? `执行日志 · ${activeLogJobCode}` : '全部任务执行日志'"
-      width="960px"
+      :title="activeLogJobCode ? `执行日志 · ${jobs.find((j) => j.jobCode === activeLogJobCode)?.jobName || activeLogJobCode}` : '全部任务执行日志'"
+      width="980px"
       :footer="null"
     >
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <a-select
+          :value="activeLogJobCode"
+          style="width: 260px"
+          :options="[{ value: '', label: '全部定时任务' }, ...jobs.map((j) => ({ value: j.jobCode, label: j.jobName }))]"
+          @update:value="(v: string) => { activeLogJobCode = v || ''; loadLogs(activeLogJobCode) }"
+        />
+        <a-button :loading="logsLoading" @click="loadLogs(activeLogJobCode)">
+          <template #icon><ReloadOutlined /></template>
+          刷新日志
+        </a-button>
+      </div>
       <a-table
         :columns="logColumns"
         :data-source="logs"
+        :loading="logsLoading"
         row-key="id"
         size="small"
-        :pagination="{ pageSize: 12 }"
+        :pagination="{ pageSize: 12, showTotal: (t: number) => `共 ${t} 条记录` }"
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'status'">

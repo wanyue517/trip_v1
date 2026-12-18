@@ -166,51 +166,24 @@ onMounted(loadRealtime)
 
 <template>
   <div class="space-y-4">
-    <!-- Top Compact KPI & Sync Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="filterFlag === 'ALL' ? 'border-primary bg-primary/10 text-primary' : 'bg-card text-muted-foreground hover:text-foreground'"
-          @click="filterFlag = 'ALL'"
-        >
-          <span>全部城市</span>
-          <span class="font-mono font-semibold">{{ realtimeList.length }}</span>
-        </button>
-        <button
-          class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="filterFlag === 'SNOW' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'bg-card text-muted-foreground hover:text-foreground'"
-          @click="filterFlag = filterFlag === 'SNOW' ? 'ALL' : 'SNOW'"
-        >
-          <Snowflake class="h-3.5 w-3.5 text-sky-500" />
-          <span>降雪</span>
-          <span class="font-mono font-semibold">{{ snowCount }}</span>
-        </button>
-        <button
-          class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="filterFlag === 'RAIN' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'bg-card text-muted-foreground hover:text-foreground'"
-          @click="filterFlag = filterFlag === 'RAIN' ? 'ALL' : 'RAIN'"
-        >
-          <CloudRain class="h-3.5 w-3.5 text-blue-500" />
-          <span>降雨</span>
-          <span class="font-mono font-semibold">{{ rainCount }}</span>
-        </button>
-        <button
-          class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="filterFlag === 'WARM' ? 'border-amber-500 bg-amber-50 text-amber-700' : 'bg-card text-muted-foreground hover:text-foreground'"
-          @click="filterFlag = filterFlag === 'WARM' ? 'ALL' : 'WARM'"
-        >
-          <Sun class="h-3.5 w-3.5 text-amber-500" />
-          <span>暖冬 ≥20℃</span>
-          <span class="font-mono font-semibold">{{ warmCount }}</span>
-        </button>
-      </div>
+    <a-card size="small">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <a-segmented
+          v-model:value="filterFlag"
+          :options="[
+            { value: 'ALL', label: `全部城市 (${realtimeList.length})` },
+            { value: 'SNOW', label: `降雪 (${snowCount})` },
+            { value: 'RAIN', label: `降雨 (${rainCount})` },
+            { value: 'WARM', label: `暖冬 ≥20℃ (${warmCount})` }
+          ]"
+        />
 
-      <Button :disabled="syncing" @click="triggerSync">
-        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': syncing }" />
-        <span>{{ syncing ? '同步中…' : '立即同步全量天气' }}</span>
-      </Button>
-    </div>
+        <Button :disabled="syncing" @click="triggerSync">
+          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': syncing }" />
+          <span>{{ syncing ? '同步中…' : '立即同步全量天气' }}</span>
+        </Button>
+      </div>
+    </a-card>
 
     <div v-if="syncBanner" class="rounded-lg bg-primary/10 px-4 py-2 text-xs font-medium text-primary">
       {{ syncBanner }}

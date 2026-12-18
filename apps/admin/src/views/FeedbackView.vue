@@ -7,6 +7,7 @@ import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Drawer from '@/components/ui/Drawer.vue'
+import Tabs from '@/components/ui/Tabs.vue'
 
 const items = ref<KbFeedbackItem[]>([])
 const loading = ref(false)
@@ -46,25 +47,20 @@ onMounted(load)
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold tracking-tight">用户纠错</h1>
-      <div class="flex gap-1.5">
-        <Button
-          v-for="tab in [
+    <a-card size="small" :body-style="{ padding: '4px 16px' }">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          :model-value="filterStatus"
+          :items="[
             { value: 'PENDING', label: '待处理' },
             { value: 'RESOLVED', label: '已采纳' },
             { value: 'IGNORED', label: '已忽略' },
             { value: '', label: '全部' }
-          ] as const"
-          :key="tab.value"
-          size="sm"
-          :variant="filterStatus === tab.value ? 'default' : 'outline'"
-          @click="filterStatus = tab.value; load()"
-        >
-          {{ tab.label }}
-        </Button>
+          ]"
+          @update:model-value="(v) => { filterStatus = v as 'PENDING' | 'RESOLVED' | 'IGNORED' | ''; load() }"
+        />
       </div>
-    </div>
+    </a-card>
 
     <a-spin :spinning="loading">
     <div class="space-y-3">

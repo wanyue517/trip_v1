@@ -10,6 +10,7 @@ import Badge from '@/components/ui/Badge.vue'
 import Select from '@/components/ui/Select.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import Drawer from '@/components/ui/Drawer.vue'
+import Tabs from '@/components/ui/Tabs.vue'
 
 const tab = ref<'advisories' | 'costs'>('advisories')
 const loading = ref(false)
@@ -127,28 +128,27 @@ onMounted(load)
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <h1 class="text-2xl font-semibold tracking-tight">动态风控与预算</h1>
-        <div class="flex gap-1.5">
-          <Button size="sm" :variant="tab === 'advisories' ? 'default' : 'outline'" @click="tab = 'advisories'">
-            动态预警
-          </Button>
-          <Button size="sm" :variant="tab === 'costs' ? 'default' : 'outline'" @click="tab = 'costs'">
-            城市预算画像
-          </Button>
-        </div>
-      </div>
+    <a-card size="small" :body-style="{ padding: '4px 16px' }">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          :model-value="tab"
+          :items="[
+            { value: 'advisories', label: '动态预警', count: advisories.length },
+            { value: 'costs', label: '城市预算画像', count: costProfiles.length }
+          ]"
+          @update:model-value="(v) => (tab = v as 'advisories' | 'costs')"
+        />
 
-      <Button v-if="tab === 'advisories'" @click="showCreateAdv = !showCreateAdv">
-        <Plus class="h-4 w-4" />
-        <span>新增预警</span>
-      </Button>
-      <Button v-else @click="showImportCost = !showImportCost">
-        <Upload class="h-4 w-4" />
-        <span>导入预算</span>
-      </Button>
-    </div>
+        <Button v-if="tab === 'advisories'" @click="showCreateAdv = !showCreateAdv">
+          <Plus class="h-4 w-4" />
+          <span>新增预警</span>
+        </Button>
+        <Button v-else @click="showImportCost = !showImportCost">
+          <Upload class="h-4 w-4" />
+          <span>导入预算</span>
+        </Button>
+      </div>
+    </a-card>
 
     <template v-if="tab === 'advisories'">
       <Card v-if="showCreateAdv" class="p-5">
