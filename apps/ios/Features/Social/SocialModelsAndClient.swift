@@ -148,6 +148,64 @@ public struct ForkOptionsResponse: Codable, Sendable {
     public let options: [ForkRouteOption]
 }
 
+public struct ChannelDiscoveryItem: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public let itemType: String
+    public let cityName: String
+    public let province: String?
+    public let poiTitle: String?
+    public let title: String
+    public let subtitle: String?
+    public let badge: String?
+    public let distanceKm: Int?
+    public let coverUrl: String?
+    public let tags: [String]?
+    public let actionPrompt: String
+}
+
+public struct ChannelDiscoveryResponse: Codable, Sendable {
+    public let channelType: String
+    public let title: String
+    public let subtitle: String
+    public let originCity: String
+    public let items: [ChannelDiscoveryItem]
+    public let relatedPosts: [SocialPostItem]
+}
+
+public struct DestinationCostProfile: Codable, Sendable {
+    public let hotelMin: Int?
+    public let hotelMax: Int?
+    public let diningMin: Int?
+    public let diningMax: Int?
+}
+
+public struct DestinationPoiItem: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public let title: String
+    public let category: String?
+    public let poiType: String?
+    public let scenicLevel: String?
+    public let summary: String?
+    public let imageUrl: String?
+    public let ticketInfo: String?
+    public let openTimeRange: String?
+}
+
+public struct DestinationDetailResponse: Codable, Sendable {
+    public let cityName: String
+    public let displayTitle: String
+    public let province: String?
+    public let intro: String?
+    public let coverUrl: String?
+    public let distanceKm: Int?
+    public let railTimeHint: String?
+    public let recommendedDays: String?
+    public let costProfile: DestinationCostProfile?
+    public let topPois: [DestinationPoiItem]
+    public let relatedPosts: [SocialPostItem]
+    public let actionPrompt: String
+}
+
 public struct SocialCommentItem: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let postId: String
@@ -457,5 +515,23 @@ extension APIClient {
         if let customDays { body["customDays"] = customDays }
         if let customPois, !customPois.isEmpty { body["customPois"] = customPois }
         return try await request(path: "/api/v1/social/shares/\(postId)/fork", method: "POST", body: body)
+    }
+
+    // MARK: - Home Discovery Channels & Destination Detail
+
+    public func fetchChannelDiscovery(type: String, originCity: String) async throws -> ChannelDiscoveryResponse {
+        let encOrigin = originCity.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? originCity
+        return try await request(path: "/api/v1/discover/channel?type=\(type)&originCity=\(encOrigin)", method: "GET")
+    }
+
+    public func fetchDestinationDetail(cityName: String, originCity: String, comboTitle: String? = nil) async throws -> DestinationDetailResponse {
+        let encCity = cityName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cityName
+        let encOrigin = originCity.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? originCity
+        var path = "/api/v1/discover/destination?cityName=\(encCity)&originCity=\(encOrigin)"
+        if let combo = comboTitle, !combo.isEmpty,
+           let encCombo = combo.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            path += "&comboTitle=\(encCombo)"
+        }
+        return try await request(path: path, method: "GET")
     }
 }

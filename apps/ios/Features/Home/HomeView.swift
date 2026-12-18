@@ -6,6 +6,19 @@ public struct HomeView: View {
     @Environment(AppState.self) private var appState
     @State private var showCityPicker = false
     @State private var banners: [HomeBannerItem] = []
+    @State private var activeChannel: ChannelSheetTarget?
+    @State private var activeDestination: DestinationSheetTarget?
+
+    private struct ChannelSheetTarget: Identifiable {
+        let id = UUID()
+        let type: String
+    }
+
+    private struct DestinationSheetTarget: Identifiable {
+        let id = UUID()
+        let cityName: String
+        let comboTitle: String?
+    }
 
     let onOpenChat: (String?) -> Void
     let onOpenTrip: (TripDetail) -> Void
@@ -46,6 +59,37 @@ public struct HomeView: View {
                 }
             )
             .presentationDetents([.medium, .large])
+        }
+        .sheet(item: $activeChannel) { target in
+            DiscoveryChannelView(
+                channelType: target.type,
+                originCity: originCityLabel,
+                onStartPlan: { prompt in
+                    activeChannel = nil
+                    onOpenChat(prompt)
+                },
+                onOpenTrip: { trip in
+                    activeChannel = nil
+                    onOpenTrip(trip)
+                }
+            )
+            .environment(appState)
+        }
+        .sheet(item: $activeDestination) { target in
+            DestinationDetailView(
+                cityName: target.cityName,
+                comboTitle: target.comboTitle,
+                originCity: originCityLabel,
+                onStartPlan: { prompt in
+                    activeDestination = nil
+                    onOpenChat(prompt)
+                },
+                onOpenTrip: { trip in
+                    activeDestination = nil
+                    onOpenTrip(trip)
+                }
+            )
+            .environment(appState)
         }
     }
 
@@ -190,17 +234,17 @@ public struct HomeView: View {
     private var categoryGridCard: some View {
         AppCard(padding: AppSpacing.md, cornerRadius: AppRadius.xl, style: .standard) {
             HStack(spacing: 0) {
-                categoryTile("周末游", symbol: "tram.fill", prompt: "周末从\(originCityLabel)出发坐高铁去哪里玩两天？")
-                categoryTile("自驾", symbol: "car.fill", prompt: "从\(originCityLabel)出发规划一条风景好的四天自驾环线")
-                categoryTile("寻味", symbol: "fork.knife", prompt: "从\(originCityLabel)出发去哪座城市吃地道美食？")
-                categoryTile("自然风光", symbol: "mountain.2.fill", prompt: "从\(originCityLabel)出发推荐自然风光绝美的旅行路线")
+                categoryTile("周末游", symbol: "tram.fill", channelType: "WEEKEND")
+                categoryTile("自驾", symbol: "car.fill", channelType: "DRIVE")
+                categoryTile("寻味", symbol: "fork.knife", channelType: "FOOD")
+                categoryTile("自然风光", symbol: "mountain.2.fill", channelType: "NATURE")
             }
             .padding(.vertical, 4)
         }
     }
 
-    private func categoryTile(_ title: String, symbol: String, prompt: String) -> some View {
-        Button { onOpenChat(prompt) } label: {
+    private func categoryTile(_ title: String, symbol: String, channelType: String) -> some View {
+        Button { activeChannel = ChannelSheetTarget(type: channelType) } label: {
             VStack(spacing: 8) {
                 AppIconTile(
                     systemName: symbol,
@@ -273,7 +317,7 @@ public struct HomeView: View {
                         .foregroundStyle(AppColor.textPrimary)
                     Spacer()
                     Button {
-                        onOpenChat("从\(originCityLabel)出发，有哪些适合周末两三天的周边城市推荐？")
+                        activeChannel = ChannelSheetTarget(type: "WEEKEND")
                     } label: {
                         HStack(spacing: 3) {
                             Text("更多")
@@ -293,7 +337,12 @@ public struct HomeView: View {
 
             HStack(spacing: AppSpacing.md) {
                 ForEach(inspirationItems) { item in
-                    Button { onOpenChat(item.prompt) } label: {
+                    Button {
+                        activeDestination = DestinationSheetTarget(
+                            cityName: item.title,
+                            comboTitle: item.title
+                        )
+                    } label: {
                         ZStack(alignment: .bottomLeading) {
                             TravelIllustrationView(scene: item.scene, remoteURL: item.remoteURL)
                                 .frame(maxWidth: .infinity)
