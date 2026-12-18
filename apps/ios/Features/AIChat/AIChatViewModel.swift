@@ -704,6 +704,14 @@ public final class AIChatViewModel {
                         ]
                     ))
                 } catch {
+                    appState.apiClient.reportClientError(
+                        module: "CLIENT_DECODE",
+                        errorCode: String((error as NSError).code),
+                        message: "方案列表加载失败: \(error.localizedDescription)",
+                        requestPath: "/api/v1/planning/jobs/\(jobId)/plans",
+                        conversationId: conversationId,
+                        stackTrace: String(describing: error)
+                    )
                     messages.append(AgentMessageItem(
                         role: "ASSISTANT",
                         content: "方案加载遇到了一点问题",
