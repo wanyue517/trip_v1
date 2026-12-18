@@ -2,6 +2,7 @@ package com.qinglv.trip.planning.skill.impl;
 
 import com.qinglv.trip.planning.domain.model.AgentBlock;
 import com.qinglv.trip.planning.knowledge.KnowledgeToolRegistry;
+import com.qinglv.trip.planning.knowledge.UniversalQaQueryEngine;
 import com.qinglv.trip.planning.service.AgentMessageBuilder;
 import com.qinglv.trip.planning.skill.AgentSkill;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,7 @@ public class TravelQaSkill implements AgentSkill {
     );
 
     private final AgentMessageBuilder messageBuilder;
-    private final KnowledgeToolRegistry knowledgeToolRegistry;
+    private final UniversalQaQueryEngine universalQaQueryEngine;
 
     @Override
     public String skillId() {
@@ -57,7 +58,7 @@ public class TravelQaSkill implements AgentSkill {
         // 1. Outbound travel boundary guard
         String outboundHit = OUTBOUND_KEYWORDS.stream().filter(query::contains).findFirst().orElse(null);
         if (outboundHit != null) {
-            String msg = "目前轻旅专注国内 30+ 热门与宝藏城市的深度规划（暂未覆盖「" + outboundHit
+            String msg = "目前轻旅专注国内 390+ 城市的深度规划（暂未覆盖「" + outboundHit
                     + "」等出境路线）。如果你喜欢类似氛围，国内也有很多平替好去处，比如古建风情可以看西安/洛阳/山西，看海度假可以看三亚/厦门/青岛，想看哪类直接告诉我～";
             List<AgentBlock> blocks = List.of(
                     AgentBlock.builder()
@@ -77,8 +78,8 @@ public class TravelQaSkill implements AgentSkill {
             return SkillResult.builder().blocks(blocks).summaryText(msg).build();
         }
 
-        // 2. Run pluggable KnowledgeTools (DB-First: weather, trending, transport compare, POI facts, current plans)
-        KnowledgeToolRegistry.AggregatedKnowledge knowledge = knowledgeToolRegistry.gather(context, query);
+        // 2. Run Universal Structured QA Query Engine (LLM Query Plan -> Parallel DB/Service Primitives -> Clean Facts)
+        KnowledgeToolRegistry.AggregatedKnowledge knowledge = universalQaQueryEngine.planAndExecute(context, query);
 
         List<AgentBlock> blocks = messageBuilder.buildGroundedQaBlocks(
                 context.getMergedIntent(),
