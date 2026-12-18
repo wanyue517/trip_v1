@@ -35,6 +35,18 @@ public class AdminPoiVO {
     private Integer sortOrder;
     private String source;
     private boolean enabled;
+    private String scenicLevel;
+    private Integer altitudeM;
+    private String address;
+    private String contactPhone;
+    private Integer ticketPriceMin;
+    private Integer ticketPriceMax;
+    private String freePolicy;
+    private String openTimeRange;
+    private String lastEntryTime;
+    private String amapPoiId;
+    private BigDecimal externalRating;
+    private String lastVerifiedAt;
     private String trendTier;          // NORMAL, B, A, S (computed from active VIRAL_CHECKIN decayed weight)
     private BigDecimal effectiveViralScore;
     private String updatedAt;

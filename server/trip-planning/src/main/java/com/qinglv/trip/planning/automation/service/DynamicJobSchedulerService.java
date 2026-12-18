@@ -43,6 +43,7 @@ public class DynamicJobSchedulerService {
     private final SysJobExecutionLogMapper logMapper;
     private final ChangeProposalReviewService reviewService;
     private final AdminDigestEmailService digestEmailService;
+    private final AmapPoiAuditService amapPoiAuditService;
     private final JdbcTemplate jdbcTemplate;
 
     private ThreadPoolTaskScheduler scheduler;
@@ -152,41 +153,18 @@ public class DynamicJobSchedulerService {
         try {
             switch (job.getJobCode()) {
                 case "JOB_POI_TREND_AND_CLOSURE" -> {
-                    // Inspect high-heat POIs & seasonal corridors, generate incremental deduped review proposals
-                    List<Map<String, Object>> candidates = jdbcTemplate.queryForList("""
-                            SELECT id, city_name, title, open_hours_status, ticket_info, booking_lead_days, booking_difficulty
-                            FROM kb_city_guide_entry
-                            WHERE enabled = 1 AND is_route_anchor = 1
-                            ORDER BY base_score DESC LIMIT 5
-                            """);
-                    fetched = candidates.size();
-                    if (!candidates.isEmpty()) {
-                        Map<String, Object> top = candidates.get(0);
-                        Long poiId = ((Number) top.get("id")).longValue();
-                        String cityName = String.valueOf(top.get("city_name"));
-                        String title = String.valueOf(top.get("title"));
-                        var outcome = reviewService.submitOrMergeProposal(
-                                "TREND_AUDIT:POI:" + poiId + ":" + LocalDate.now().getMonthValue(),
-                                "P1_HIGH",
-                                "POI",
-                                "UPDATE",
-                                poiId,
-                                cityName,
-                                title + " · 旺季热度与开放状态核验",
-                                "巡检发现核心锚点景区近期热度上升，建议核验最新开放时段与门票信息",
-                                Map.of("openHoursStatus", String.valueOf(top.getOrDefault("open_hours_status", "")),
-                                        "ticketInfo", String.valueOf(top.getOrDefault("ticket_info", ""))),
-                                Map.of("openHoursStatus", "正常开放（建议核验旺季分时入园时段）",
-                                        "ticketInfo", String.valueOf(top.getOrDefault("ticket_info", "以景区官方预约为准"))),
-                                Map.of("sourceName", "文旅权威巡检引擎",
-                                        "sourceUrl", "https://www.mct.gov.cn/",
-                                        "snippet", cityName + " " + title + " 本周期热度与运营状态例行核查",
-                                        "capturedAt", Instant.now().toString()),
-                                86
-                        );
-                        if (outcome.createdNew()) created++; else merged++;
-                    }
-                    summary = String.format("已巡检 %d 个核心锚点景区，新增待审 %d 条，合并去重 %d 条", fetched, created, merged);
+                    var audit = amapPoiAuditService.verifyExistingCorePois(50);
+                    fetched = audit.fetched();
+                    created = audit.created();
+                    merged = audit.merged();
+                    summary = audit.message();
+                }
+                case "JOB_AMAP_CITY_POI_DISCOVERY" -> {
+                    var audit = amapPoiAuditService.discoverMissingPoisByCityRotation(15);
+                    fetched = audit.fetched();
+                    created = audit.created();
+                    merged = audit.merged();
+                    summary = audit.message();
                 }
                 case "JOB_BOOKING_RULE_AUDIT" -> {
                     List<Map<String, Object>> hardPois = jdbcTemplate.queryForList("""

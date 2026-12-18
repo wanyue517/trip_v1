@@ -2,6 +2,7 @@ package com.qinglv.trip.planning.service;
 
 import com.qinglv.trip.infrastructure.gateway.MapGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
+import com.qinglv.trip.planning.automation.service.AmapPoiAuditService;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.mapper.CityPoiHeatMapper;
 import com.qinglv.trip.planning.vo.UnifiedPlaceSearchVO;
@@ -27,6 +28,7 @@ public class UnifiedPlaceSearchService {
     private final CityMasterService cityMasterService;
     private final CityPoiHeatMapper cityPoiHeatMapper;
     private final MapGateway mapGateway;
+    private final AmapPoiAuditService amapPoiAuditService;
 
     public UnifiedPlaceSearchVO search(String rawKeyword, int limit) {
         String kw = rawKeyword == null ? "" : rawKeyword.trim();
@@ -134,6 +136,9 @@ public class UnifiedPlaceSearchService {
 
         // 4. Fallback to external MapGateway ONLY when local DB has zero hits across all 3 layers
         if (provinces.isEmpty() && cities.isEmpty() && pois.isEmpty()) {
+            if (normKw.length() >= 2) {
+                amapPoiAuditService.captureUserMissedPoiAsync(normKw);
+            }
             List<PlaceCandidate> external = mapGateway.searchPlaces(kw);
             List<UnifiedPlaceSearchVO.CityResult> extCities = external.stream()
                     .limit(safeLimit)

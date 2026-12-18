@@ -290,6 +290,18 @@ export interface AdminPoiItem {
   crowdLevel?: string | null
   physicalIntensity?: number | null
   pitfallWarning?: string | null
+  scenicLevel?: string | null
+  altitudeM?: number | null
+  address?: string | null
+  contactPhone?: string | null
+  ticketPriceMin?: number | null
+  ticketPriceMax?: number | null
+  freePolicy?: string | null
+  openTimeRange?: string | null
+  lastEntryTime?: string | null
+  amapPoiId?: string | null
+  externalRating?: number | null
+  lastVerifiedAt?: string | null
   tags: AdminPoiTagRel[]
 }
 

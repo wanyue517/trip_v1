@@ -72,6 +72,18 @@ const normalized = computed(() => {
     bookingChannel: p.bookingChannel || '',
     crowdLevel: p.crowdLevel || '',
     pitfallWarning: p.pitfallWarning || '',
+    scenicLevel: 'scenicLevel' in p ? p.scenicLevel || '' : '',
+    altitudeM: 'altitudeM' in p ? p.altitudeM : undefined,
+    address: 'address' in p ? p.address || '' : '',
+    contactPhone: 'contactPhone' in p ? p.contactPhone || '' : '',
+    ticketPriceMin: 'ticketPriceMin' in p ? p.ticketPriceMin : undefined,
+    ticketPriceMax: 'ticketPriceMax' in p ? p.ticketPriceMax : undefined,
+    freePolicy: 'freePolicy' in p ? p.freePolicy || '' : '',
+    openTimeRange: 'openTimeRange' in p ? p.openTimeRange || '' : '',
+    lastEntryTime: 'lastEntryTime' in p ? p.lastEntryTime || '' : '',
+    amapPoiId: 'amapPoiId' in p ? p.amapPoiId || '' : '',
+    externalRating: 'externalRating' in p ? p.externalRating : undefined,
+    lastVerifiedAt: 'lastVerifiedAt' in p ? p.lastVerifiedAt || '' : '',
     updatedAt: 'updatedAt' in p ? p.updatedAt : undefined,
     tags: 'tags' in p && Array.isArray(p.tags) ? p.tags : []
   }
@@ -99,6 +111,9 @@ function goPoisPage() {
     @update:open="emit('update:open', $event)"
   >
     <template #badges v-if="normalized">
+      <Badge v-if="normalized.scenicLevel && normalized.scenicLevel !== 'NONE'" :variant="dictVariant('SCENIC_LEVEL', normalized.scenicLevel)">
+        {{ dictLabel('SCENIC_LEVEL', normalized.scenicLevel) }}
+      </Badge>
       <Badge v-if="normalized.isRouteAnchor" variant="default">路线锚点</Badge>
       <Badge :variant="dictVariant('GUIDE_CATEGORY', normalized.category)">
         {{ dictLabel('GUIDE_CATEGORY', normalized.category) }}
@@ -195,6 +210,49 @@ function goPoisPage() {
             <div class="text-muted-foreground">启用状态</div>
             <div class="font-medium">{{ normalized.enabled ? '已启用' : '已停用' }}</div>
           </div>
+
+          <div v-if="normalized.externalRating != null" class="space-y-0.5">
+            <div class="text-muted-foreground">高德评分</div>
+            <div class="font-medium">{{ Number(normalized.externalRating).toFixed(1) }} 分</div>
+          </div>
+
+          <div v-if="normalized.altitudeM != null" class="space-y-0.5">
+            <div class="text-muted-foreground">海拔高度</div>
+            <div class="font-medium">{{ normalized.altitudeM }} 米</div>
+          </div>
+
+          <div v-if="normalized.ticketPriceMin != null || normalized.ticketPriceMax != null" class="space-y-0.5">
+            <div class="text-muted-foreground">参考票价区间</div>
+            <div class="font-medium">
+              {{
+                normalized.ticketPriceMin === 0 && (normalized.ticketPriceMax === 0 || normalized.ticketPriceMax == null)
+                  ? '免费'
+                  : `¥${normalized.ticketPriceMin ?? 0}${normalized.ticketPriceMax != null && normalized.ticketPriceMax !== normalized.ticketPriceMin ? ` ~ ¥${normalized.ticketPriceMax}` : ''}`
+              }}
+            </div>
+          </div>
+
+          <div v-if="normalized.openTimeRange || normalized.lastEntryTime" class="space-y-0.5">
+            <div class="text-muted-foreground">标准开放与最晚入园</div>
+            <div class="font-medium">
+              {{ normalized.openTimeRange || '-' }}{{ normalized.lastEntryTime ? `（最晚 ${normalized.lastEntryTime}）` : '' }}
+            </div>
+          </div>
+
+          <div v-if="normalized.contactPhone" class="space-y-0.5">
+            <div class="text-muted-foreground">景区电话</div>
+            <div class="font-mono font-medium">{{ normalized.contactPhone }}</div>
+          </div>
+
+          <div v-if="normalized.freePolicy" class="col-span-2 space-y-0.5">
+            <div class="text-muted-foreground">免票/优待政策</div>
+            <div class="font-medium">{{ normalized.freePolicy }}</div>
+          </div>
+
+          <div v-if="normalized.address" class="col-span-2 space-y-0.5">
+            <div class="text-muted-foreground">详细地址</div>
+            <div class="font-medium">{{ normalized.address }}</div>
+          </div>
         </div>
       </section>
 
@@ -261,6 +319,14 @@ function goPoisPage() {
           <div v-if="normalized.externalId" class="col-span-2 space-y-0.5">
             <div class="text-muted-foreground">外部标识</div>
             <div class="font-mono text-muted-foreground">{{ normalized.externalId }}</div>
+          </div>
+          <div v-if="normalized.amapPoiId" class="space-y-0.5">
+            <div class="text-muted-foreground">高德 POI ID</div>
+            <div class="font-mono text-muted-foreground">{{ normalized.amapPoiId }}</div>
+          </div>
+          <div v-if="normalized.lastVerifiedAt" class="space-y-0.5">
+            <div class="text-muted-foreground">最近核验时间</div>
+            <div class="text-muted-foreground">{{ normalized.lastVerifiedAt }}</div>
           </div>
           <div v-if="normalized.transitConvenience" class="col-span-2 space-y-0.5">
             <div class="text-muted-foreground">交通便利度</div>

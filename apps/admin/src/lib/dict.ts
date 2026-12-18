@@ -92,6 +92,14 @@ const FALLBACK_DICTS: Record<string, Record<string, DictMeta>> = {
     REGIONAL: { label: '区域站点', variant: 'outline' },
     SUBURB: { label: '远郊站点', variant: 'outline' }
   },
+  SCENIC_LEVEL: {
+    '5A': { label: '国家 5A 景区', variant: 'default' },
+    '4A': { label: '国家 4A 景区', variant: 'secondary' },
+    '3A': { label: '国家 3A 景区', variant: 'outline' },
+    WORLD_HERITAGE: { label: '世界遗产', variant: 'default' },
+    NATIONAL_RELIC: { label: '全国重点文保', variant: 'secondary' },
+    NONE: { label: '未评级', variant: 'outline' }
+  },
   GUIDE_CATEGORY: {
     SPOT: { label: '景点', variant: 'default' },
     FOOD: { label: '美食', variant: 'secondary' },
@@ -164,6 +172,7 @@ const FALLBACK_DICTS: Record<string, Record<string, DictMeta>> = {
     OSM_T1: { label: 'OSM 增量', variant: 'outline' },
     OSM: { label: 'OSM 开源', variant: 'outline' },
     AMAP: { label: '高德地图', variant: 'outline' },
+    AMAP_DISCOVERY: { label: '高德自动发现', variant: 'default' },
     OPEN_METEO: { label: 'Open-Meteo', variant: 'outline' },
     API: { label: '外部接口', variant: 'outline' },
     DB: { label: '本地库', variant: 'outline' },

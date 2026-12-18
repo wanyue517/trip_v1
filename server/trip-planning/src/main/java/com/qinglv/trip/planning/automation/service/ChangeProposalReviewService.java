@@ -287,6 +287,9 @@ public class ChangeProposalReviewService {
                 advisoryMapper.insert(adv);
                 return advId;
             }
+            if ("POI".equals(p.getModuleType()) && "CREATE".equals(p.getActionType())) {
+                return insertNewPoiFromProposal(p, after);
+            }
             if (("POI".equals(p.getModuleType()) || "BOOKING_RULE".equals(p.getModuleType())) && p.getTargetEntityId() != null) {
                 applyPoiFieldUpdate(p.getTargetEntityId(), after);
                 return p.getTargetEntityId();
@@ -323,6 +326,104 @@ public class ChangeProposalReviewService {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET ticket_info = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("ticketInfo")), poiId);
         }
+        if (fields.containsKey("scenicLevel")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET scenic_level = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("scenicLevel")), poiId);
+        }
+        if (fields.containsKey("altitudeM") && fields.get("altitudeM") instanceof Number n) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET altitude_m = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    n.intValue(), poiId);
+        }
+        if (fields.containsKey("address")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET address = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("address")), poiId);
+        }
+        if (fields.containsKey("contactPhone")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET contact_phone = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("contactPhone")), poiId);
+        }
+        if (fields.containsKey("ticketPriceMin") && fields.get("ticketPriceMin") instanceof Number n) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET ticket_price_min = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    n.intValue(), poiId);
+        }
+        if (fields.containsKey("ticketPriceMax") && fields.get("ticketPriceMax") instanceof Number n) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET ticket_price_max = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    n.intValue(), poiId);
+        }
+        if (fields.containsKey("freePolicy")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET free_policy = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("freePolicy")), poiId);
+        }
+        if (fields.containsKey("openTimeRange")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET open_time_range = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("openTimeRange")), poiId);
+        }
+        if (fields.containsKey("lastEntryTime")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET last_entry_time = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("lastEntryTime")), poiId);
+        }
+        if (fields.containsKey("amapPoiId")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET amap_poi_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("amapPoiId")), poiId);
+        }
+        if (fields.containsKey("externalRating") && fields.get("externalRating") instanceof Number n) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET external_rating = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    n.doubleValue(), poiId);
+        }
+        if (fields.containsKey("enabled") && fields.get("enabled") instanceof Boolean b) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    b ? 1 : 0, poiId);
+        }
+    }
+
+    private Long insertNewPoiFromProposal(KbChangeProposal p, Map<String, Object> after) {
+        Long cityId = after.get("cityId") instanceof Number n ? n.longValue() : null;
+        String cityCode = after.get("cityCode") != null ? String.valueOf(after.get("cityCode")) : null;
+        String cityName = after.get("cityName") != null ? String.valueOf(after.get("cityName")) : p.getCityName();
+        if (cityId == null && cityName != null && !cityName.isBlank()) {
+            List<Map<String, Object>> cities = jdbcTemplate.queryForList(
+                    "SELECT id, city_code, city_name FROM kb_city_profile WHERE city_name = ? LIMIT 1",
+                    cityName.replace("市", "").trim());
+            if (!cities.isEmpty()) {
+                cityId = ((Number) cities.get(0).get("id")).longValue();
+                cityCode = String.valueOf(cities.get(0).get("city_code"));
+                cityName = String.valueOf(cities.get(0).get("city_name"));
+            }
+        }
+        if (cityId == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "无法归属城市主数据，请先在城市中心维护：" + cityName);
+        }
+        Long newPoiId = IdGenerator.nextId();
+        String title = after.get("title") != null ? String.valueOf(after.get("title")) : p.getTitle();
+        String category = after.get("category") != null ? String.valueOf(after.get("category")) : "SPOT";
+        String poiType = after.get("poiType") != null ? String.valueOf(after.get("poiType")) : "SCENIC";
+        String scenicLevel = after.get("scenicLevel") != null ? String.valueOf(after.get("scenicLevel")) : "NONE";
+        String address = after.get("address") != null ? String.valueOf(after.get("address")) : null;
+        String contactPhone = after.get("contactPhone") != null ? String.valueOf(after.get("contactPhone")) : null;
+        Double lat = after.get("latitude") instanceof Number n ? n.doubleValue() : null;
+        Double lng = after.get("longitude") instanceof Number n ? n.doubleValue() : null;
+        String amapPoiId = after.get("amapPoiId") != null ? String.valueOf(after.get("amapPoiId")) : null;
+        Double externalRating = after.get("externalRating") instanceof Number n ? n.doubleValue() : null;
+        String ticketInfo = after.get("ticketInfo") != null ? String.valueOf(after.get("ticketInfo")) : "以景区官方公告为准";
+        String openHoursStatus = after.get("openHoursStatus") != null ? String.valueOf(after.get("openHoursStatus")) : "常规开放";
+        String summary = after.get("summary") != null ? String.valueOf(after.get("summary")) : p.getDiffSummary();
+
+        jdbcTemplate.update("""
+                INSERT INTO kb_city_guide_entry
+                  (id, city_id, city_code, city_name, category, poi_type, best_time_slot, base_score,
+                   title, summary, ticket_info, open_hours_status, duration_min, latitude, longitude,
+                   scenic_level, address, contact_phone, amap_poi_id, external_rating, last_verified_at,
+                   recommended, sort_order, source, status, enabled, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'ANY', 78.00,
+                        ?, ?, ?, ?, 120, ?, ?,
+                        ?, ?, ?, ?, ?, CURRENT_TIMESTAMP,
+                        1, 20, 'AMAP_DISCOVERY', 'ACTIVE', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                newPoiId, cityId, cityCode != null ? cityCode : String.valueOf(cityId), cityName,
+                category, poiType,
+                title, summary, ticketInfo, openHoursStatus, lat, lng,
+                scenicLevel, address, contactPhone, amapPoiId, externalRating);
+        return newPoiId;
     }
 
     private String resolveChangeType(KbChangeProposal p) {

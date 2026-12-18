@@ -33,6 +33,18 @@ public class KbCityGuideEntry {
     private Double longitude;
     private String closedRulesJson;
     private String lockedFieldsJson;
+    private String scenicLevel;
+    private Integer altitudeM;
+    private String address;
+    private String contactPhone;
+    private Integer ticketPriceMin;
+    private Integer ticketPriceMax;
+    private String freePolicy;
+    private String openTimeRange;
+    private String lastEntryTime;
+    private String amapPoiId;
+    private BigDecimal externalRating;
+    private Instant lastVerifiedAt;
     private Boolean recommended;
     private Integer sortOrder;
     private String source;
