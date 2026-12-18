@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Plus, Trash2, Sparkles, Save, X } from 'lucide-vue-next'
+import { Plus, Trash2, Sparkles, Save } from 'lucide-vue-next'
 import { adminApi, type AdminTagItem, type TagContextRule } from '@/lib/api'
 import { dictLabel } from '@/lib/dict'
 import Button from '@/components/ui/Button.vue'
@@ -348,13 +348,16 @@ onMounted(load)
     </Card>
     </a-spin>
 
-    <!-- Tag Editor Modal -->
-    <div v-if="showEditor" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <Card class="max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6 space-y-4">
-        <div class="flex items-center justify-between border-b pb-3">
-          <h2 class="text-lg font-semibold">{{ editingId ? '编辑标签' : '新增标签' }}</h2>
-          <Button variant="ghost" size="sm" @click="showEditor = false"><X class="h-4 w-4" /></Button>
-        </div>
+    <!-- Tag Editor Modal (Sticky Header + Mask Closable) -->
+    <a-modal
+      v-model:open="showEditor"
+      :title="editingId ? '编辑标签' : '新增标签'"
+      width="700px"
+      :mask-closable="true"
+      :footer="null"
+      :body-style="{ maxHeight: '76vh', overflowY: 'auto' }"
+    >
+      <div class="space-y-4 pt-2">
 
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -451,7 +454,7 @@ onMounted(load)
             </Button>
           </div>
         </div>
-      </Card>
-    </div>
+      </div>
+    </a-modal>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RefreshCw, Search, Activity, Clock, Cpu, ShieldAlert, Wrench, X } from 'lucide-vue-next'
+import { RefreshCw, Search, Activity, Clock, Cpu, ShieldAlert, Wrench } from 'lucide-vue-next'
 import { adminApi, type AiTurnTraceItem } from '@/lib/api'
 import { dictLabel } from '@/lib/dict'
 import Button from '@/components/ui/Button.vue'
@@ -194,18 +194,25 @@ onMounted(load)
     </Card>
     </a-spin>
 
-    <!-- Trace Detail Drawer -->
-    <div v-if="activeTrace" class="fixed inset-0 z-50 flex justify-end bg-black/40">
-      <div class="h-full w-full max-w-3xl overflow-y-auto bg-card p-6 shadow-xl space-y-5">
-        <div class="flex items-center justify-between border-b pb-3">
-          <div>
-            <h2 class="text-lg font-semibold">问答执行链路回溯</h2>
-            <div class="text-xs text-muted-foreground font-mono">
-              Trace #{{ activeTrace.id }} · 会话 #{{ activeTrace.conversationId }} · {{ activeTrace.modelName }} · {{ activeTrace.totalLatencyMs }}ms
-            </div>
+    <!-- Trace Detail Drawer (Sticky Header + Mask Closable + Zero Top Gap) -->
+    <a-drawer
+      :open="Boolean(activeTrace)"
+      width="760"
+      placement="right"
+      :mask-closable="true"
+      destroy-on-close
+      @close="activeTrace = null"
+    >
+      <template #title>
+        <div v-if="activeTrace" class="min-w-0">
+          <div class="text-base font-semibold text-slate-900">问答执行链路回溯</div>
+          <div class="mt-0.5 truncate font-mono text-xs font-normal text-slate-500">
+            Trace #{{ activeTrace.id }} · 会话 #{{ activeTrace.conversationId }} · {{ activeTrace.modelName }} · {{ activeTrace.totalLatencyMs }}ms
           </div>
-          <Button variant="ghost" size="sm" @click="activeTrace = null"><X class="h-4 w-4" /></Button>
         </div>
+      </template>
+
+      <div v-if="activeTrace" class="space-y-4">
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="rounded-lg border bg-muted/20 p-3 space-y-1">
@@ -257,6 +264,6 @@ onMounted(load)
           </div>
         </div>
       </div>
-    </div>
+    </a-drawer>
   </div>
 </template>

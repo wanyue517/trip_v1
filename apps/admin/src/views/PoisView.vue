@@ -9,7 +9,6 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
-  X,
   Save,
   Tags
 } from 'lucide-vue-next'
@@ -676,13 +675,16 @@ onMounted(async () => {
     </Card>
     </a-spin>
 
-    <!-- Full POI Editor Drawer/Modal -->
-    <div v-if="showEditor" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <Card class="max-h-[92vh] w-full max-w-3xl overflow-y-auto p-6 space-y-5">
-        <div class="flex items-center justify-between border-b pb-3">
-          <h2 class="text-lg font-semibold">{{ editingId ? '编辑景点与标签' : '新增景点' }}</h2>
-          <Button variant="ghost" size="sm" @click="showEditor = false"><X class="h-4 w-4" /></Button>
-        </div>
+    <!-- Full POI Editor Modal (Sticky Header + Mask Closable) -->
+    <a-modal
+      v-model:open="showEditor"
+      :title="editingId ? '编辑景点与标签' : '新增景点'"
+      width="820px"
+      :mask-closable="true"
+      :footer="null"
+      :body-style="{ maxHeight: '76vh', overflowY: 'auto' }"
+    >
+      <div class="space-y-5 pt-2">
 
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div>
@@ -842,16 +844,19 @@ onMounted(async () => {
             </Button>
           </div>
         </div>
-      </Card>
-    </div>
+      </div>
+    </a-modal>
 
-    <!-- Batch Import Modal (JSON / Excel / CSV + Preview + Rollback) -->
-    <div v-if="showImport" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <Card class="max-h-[92vh] w-full max-w-4xl overflow-y-auto p-6 space-y-4">
-        <div class="flex items-center justify-between border-b pb-3">
-          <h2 class="text-lg font-semibold">结构化批量导入（JSON / Excel / CSV）</h2>
-          <Button variant="ghost" size="sm" @click="showImport = false"><X class="h-4 w-4" /></Button>
-        </div>
+    <!-- Batch Import Modal (Sticky Header + Mask Closable) -->
+    <a-modal
+      v-model:open="showImport"
+      title="结构化批量导入（JSON / Excel / CSV）"
+      width="920px"
+      :mask-closable="true"
+      :footer="null"
+      :body-style="{ maxHeight: '78vh', overflowY: 'auto' }"
+    >
+      <div class="space-y-4 pt-1">
 
         <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-1">
           <Tabs
@@ -970,8 +975,8 @@ onMounted(async () => {
             </table>
           </div>
         </template>
-      </Card>
-    </div>
+      </div>
+    </a-modal>
 
     <PoiDetailDrawer
       v-model:open="detailOpen"
