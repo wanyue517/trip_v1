@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RefreshCw, Search, Activity, Clock, Cpu, ShieldAlert, Wrench, X } from 'lucide-vue-next'
 import { adminApi, type AiTurnTraceItem } from '@/lib/api'
 import { dictLabel } from '@/lib/dict'
@@ -8,6 +8,7 @@ import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Select from '@/components/ui/Select.vue'
+import StructuredJsonView from '@/components/StructuredJsonView.vue'
 
 const modeOptions = [
   { value: '', label: '全部意图模式' },
@@ -31,6 +32,27 @@ const error = ref('')
 const filterMode = ref('')
 const filterStatus = ref('')
 const keyword = ref('')
+const sortBy = ref('TIME_DESC')
+const traceSortOptions = [
+  { value: 'TIME_DESC', label: '按时间最新' },
+  { value: 'LATENCY_DESC', label: '按耗时从高到低' },
+  { value: 'LATENCY_ASC', label: '按耗时从低到高' },
+  { value: 'MODE_ASC', label: '按意图模式排序' }
+]
+const sortedTraces = computed(() => {
+  return [...traces.value].sort((a, b) => {
+    switch (sortBy.value) {
+      case 'LATENCY_DESC':
+        return (b.totalLatencyMs ?? 0) - (a.totalLatencyMs ?? 0)
+      case 'LATENCY_ASC':
+        return (a.totalLatencyMs ?? 0) - (b.totalLatencyMs ?? 0)
+      case 'MODE_ASC':
+        return (a.intentMode || '').localeCompare(b.intentMode || '')
+      default:
+        return (b.createdAt || '').localeCompare(a.createdAt || '')
+    }
+  })
+})
 
 const activeTrace = ref<AiTurnTraceItem | null>(null)
 const detailLoading = ref(false)
@@ -104,9 +126,10 @@ onMounted(load)
       <div class="flex flex-wrap items-center gap-3">
         <Select v-model="filterMode" :options="modeOptions" class="w-40" @change="load" />
         <Select v-model="filterStatus" :options="statusOptions" class="w-32" @change="load" />
+        <Select v-model="sortBy" :options="traceSortOptions" class="w-40" />
         <Input v-model="keyword" placeholder="搜索用户输入 / AI 回复 / 模型名" class="w-64" @keyup.enter="load" />
-        <Button variant="outline" size="sm" @click="load">
-          <Search class="h-3.5 w-3.5" />
+        <Button @click="load">
+          <Search class="h-4 w-4" />
           <span>查询</span>
         </Button>
       </div>
@@ -131,7 +154,7 @@ onMounted(load)
           </thead>
           <tbody class="divide-y">
             <tr
-              v-for="t in traces"
+              v-for="t in sortedTraces"
               :key="t.id"
               class="cursor-pointer hover:bg-muted/30"
               @click="openDetail(t)"
@@ -199,9 +222,12 @@ onMounted(load)
           异常/降级原因：{{ activeTrace.errorMessage }}
         </div>
 
-        <div v-if="activeTrace.parsedIntentJson" class="rounded-lg border p-3 space-y-1">
-          <div class="text-xs font-semibold text-muted-foreground">本轮解析合并后的槽位快照 (TravelIntent)</div>
-          <pre class="max-h-40 overflow-auto rounded bg-muted/40 p-2 font-mono text-[11px]">{{ activeTrace.parsedIntentJson }}</pre>
+        <div v-if="activeTrace.parsedIntentJson" class="rounded-lg border p-3">
+          <StructuredJsonView
+            mode="object"
+            title="本轮解析合并后的意图槽位"
+            :data-json="activeTrace.parsedIntentJson"
+          />
         </div>
 
         <div class="space-y-2">
@@ -226,14 +252,8 @@ onMounted(load)
                 <span class="font-mono text-muted-foreground">{{ s.latencyMs }} ms</span>
               </div>
             </div>
-            <div v-if="s.inputJson" class="space-y-0.5">
-              <div class="text-[11px] text-muted-foreground">输入</div>
-              <pre class="max-h-32 overflow-auto rounded bg-muted/40 p-2 font-mono text-[11px] whitespace-pre-wrap">{{ s.inputJson }}</pre>
-            </div>
-            <div v-if="s.outputJson" class="space-y-0.5">
-              <div class="text-[11px] text-muted-foreground">输出</div>
-              <pre class="max-h-40 overflow-auto rounded bg-muted/40 p-2 font-mono text-[11px] whitespace-pre-wrap">{{ s.outputJson }}</pre>
-            </div>
+            <StructuredJsonView v-if="s.inputJson" mode="object" title="输入参数" :data-json="s.inputJson" compact />
+            <StructuredJsonView v-if="s.outputJson" mode="object" title="返回结果" :data-json="s.outputJson" compact />
           </div>
         </div>
       </div>

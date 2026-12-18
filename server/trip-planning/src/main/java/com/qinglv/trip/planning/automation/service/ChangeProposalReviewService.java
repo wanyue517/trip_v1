@@ -219,6 +219,44 @@ public class ChangeProposalReviewService {
         return p;
     }
 
+    @Transactional
+    public Map<String, Object> batchApprove(List<Long> proposalIds, String operator, String reviewNote) {
+        if (proposalIds == null || proposalIds.isEmpty()) {
+            return Map.of("total", 0, "succeeded", 0, "failed", 0);
+        }
+        int succeeded = 0;
+        int failed = 0;
+        for (Long id : proposalIds) {
+            try {
+                KbChangeProposal res = approve(id, operator, null, reviewNote);
+                if ("APPROVED".equals(res.getStatus())) succeeded++; else failed++;
+            } catch (Exception ex) {
+                log.warn("Batch approve skipped proposal {}: {}", id, ex.getMessage());
+                failed++;
+            }
+        }
+        return Map.of("total", proposalIds.size(), "succeeded", succeeded, "failed", failed);
+    }
+
+    @Transactional
+    public Map<String, Object> batchReject(List<Long> proposalIds, String operator, String reviewNote) {
+        if (proposalIds == null || proposalIds.isEmpty()) {
+            return Map.of("total", 0, "succeeded", 0, "failed", 0);
+        }
+        int succeeded = 0;
+        int failed = 0;
+        for (Long id : proposalIds) {
+            try {
+                KbChangeProposal res = reject(id, operator, reviewNote);
+                if ("REJECTED".equals(res.getStatus())) succeeded++; else failed++;
+            } catch (Exception ex) {
+                log.warn("Batch reject skipped proposal {}: {}", id, ex.getMessage());
+                failed++;
+            }
+        }
+        return Map.of("total", proposalIds.size(), "succeeded", succeeded, "failed", failed);
+    }
+
     public List<KbEntityChangeLog> listChangeLogs(String entityType, Long entityId, String cityName, int limit) {
         LambdaQueryWrapper<KbEntityChangeLog> q = new LambdaQueryWrapper<>();
         if (entityType != null && !entityType.isBlank() && !"ALL".equalsIgnoreCase(entityType)) {

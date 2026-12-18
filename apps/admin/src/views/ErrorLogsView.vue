@@ -66,12 +66,32 @@ const statusOptions = [
 ]
 
 const columns = [
-  { title: '时间', key: 'createdAt', width: 165 },
-  { title: '来源', key: 'source', width: 105 },
-  { title: '模块', key: 'module', width: 135 },
+  {
+    title: '时间',
+    key: 'createdAt',
+    width: 165,
+    sorter: (a: ErrorLogItem, b: ErrorLogItem) => (a.createdAt || '').localeCompare(b.createdAt || '')
+  },
+  {
+    title: '来源',
+    key: 'source',
+    width: 105,
+    sorter: (a: ErrorLogItem, b: ErrorLogItem) => (a.source || '').localeCompare(b.source || '')
+  },
+  {
+    title: '模块',
+    key: 'module',
+    width: 135,
+    sorter: (a: ErrorLogItem, b: ErrorLogItem) => (a.module || '').localeCompare(b.module || '')
+  },
   { title: '异常摘要', dataIndex: 'message', key: 'message', ellipsis: true },
   { title: '路径 / 会话', key: 'path', width: 200, ellipsis: true },
-  { title: '状态', key: 'status', width: 90 },
+  {
+    title: '状态',
+    key: 'status',
+    width: 90,
+    sorter: (a: ErrorLogItem, b: ErrorLogItem) => (a.status || '').localeCompare(b.status || '')
+  },
   { title: '操作', key: 'action', width: 80, fixed: 'right' as const }
 ]
 
@@ -172,6 +192,7 @@ onMounted(loadLogs)
         :columns="columns"
         :data-source="items"
         :loading="loading"
+        :scroll="{ x: 960 }"
         row-key="id"
         size="middle"
         :pagination="{ pageSize: 20, showSizeChanger: true, showTotal: (t: number) => `共 ${t} 条` }"

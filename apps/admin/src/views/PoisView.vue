@@ -5,9 +5,6 @@ import {
   Plus,
   Upload,
   Download,
-  Edit3,
-  Eye,
-  Trash2,
   Lock,
   RotateCcw,
   CheckCircle2,
@@ -89,9 +86,34 @@ const filterPolarity = ref('')
 const keyword = ref('')
 const page = ref(1)
 const pageSize = ref(20)
+const poiSortBy = ref('DEFAULT')
+const poiSortOptions = [
+  { value: 'DEFAULT', label: '默认最近更新' },
+  { value: 'SCORE_DESC', label: '按评分从高到低' },
+  { value: 'TITLE_ASC', label: '按景点拼音 A→Z' },
+  { value: 'CITY_ASC', label: '按城市拼音 A→Z' },
+  { value: 'DURATION_DESC', label: '按游玩时长从长到短' }
+]
+const sortedPois = computed(() => {
+  if (poiSortBy.value === 'DEFAULT') return pois.value
+  return [...pois.value].sort((a, b) => {
+    switch (poiSortBy.value) {
+      case 'SCORE_DESC':
+        return (b.baseScore ?? 0) - (a.baseScore ?? 0)
+      case 'TITLE_ASC':
+        return (a.title || '').localeCompare(b.title || '', 'zh-CN')
+      case 'CITY_ASC':
+        return (a.cityName || '').localeCompare(b.cityName || '', 'zh-CN')
+      case 'DURATION_DESC':
+        return (b.durationMin ?? 0) - (a.durationMin ?? 0)
+      default:
+        return 0
+    }
+  })
+})
 const pagedPois = computed(() => {
   const start = (page.value - 1) * pageSize.value
-  return pois.value.slice(start, start + pageSize.value)
+  return sortedPois.value.slice(start, start + pageSize.value)
 })
 function resetPoiFilters() {
   filterCityId.value = ''
@@ -533,9 +555,10 @@ onMounted(async () => {
         <Select v-model="filterCityId" :options="filterCityOptions" searchable class="w-44" @change="loadPois" />
         <Select v-model="filterPoiType" :options="filterPoiTypeOptions" class="w-36" @change="loadPois" />
         <Select v-model="filterPolarity" :options="filterPolarityOptions" class="w-36" @change="loadPois" />
+        <Select v-model="poiSortBy" :options="poiSortOptions" class="w-44" @change="page = 1" />
         <Input v-model="keyword" placeholder="搜索景点名 / 城市 / 外部ID" class="w-56" @keyup.enter="page = 1; loadPois()" />
-        <Button variant="secondary" size="sm" @click="page = 1; loadPois()">查询</Button>
-        <Button variant="ghost" size="sm" @click="resetPoiFilters">重置</Button>
+        <Button @click="page = 1; loadPois()">查询</Button>
+        <Button variant="outline" @click="resetPoiFilters">重置</Button>
       </div>
 
       <div v-if="selectedIds.length > 0" class="flex flex-wrap items-center gap-2 rounded-lg bg-accent/60 px-3 py-2 text-xs">
@@ -628,12 +651,12 @@ onMounted(async () => {
                 <Badge :variant="p.enabled ? 'default' : 'secondary'">{{ p.enabled ? '启用' : '停用' }}</Badge>
                 <div class="mt-1 text-muted-foreground">{{ dictLabel('DATA_SOURCE', p.source, '基础精选') }}</div>
               </td>
-              <td class="px-3 py-3 text-right" @click.stop>
-                <div class="inline-flex gap-1">
-                  <Button variant="ghost" size="sm" title="查看详情" @click="openDetail(p)"><Eye class="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="sm" title="编辑" @click="openEdit(p)"><Edit3 class="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="sm" title="删除" @click="deletePoi(p)"><Trash2 class="h-3.5 w-3.5 text-destructive" /></Button>
-                </div>
+              <td class="sticky right-0 bg-white px-3 py-3 text-right shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]" @click.stop>
+                <a-space :size="0" split>
+                  <a-button type="link" size="small" @click="openDetail(p)">详情</a-button>
+                  <a-button type="link" size="small" @click="openEdit(p)">编辑</a-button>
+                  <a-button type="link" size="small" danger @click="deletePoi(p)">删除</a-button>
+                </a-space>
               </td>
             </tr>
             <tr v-if="!loading && pagedPois.length === 0">

@@ -81,6 +81,30 @@ public class AdminAutomationController {
         return R.ok(reviewService.reject(id, operator, note));
     }
 
+    @PostMapping("/proposals/batch-approve")
+    public R<Map<String, Object>> batchApproveProposals(@RequestBody Map<String, Object> body) {
+        List<Long> ids = parseLongIds(body.get("ids"));
+        String operator = body.get("operator") != null ? String.valueOf(body.get("operator")) : "ADMIN";
+        String note = body.get("reviewNote") != null ? String.valueOf(body.get("reviewNote")) : null;
+        return R.ok(reviewService.batchApprove(ids, operator, note));
+    }
+
+    @PostMapping("/proposals/batch-reject")
+    public R<Map<String, Object>> batchRejectProposals(@RequestBody Map<String, Object> body) {
+        List<Long> ids = parseLongIds(body.get("ids"));
+        String operator = body.get("operator") != null ? String.valueOf(body.get("operator")) : "ADMIN";
+        String note = body.get("reviewNote") != null ? String.valueOf(body.get("reviewNote")) : null;
+        return R.ok(reviewService.batchReject(ids, operator, note));
+    }
+
+    private List<Long> parseLongIds(Object raw) {
+        if (!(raw instanceof List<?> list)) return List.of();
+        return list.stream()
+                .filter(java.util.Objects::nonNull)
+                .map(o -> Long.parseLong(String.valueOf(o).trim()))
+                .toList();
+    }
+
     // --- 3. Entity Lifecycle Change History & Rollback ---
 
     @GetMapping("/change-logs")

@@ -42,11 +42,33 @@ const filteredCities = computed(() =>
 )
 
 const columns = [
-  { title: '城市', dataIndex: 'cityName', key: 'cityName', width: 160 },
-  { title: '省份 / 大区', key: 'province', width: 170 },
+  {
+    title: '城市',
+    dataIndex: 'cityName',
+    key: 'cityName',
+    width: 160,
+    sorter: (a: CityProfileItem, b: CityProfileItem) => (a.cityName || '').localeCompare(b.cityName || '', 'zh-CN')
+  },
+  {
+    title: '省份 / 大区',
+    key: 'province',
+    width: 170,
+    sorter: (a: CityProfileItem, b: CityProfileItem) => (a.province || '').localeCompare(b.province || '', 'zh-CN')
+  },
   { title: '实时天气', key: 'weather', width: 180 },
-  { title: '热度', dataIndex: 'popularScore', key: 'popularScore', width: 90, sorter: (a: CityProfileItem, b: CityProfileItem) => (a.popularScore ?? 0) - (b.popularScore ?? 0) },
-  { title: '建议天数', key: 'days', width: 110 },
+  {
+    title: '热度',
+    dataIndex: 'popularScore',
+    key: 'popularScore',
+    width: 90,
+    sorter: (a: CityProfileItem, b: CityProfileItem) => (a.popularScore ?? 0) - (b.popularScore ?? 0)
+  },
+  {
+    title: '建议天数',
+    key: 'days',
+    width: 110,
+    sorter: (a: CityProfileItem, b: CityProfileItem) => (a.recommendedDaysMin ?? 0) - (b.recommendedDaysMin ?? 0)
+  },
   { title: '城市简介', dataIndex: 'intro', key: 'intro', ellipsis: true },
   { title: '操作', key: 'action', width: 140, fixed: 'right' as const }
 ]
@@ -170,6 +192,7 @@ onMounted(load)
         :columns="columns"
         :data-source="filteredCities"
         :loading="loading"
+        :scroll="{ x: 1020 }"
         row-key="id"
         size="middle"
         :pagination="{ pageSize: 20, showSizeChanger: true, showQuickJumper: true, showTotal: (t: number) => `共 ${t} 座城市` }"
@@ -213,7 +236,7 @@ onMounted(load)
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <a-space :size="4">
+            <a-space :size="0" split>
               <a-button type="link" size="small" @click="router.push(`/cities/${record.id}`)">
                 <template #icon><EyeOutlined /></template>
                 详情
@@ -221,6 +244,7 @@ onMounted(load)
               <a-popconfirm title="确认删除该城市？" @confirm="remove(record.id)">
                 <a-button type="link" danger size="small">
                   <template #icon><DeleteOutlined /></template>
+                  删除
                 </a-button>
               </a-popconfirm>
             </a-space>

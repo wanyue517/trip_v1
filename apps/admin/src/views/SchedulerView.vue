@@ -40,13 +40,38 @@ const editForm = ref({
 })
 
 const logColumns = [
-  { title: '状态', key: 'status', width: 90 },
-  { title: '任务名称', key: 'jobName', width: 200 },
+  {
+    title: '状态',
+    key: 'status',
+    width: 90,
+    sorter: (a: JobExecutionLogItem, b: JobExecutionLogItem) => (a.status || '').localeCompare(b.status || '')
+  },
+  {
+    title: '任务名称',
+    key: 'jobName',
+    width: 200,
+    sorter: (a: JobExecutionLogItem, b: JobExecutionLogItem) => (a.jobCode || '').localeCompare(b.jobCode || '')
+  },
   { title: '触发方式', key: 'triggerType', width: 100 },
-  { title: '耗时', key: 'durationMs', width: 90 },
-  { title: '新增 / 合并', key: 'proposals', width: 110 },
+  {
+    title: '耗时',
+    key: 'durationMs',
+    width: 95,
+    sorter: (a: JobExecutionLogItem, b: JobExecutionLogItem) => (a.durationMs ?? 0) - (b.durationMs ?? 0)
+  },
+  {
+    title: '新增 / 合并',
+    key: 'proposals',
+    width: 115,
+    sorter: (a: JobExecutionLogItem, b: JobExecutionLogItem) => (a.proposalsCreated ?? 0) - (b.proposalsCreated ?? 0)
+  },
   { title: '执行摘要', key: 'summary', ellipsis: true },
-  { title: '开始时间', key: 'startedAt', width: 165 }
+  {
+    title: '开始时间',
+    key: 'startedAt',
+    width: 165,
+    sorter: (a: JobExecutionLogItem, b: JobExecutionLogItem) => (a.startedAt || '').localeCompare(b.startedAt || '')
+  }
 ]
 
 async function loadJobs() {

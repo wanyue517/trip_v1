@@ -1105,6 +1105,18 @@ export const automationApi = {
       body: JSON.stringify({ reviewNote: reviewNote || '' })
     })
   },
+  batchApproveProposals(ids: Array<number | string>, reviewNote?: string) {
+    return request<{ total: number; succeeded: number; failed: number }>('/api/v1/admin/automation/proposals/batch-approve', {
+      method: 'POST',
+      body: JSON.stringify({ ids, reviewNote: reviewNote || '' })
+    })
+  },
+  batchRejectProposals(ids: Array<number | string>, reviewNote?: string) {
+    return request<{ total: number; succeeded: number; failed: number }>('/api/v1/admin/automation/proposals/batch-reject', {
+      method: 'POST',
+      body: JSON.stringify({ ids, reviewNote: reviewNote || '' })
+    })
+  },
   listChangeLogs(params?: { entityType?: string; cityName?: string; limit?: number }) {
     const qs = new URLSearchParams()
     if (params?.entityType && params.entityType !== 'ALL') qs.set('entityType', params.entityType)

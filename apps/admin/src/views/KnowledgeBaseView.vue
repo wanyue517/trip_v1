@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Upload, Trash2, Search, Eye } from 'lucide-vue-next'
+import { Upload, Search } from 'lucide-vue-next'
 import { adminApi, type KbGuideEntry } from '@/lib/api'
 import { dictLabel, dictVariant } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
@@ -17,9 +17,27 @@ const filterCity = ref('')
 const filterCategory = ref('')
 const page = ref(1)
 const pageSize = ref(20)
+const kbSortBy = ref('CITY_ASC')
+const kbSortOptions = [
+  { value: 'CITY_ASC', label: '按城市拼音 A→Z' },
+  { value: 'TITLE_ASC', label: '按名称拼音 A→Z' },
+  { value: 'CATEGORY_ASC', label: '按分类排序' }
+]
+const sortedEntries = computed(() => {
+  return [...entries.value].sort((a, b) => {
+    switch (kbSortBy.value) {
+      case 'TITLE_ASC':
+        return (a.title || '').localeCompare(b.title || '', 'zh-CN')
+      case 'CATEGORY_ASC':
+        return (a.category || '').localeCompare(b.category || '')
+      default:
+        return (a.cityName || '').localeCompare(b.cityName || '', 'zh-CN')
+    }
+  })
+})
 const pagedEntries = computed(() => {
   const start = (page.value - 1) * pageSize.value
-  return entries.value.slice(start, start + pageSize.value)
+  return sortedEntries.value.slice(start, start + pageSize.value)
 })
 const categoryOptions = [
   { value: '', label: '全部分类' },
@@ -118,6 +136,7 @@ onMounted(load)
         <a-space wrap>
           <Input v-model="filterCity" placeholder="城市编码（如 CN-TYN）" class="w-52" @keyup.enter="load" />
           <Select v-model="filterCategory" :options="categoryOptions" class="w-36" />
+          <Select v-model="kbSortBy" :options="kbSortOptions" class="w-40" @change="page = 1" />
           <Button @click="load">
             <Search class="h-4 w-4" />
             <span>查询</span>
@@ -162,13 +181,11 @@ onMounted(load)
             <td class="px-4 py-3 text-xs text-muted-foreground">
               {{ [item.ticketInfo, item.openHoursStatus].filter(Boolean).join(' · ') || '以现场为准' }}
             </td>
-            <td class="px-4 py-3 text-right" @click.stop>
-              <Button variant="ghost" size="icon" class="h-8 w-8" @click="openDetail(item)">
-                <Eye class="h-3.5 w-3.5" />
-              </Button>
-              <Button variant="ghost" size="icon" class="h-8 w-8 text-destructive" @click="remove(item.entryId)">
-                <Trash2 class="h-3.5 w-3.5" />
-              </Button>
+            <td class="sticky right-0 bg-white px-4 py-3 text-right shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]" @click.stop>
+              <a-space :size="0" split>
+                <a-button type="link" size="small" @click="openDetail(item)">详情</a-button>
+                <a-button type="link" size="small" danger @click="remove(item.entryId)">删除</a-button>
+              </a-space>
             </td>
           </tr>
           <tr v-if="!loading && pagedEntries.length === 0">

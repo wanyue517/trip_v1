@@ -16,6 +16,11 @@ export interface DictMeta {
 }
 
 const FALLBACK_DICTS: Record<string, Record<string, DictMeta>> = {
+  ACTION_TYPE: {
+    CREATE: { label: '新增', variant: 'default' },
+    UPDATE: { label: '变更', variant: 'secondary' },
+    CLOSE_ALERT: { label: '闭园预警', variant: 'destructive' }
+  },
   PROPOSAL_PRIORITY: {
     P0_URGENT: { label: '紧急预警', variant: 'destructive' },
     P1_HIGH: { label: '高优先级', variant: 'default' },

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Plus, Trash2, Edit3, Sparkles, Save, X } from 'lucide-vue-next'
+import { Plus, Trash2, Sparkles, Save, X } from 'lucide-vue-next'
 import { adminApi, type AdminTagItem, type TagContextRule } from '@/lib/api'
 import { dictLabel } from '@/lib/dict'
 import Button from '@/components/ui/Button.vue'
@@ -332,15 +332,11 @@ onMounted(load)
               <td class="px-4 py-3">
                 <Badge :variant="t.enabled ? 'default' : 'secondary'">{{ t.enabled ? '启用' : '停用' }}</Badge>
               </td>
-              <td class="px-4 py-3 text-right">
-                <div class="inline-flex gap-1">
-                  <Button variant="ghost" size="sm" @click="openEdit(t)">
-                    <Edit3 class="h-3.5 w-3.5" />
-                  </Button>
-                  <Button variant="ghost" size="sm" @click="removeTag(t)">
-                    <Trash2 class="h-3.5 w-3.5 text-destructive" />
-                  </Button>
-                </div>
+              <td class="sticky right-0 bg-white px-4 py-3 text-right shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]">
+                <a-space :size="0" split>
+                  <a-button type="link" size="small" @click="openEdit(t)">编辑</a-button>
+                  <a-button type="link" size="small" danger @click="removeTag(t)">删除</a-button>
+                </a-space>
               </td>
             </tr>
             <tr v-if="!loading && tags.length === 0">

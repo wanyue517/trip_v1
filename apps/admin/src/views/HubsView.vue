@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Upload, Trash2, Search, RotateCcw, Eye } from 'lucide-vue-next'
+import { Upload, Search, RotateCcw } from 'lucide-vue-next'
 import { adminApi, type CityHubItem } from '@/lib/api'
 import { dictLabel, dictVariant } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
@@ -32,9 +32,30 @@ const filterCity = ref('')
 const filterType = ref('')
 const page = ref(1)
 const pageSize = ref(20)
+const hubSortBy = ref('CITY_ASC')
+const hubSortOptions = [
+  { value: 'CITY_ASC', label: '按城市拼音 A→Z' },
+  { value: 'NAME_ASC', label: '按枢纽名称 A→Z' },
+  { value: 'TYPE_ASC', label: '按枢纽类型排序' },
+  { value: 'DIST_ASC', label: '按距市中心由近到远' }
+]
+const sortedHubs = computed(() => {
+  return [...hubs.value].sort((a, b) => {
+    switch (hubSortBy.value) {
+      case 'NAME_ASC':
+        return (a.hubName || '').localeCompare(b.hubName || '', 'zh-CN')
+      case 'TYPE_ASC':
+        return (a.hubType || '').localeCompare(b.hubType || '')
+      case 'DIST_ASC':
+        return (a.distanceToCenterKm ?? 999) - (b.distanceToCenterKm ?? 999)
+      default:
+        return (a.cityName || '').localeCompare(b.cityName || '', 'zh-CN')
+    }
+  })
+})
 const pagedHubs = computed(() => {
   const start = (page.value - 1) * pageSize.value
-  return hubs.value.slice(start, start + pageSize.value)
+  return sortedHubs.value.slice(start, start + pageSize.value)
 })
 const showImport = ref(false)
 const importError = ref('')
@@ -151,6 +172,7 @@ onMounted(load)
         <a-space wrap>
           <Input v-model="filterCity" placeholder="城市名（如 西安）" class="w-48" @keyup.enter="load" />
           <Select v-model="filterType" :options="hubTypeOptions" class="w-36" />
+          <Select v-model="hubSortBy" :options="hubSortOptions" class="w-44" @change="page = 1" />
           <Button @click="load">
             <Search class="h-4 w-4" />
             <span>查询</span>
@@ -202,16 +224,14 @@ onMounted(load)
             <td class="px-4 py-3 text-xs text-muted-foreground">
               {{ h.taxiMinutes }}分 / ¥{{ h.taxiCost }}
             </td>
-            <td class="px-4 py-3 text-right" @click.stop>
-              <Button variant="ghost" size="icon" class="h-8 w-8" @click="openHub(h)">
-                <Eye class="h-3.5 w-3.5" />
-              </Button>
-              <Button variant="ghost" size="icon" class="h-8 w-8 text-destructive" @click="remove(h.id)">
-                <Trash2 class="h-3.5 w-3.5" />
-              </Button>
+            <td class="sticky right-0 bg-white px-4 py-3 text-right shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.08)]" @click.stop>
+              <a-space :size="0" split>
+                <a-button type="link" size="small" @click="openHub(h)">详情</a-button>
+                <a-button type="link" size="small" danger @click="remove(h.id)">删除</a-button>
+              </a-space>
             </td>
           </tr>
-          <tr v-if="pagedHubs.length === 0">
+          <tr v-if="!loading && pagedHubs.length === 0">
             <td colspan="5" class="px-4 py-10 text-center text-sm text-muted-foreground">暂无枢纽数据</td>
           </tr>
         </tbody>
