@@ -611,58 +611,32 @@ public struct AIChatView: View {
         return Group {
             if vm.isSending {
                 HStack(spacing: 12) {
-                    Text("规划中…")
+                    Text(vm.streamingStatusText)
                         .font(AppFont.bodyMd.weight(.medium))
                         .foregroundStyle(inkMuted)
                         .lineLimit(1)
 
-                    Spacer()
-
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(brandDark)
-                            .frame(width: 38, height: 38)
-                        ProgressView()
-                            .tint(.white)
-                            .scaleEffect(0.82)
-                    }
-                }
-                .padding(.leading, 18)
-                .padding(.trailing, 10)
-                .frame(height: 58)
-                .background(AppColor.surfaceCard)
-                .clipShape(boxShape)
-                .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
-            } else if vm.isSending {
-                HStack(spacing: 10) {
-                    Text(vm.streamingStatusText)
-                        .font(AppFont.bodyMd)
-                        .foregroundStyle(inkMuted)
-                        .lineLimit(1)
-                        .padding(.leading, 16)
                     Spacer(minLength: 0)
+
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         Task { await vm.stopGeneration() }
                     } label: {
-                        HStack(spacing: 5) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(AppColor.error)
+                                .frame(width: 38, height: 38)
                             Image(systemName: "stop.fill")
-                                .font(.system(size: 11, weight: .bold))
-                            Text("停止")
-                                .font(AppFont.labelMd)
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
                         }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 38)
-                        .background(AppColor.textPrimary)
-                        .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("停止生成")
                 }
-                .padding(.vertical, 8)
+                .padding(.leading, 18)
                 .padding(.trailing, 10)
-                .frame(minHeight: 58)
+                .frame(height: 58)
                 .background(AppColor.surfaceCard)
                 .clipShape(boxShape)
                 .shadow(color: AppColor.shadowCard, radius: 12, x: 0, y: 4)
