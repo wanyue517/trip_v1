@@ -56,6 +56,7 @@ public class RouteOptimizerService {
     private final CityDynamicHeatService cityDynamicHeatService;
     private final CorridorCityDiscoveryService corridorDiscoveryService;
     private final EntityGroundingService entityGroundingService;
+    private final PlaceConsolidationService placeConsolidationService;
     private final BookingLeadTimeGuardService bookingLeadTimeGuardService;
     private final PlanQualityGateService planQualityGateService;
     private final RouteRecommendationScorer recommendationScorer;
@@ -150,9 +151,12 @@ public class RouteOptimizerService {
 
         // 2. Pool B — Destination-Cluster Neighbor Expansion (within 260km of destination, e.g. 威海 -> 烟台/青岛)
         notifyStage(stageCallback, "OPTIMIZE_ROUTES", "正在计算同片区联游、顺路串联与综合评分");
+        Set<String> coveredParents = placeConsolidationService.resolveCoveredParentCities(cleanedMustVisit);
+        List<String> effectiveExcluded = new ArrayList<>(intent.getExcluded() == null ? List.of() : intent.getExcluded());
+        effectiveExcluded.addAll(coveredParents);
         if (cleanedMustVisit.size() == 1 && totalDays >= 4) {
             List<String> destNeighbors = findDestinationClusterNeighbors(
-                    originName, cleanedMustVisit.get(0), intent.getExcluded(), 2);
+                    originName, cleanedMustVisit.get(0), effectiveExcluded, 2);
             for (String neighbor : destNeighbors) {
                 List<String> clusterCombo = List.of(cleanedMustVisit.get(0), neighbor);
                 List<SolvedMultiModalRoute> solvedCluster = solveMultiModalCandidates(
@@ -168,7 +172,7 @@ public class RouteOptimizerService {
         }
 
         // 3. Pool C — En-Route Corridor Expansion (e.g. 西安 -> 洛阳 -> 威海)
-        List<PlaceCandidate> enRouteCities = findEnRouteCities(originName, optimizedMustVisit, intent.getExcluded(), 2);
+        List<PlaceCandidate> enRouteCities = findEnRouteCities(originName, optimizedMustVisit, effectiveExcluded, 2);
 
         if (cleanedMustVisit.size() <= 2 && !enRouteCities.isEmpty() && totalDays >= 4) {
             List<String> expanded = new ArrayList<>(cleanedMustVisit);
@@ -318,6 +322,21 @@ public class RouteOptimizerService {
                                                     int intentVersion,
                                                     int travelers) {
         List<PlanNode> nodes = buildBaseNodes(originName, solved.orderedCities(), totalDays, roundTrip);
+        // Enrich visit nodes with user-pinned POIs from PlaceConsolidationService (so route cards & daily guides honor them)
+        if (intent != null && intent.getCityPinnedPois() != null && !intent.getCityPinnedPois().isEmpty()) {
+            for (PlanNode node : nodes) {
+                if ("ORIGIN".equals(node.getRole()) || "RETURN".equals(node.getRole())) continue;
+                String parentKey = node.getParentCityName() != null ? node.getParentCityName() : node.getName();
+                List<String> pinned = intent.getCityPinnedPois().get(parentKey);
+                if (pinned != null && !pinned.isEmpty()) {
+                    LinkedHashSet<String> mergedHighlights = new LinkedHashSet<>(pinned);
+                    if (node.getHighlights() != null) {
+                        mergedHighlights.addAll(node.getHighlights());
+                    }
+                    node.setHighlights(new ArrayList<>(mergedHighlights));
+                }
+            }
+        }
         List<PlanLeg> legs = new ArrayList<>();
         int totalTravelMinutes = 0;
         BigDecimal transportMin = BigDecimal.ZERO;

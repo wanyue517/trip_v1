@@ -200,7 +200,20 @@ public class CityPlanTemplateBuilder {
                         anchor.latitude(), anchor.longitude(),
                         poi.getLatitude() != null ? poi.getLatitude() : anchor.latitude(),
                         poi.getLongitude() != null ? poi.getLongitude() : anchor.longitude())) * 12.0);
-                dayScores.put(poi, result.score() - distPenalty);
+                double pinnedBoost = 0.0;
+                if (highlights != null && !highlights.isEmpty()) {
+                    String pTitle = poi.getTitle() == null ? "" : poi.getTitle().trim();
+                    if (!pTitle.isBlank()) {
+                        for (String h : highlights) {
+                            if (h != null && h.length() >= 2
+                                    && (pTitle.contains(h) || h.contains(pTitle))) {
+                                pinnedBoost = 45.0;
+                                break;
+                            }
+                        }
+                    }
+                }
+                dayScores.put(poi, result.score() + pinnedBoost - distPenalty);
                 dayCandidates.add(poi);
             }
             dayCandidates.sort(Comparator.comparingDouble((KbCityGuideEntry p) -> dayScores.getOrDefault(p, 0.0)).reversed());

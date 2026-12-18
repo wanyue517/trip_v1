@@ -16,16 +16,27 @@ import java.util.List;
 public class TravelIntent {
     private String origin;
     private String originCode;
+    /** Raw place mentions collected from multi-turn chat before deterministic consolidation (cities, anchors, or POIs). */
+    @Builder.Default
+    private List<String> rawPlaces = new ArrayList<>();
+    /** Consolidated intercity stops produced by PlaceConsolidationService (CITY or SCENIC_ANCHOR). */
     @Builder.Default
     private List<String> mustVisit = new ArrayList<>();
+    /** City-level pinned POIs produced by PlaceConsolidationService (parentCity -> list of POI titles). */
+    @Builder.Default
+    private java.util.Map<String, List<String>> cityPinnedPois = new java.util.LinkedHashMap<>();
     @Builder.Default
     private List<String> excluded = new ArrayList<>();
     private String startDate; // YYYY-MM-DD, nullable
     private String endDate;   // YYYY-MM-DD, nullable
     private Integer days;     // nullable
-    @Builder.Default
-    private String returnMode = "ROUND_TRIP"; // ROUND_TRIP (default), OPEN_JAW
+    /** Nullable until user explicitly specifies OPEN_JAW or ROUND_TRIP; runtime defaults to ROUND_TRIP. */
+    private String returnMode;
     private String endCity;   // nullable: explicit final destination when user ends trip in another city (implies OPEN_JAW)
+
+    public boolean isRoundTripEffective() {
+        return !"OPEN_JAW".equalsIgnoreCase(returnMode);
+    }
     @Builder.Default
     private Integer travelers = 1;
     @Builder.Default

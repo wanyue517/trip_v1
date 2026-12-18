@@ -1,6 +1,7 @@
 package com.qinglv.trip.planning.quality;
 
 import com.qinglv.trip.planning.domain.model.TravelIntent;
+import com.qinglv.trip.planning.service.PlaceConsolidationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -24,6 +25,7 @@ public class FeasibilityGateService {
     private static final Set<String> SEA_ISOLATED = Set.of("三沙", "台北", "新北", "桃园", "台中", "台南", "高雄", "花莲");
 
     private final EntityGroundingService groundingService;
+    private final PlaceConsolidationService placeConsolidationService;
 
     public record FeasibilityResult(
             boolean feasible,
@@ -43,7 +45,7 @@ public class FeasibilityGateService {
         int days = intent.getDays() != null && intent.getDays() > 0 ? intent.getDays() : 4;
         List<String> preferred = intent.getPreferredModes() == null ? List.of() : intent.getPreferredModes();
         boolean driveOnly = preferred.size() == 1 && "DRIVE".equalsIgnoreCase(preferred.get(0));
-        boolean roundTrip = "ROUND_TRIP".equalsIgnoreCase(intent.getReturnMode());
+        boolean roundTrip = intent.isRoundTripEffective();
 
         Optional<EntityGroundingService.GroundedCity> originOpt = groundingService.ground(intent.getOrigin());
         if (originOpt.isEmpty()) {
@@ -72,6 +74,27 @@ public class FeasibilityGateService {
                             "把天数改成" + (dests.size() + 1) + "天")
             );
             return new FeasibilityResult(false, "OVERPACKED_DAYS", msg, alts);
+        }
+
+        // 1b. POI-load capacity check via PlaceConsolidationService (real DB duration_min + intra-city spread)
+        if (intent.getCityPinnedPois() != null && !intent.getCityPinnedPois().isEmpty()) {
+            PlaceConsolidationService.ConsolidatedResult cons = placeConsolidationService.consolidate(intent);
+            int requiredDays = cons.minDaysByCity().values().stream().mapToInt(Integer::intValue).sum();
+            if (requiredDays >= days + 2) {
+                String heavyCities = cons.minDaysByCity().entrySet().stream()
+                        .filter(e -> e.getValue() >= 2)
+                        .map(e -> e.getKey() + "(约需" + e.getValue() + "天)")
+                        .collect(java.util.stream.Collectors.joining("、"));
+                String msg = String.format(
+                        "当前行程已包含多个必游景点%s，按正常游览节奏至少需要 %d 天，%d 天安排会非常赶。建议延长天数或精简部分景点：",
+                        heavyCities.isEmpty() ? "" : "（" + heavyCities + "）",
+                        requiredDays, days);
+                List<Map<String, String>> alts = List.of(
+                        Map.of("label", "延长至" + requiredDays + "天", "prompt", "把天数改成" + requiredDays + "天重新规划"),
+                        Map.of("label", "坚持按" + days + "天排", "prompt", "坚持按" + days + "天帮我规划")
+                );
+                return new FeasibilityResult(false, "OVERPACKED_POI_LOAD", msg, alts);
+            }
         }
 
         // 2. Self-drive physical reachability check

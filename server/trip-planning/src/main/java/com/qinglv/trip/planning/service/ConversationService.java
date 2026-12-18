@@ -126,14 +126,17 @@ public class ConversationService {
             messageMapper.insert(userMsg);
             traceDraft.userMessageId = userMsg.getId();
 
-            // Merge with latest intent snapshot (with coreference resolution for "选第1个/第2个方向")
+            List<String> recentHistory = loadRecentHistory(conversationId);
+
+            // Merge with latest intent snapshot (with coreference resolution for "选第1个/第2个方向" + recent chat context)
             IntentSnapshot prevEntity = findLatestIntentEntity(conversationId);
             TravelIntent prevIntent = prevEntity == null ? null
                     : jsonCodec.fromJson(prevEntity.getPayloadJson(), TravelIntent.class);
             Map<String, Object> effectiveWidgetResp = resolveCoreferenceWidgetResponse(
                     conversationId, request.getContent(), request.getWidgetResponse());
             long parseT0 = System.nanoTime();
-            TravelIntent merged = intentParseService.parseAndMerge(prevIntent, request.getContent(), effectiveWidgetResp);
+            TravelIntent merged = intentParseService.parseAndMerge(
+                    prevIntent, request.getContent(), effectiveWidgetResp, recentHistory);
             long parseMs = (System.nanoTime() - parseT0) / 1_000_000L;
             AiTraceContext.recordSpan("TOOL_CALL", "IntentParseService.parseAndMerge", displayContent,
                     jsonCodec.toJson(merged), "OK", parseMs);
@@ -164,7 +167,6 @@ public class ConversationService {
             conv.setUpdatedAt(Instant.now());
             conversationMapper.updateById(conv);
 
-            List<String> recentHistory = loadRecentHistory(conversationId);
             RecommendSessionState recState = loadRecommendSessionState(conversationId);
             boolean isRefinement = isRecommendRefinementUtterance(
                     request.getContent(), effectiveWidgetResp, recState.activeRegion());

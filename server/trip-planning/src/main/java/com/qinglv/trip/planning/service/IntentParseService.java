@@ -54,12 +54,13 @@ public class IntentParseService {
             字段规范：
             {
               "origin": "出发城市名或null",
-              "mustVisit": ["必去城市名列表"],
-              "excluded": ["明确排除不去的城市名列表"],
+              "rawPlaces": ["用户想去的全部城市、景区锚点或具体景点名列表（结合最近对话消解'这几个/上面那些'等指代）"],
+              "mustVisit": ["同 rawPlaces，保留兼容"],
+              "excluded": ["明确排除不去的城市或景点名列表"],
               "startDate": "YYYY-MM-DD或null",
               "endDate": "YYYY-MM-DD或null",
               "days": 整数或null,
-              "returnMode": "ROUND_TRIP或OPEN_JAW（默认ROUND_TRIP需要返程；仅用户明确说不用返程/单程或指定不同终点城市时才用OPEN_JAW）",
+              "returnMode": "null（未提及，默认往返）| OPEN_JAW（仅明确不返程/单程或指定不同终点城市）| ROUND_TRIP（明确往返/环线）",
               "endCity": "用户明确指定的结束/到达终点城市名或null",
               "travelers": 整数或null,
               "budgetMax": 数字或null,
@@ -67,7 +68,7 @@ public class IntentParseService {
               "pace": "RELAXED|MODERATE|INTENSIVE",
               "interests": ["兴趣标签"]
             }
-            规则：1) 保留历史有效条件，不要覆盖用户之前说过的约束；2) 明确否定的城市必须放入 excluded 且不能出现在 mustVisit；3) 不要编造用户未提及的出发地或具体日期。
+            规则：1) 保留历史有效条件，不要覆盖用户之前说过的约束；2) 若用户说"这几个都加进去/把上面推荐的加上"，必须结合最近对话中助手刚推荐的景点或城市名，把它们全部填入 rawPlaces；3) 明确否定的城市必须放入 excluded 且不能出现在 rawPlaces/mustVisit；4) 未明确提及是否返程时 returnMode 填 null；5) 不要编造用户未提及的出发地或具体日期。
             """;
 
     private final MapGateway mapGateway;
@@ -75,10 +76,16 @@ public class IntentParseService {
     private final CityMasterService cityMasterService;
     private final CityPoiHeatMapper cityPoiHeatMapper;
     private final EntityGroundingService entityGroundingService;
+    private final PlaceConsolidationService placeConsolidationService;
     private final ChineseDateHolidayResolver holidayResolver;
     private final ObjectMapper objectMapper;
 
     public TravelIntent parseAndMerge(TravelIntent previous, String text, Map<String, Object> widgetResponse) {
+        return parseAndMerge(previous, text, widgetResponse, List.of());
+    }
+
+    public TravelIntent parseAndMerge(TravelIntent previous, String text, Map<String, Object> widgetResponse,
+                                      List<String> recentHistory) {
         TravelIntent intent = copyOrDefault(previous);
 
         if (widgetResponse != null && !widgetResponse.isEmpty()) {
@@ -103,9 +110,10 @@ public class IntentParseService {
                     && intent.getDays() != null && intent.getDays() > 0
                     && intent.getMustVisit() != null && !intent.getMustVisit().isEmpty()
                     && !hasAmbiguousMultiTurnMarkers(text);
+            boolean pureConsultationQuestion = isPureConsultationQuestion(text);
 
-            if (!fastPathSatisfied) {
-                boolean llmApplied = tryApplyLlmExtraction(intent, text);
+            if (!fastPathSatisfied && !pureConsultationQuestion) {
+                boolean llmApplied = tryApplyLlmExtraction(intent, text, recentHistory);
                 if (!llmApplied || intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
                     applyNaturalLanguage(intent, text);
                 }
@@ -116,8 +124,9 @@ public class IntentParseService {
                 normalizeMustVisitToMasterCities(intent);
             } else {
                 com.qinglv.trip.common.trace.AiTraceContext.recordSpan(
-                        "INTENT", "RuleFastPath", text,
-                        "规则直通解析命中（跳过LLM）: origin=" + intent.getOrigin()
+                        "INTENT", pureConsultationQuestion ? "PureQaFastSkip" : "RuleFastPath", text,
+                        (pureConsultationQuestion ? "纯咨询问答跳过冗余LLM意图解析" : "规则直通解析命中（跳过LLM）")
+                                + ": origin=" + intent.getOrigin()
                                 + ", mustVisit=" + intent.getMustVisit()
                                 + ", days=" + intent.getDays(),
                         "OK", 0);
@@ -141,8 +150,41 @@ public class IntentParseService {
             });
         }
 
+        // Deterministic Data-Cleaning & Consolidation Layer (rawPlaces -> intercity stops + cityPinnedPois)
+        if ((intent.getRawPlaces() != null && !intent.getRawPlaces().isEmpty())
+                || (intent.getMustVisit() != null && !intent.getMustVisit().isEmpty())) {
+            PlaceConsolidationService.ConsolidatedResult consolidated = placeConsolidationService.consolidate(intent);
+            com.qinglv.trip.common.trace.AiTraceContext.recordSpan(
+                    "CONSOLIDATE", "PlaceConsolidationService",
+                    String.valueOf(intent.getRawPlaces()),
+                    "stops=" + consolidated.intercityStops() + ", pinnedPois=" + consolidated.cityPinnedPois()
+                            + ", minDays=" + consolidated.minDaysByCity(),
+                    "OK", 0);
+        }
+
         recalculateMissingAndAssumptions(intent);
         return intent;
+    }
+
+    /**
+     * Avoids a redundant 15-25s synchronous LLM intent extraction when the user is only asking
+     * an informational question ("大同还有什么玩的吗", "想去山西玩有什么推荐没") without planning/modifying slots.
+     */
+    private boolean isPureConsultationQuestion(String text) {
+        if (text == null || text.isBlank()) return false;
+        boolean hasPlanningOrModify = text.contains("规划") || text.contains("排一下") || text.contains("排个")
+                || text.contains("安排") || text.contains("方案") || text.contains("加进去") || text.contains("加上")
+                || text.contains("包含") || text.contains("去掉") || text.contains("删掉") || text.contains("不去")
+                || text.contains("不想去") || text.contains("换一批") || text.contains("换个") || text.contains("自驾")
+                || text.contains("不坐") || text.contains("不要") || text.contains("预算") || text.contains("单程")
+                || text.contains("返程") || text.contains("结束") || text.contains("终点") || text.contains("选第")
+                || text.matches(".*[1-9一二两三四五六七八九十]\\s*(?:天|日|晚|个人|人).*");
+        if (hasPlanningOrModify) return false;
+        return text.contains("有什么玩的") || text.contains("还有什么") || text.contains("有什么推荐")
+                || text.contains("好玩吗") || text.contains("值得去吗") || text.contains("门票")
+                || text.contains("闭馆") || text.contains("开放时间") || text.contains("冷不冷")
+                || text.contains("热不热") || text.contains("天气") || text.contains("下雪")
+                || text.contains("花多少钱") || text.contains("要多久") || text.contains("几个小时");
     }
 
     private void applyPreferredTransportModes(TravelIntent intent, String text) {
@@ -271,14 +313,27 @@ public class IntentParseService {
         }
     }
 
-    private boolean tryApplyLlmExtraction(TravelIntent intent, String text) {
+    private boolean tryApplyLlmExtraction(TravelIntent intent, String text, List<String> recentHistory) {
         if (!modelGateway.isLiveConfigured()) {
             return false;
         }
         try {
             String prevJson = objectMapper.writeValueAsString(intent);
-            String userPrompt = "当前已有意图：" + prevJson + "\n用户最新输入：" + text;
-            Optional<String> jsonOpt = modelGateway.generateJson(INTENT_SYSTEM_PROMPT, userPrompt);
+            StringBuilder promptSb = new StringBuilder();
+            if (recentHistory != null && !recentHistory.isEmpty()) {
+                int start = Math.max(0, recentHistory.size() - 6);
+                promptSb.append("最近对话上下文（用于消解'这几个/上面说的/那个'等指代）：\n");
+                for (int i = start; i < recentHistory.size(); i++) {
+                    String h = recentHistory.get(i);
+                    if (h != null && h.length() > 380) {
+                        h = h.substring(0, 380) + "…";
+                    }
+                    promptSb.append(h).append("\n");
+                }
+                promptSb.append("\n");
+            }
+            promptSb.append("当前已有意图：").append(prevJson).append("\n用户最新输入：").append(text);
+            Optional<String> jsonOpt = modelGateway.generateJson(INTENT_SYSTEM_PROMPT, promptSb.toString());
             if (jsonOpt.isEmpty()) {
                 return false;
             }
@@ -325,16 +380,30 @@ public class IntentParseService {
                 }
                 intent.setExcluded(new ArrayList<>(excluded));
             }
-            if (node.path("mustVisit").isArray()) {
-                Set<String> must = new LinkedHashSet<>(intent.getMustVisit());
-                for (JsonNode item : node.path("mustVisit")) {
-                    String city = item.asText().trim();
-                    if (!city.isBlank() && !intent.getExcluded().contains(city) && !city.equals(intent.getOrigin())) {
-                        must.add(mapGateway.findByNameOrCode(city).map(PlaceCandidate::getName).orElse(city));
+            if (node.path("rawPlaces").isArray() || node.path("mustVisit").isArray()) {
+                Set<String> rawMerged = new LinkedHashSet<>(intent.getRawPlaces() == null ? List.of() : intent.getRawPlaces());
+                if (intent.getMustVisit() != null) {
+                    rawMerged.addAll(intent.getMustVisit());
+                }
+                if (node.path("rawPlaces").isArray()) {
+                    for (JsonNode item : node.path("rawPlaces")) {
+                        String place = item.asText().trim();
+                        if (!place.isBlank() && !intent.getExcluded().contains(place) && !place.equals(intent.getOrigin())) {
+                            rawMerged.add(place);
+                        }
                     }
                 }
-                must.removeAll(intent.getExcluded());
-                intent.setMustVisit(new ArrayList<>(must));
+                if (node.path("mustVisit").isArray()) {
+                    for (JsonNode item : node.path("mustVisit")) {
+                        String city = item.asText().trim();
+                        if (!city.isBlank() && !intent.getExcluded().contains(city) && !city.equals(intent.getOrigin())) {
+                            rawMerged.add(city);
+                        }
+                    }
+                }
+                rawMerged.removeAll(intent.getExcluded());
+                intent.setRawPlaces(new ArrayList<>(rawMerged));
+                intent.setMustVisit(new ArrayList<>(rawMerged));
             }
             if (node.hasNonNull("startDate") && !node.path("startDate").asText().isBlank()) {
                 intent.setStartDate(node.path("startDate").asText().trim());
@@ -599,8 +668,9 @@ public class IntentParseService {
     }
 
     private void applyReturnAndEndCityRules(TravelIntent intent, String text) {
-        if (intent.getReturnMode() == null || intent.getReturnMode().isBlank() || "UNDECIDED".equalsIgnoreCase(intent.getReturnMode())) {
-            intent.setReturnMode("ROUND_TRIP");
+        // Keep returnMode null until user explicitly overrides (runtime defaults to ROUND_TRIP via isRoundTripEffective())
+        if ("UNDECIDED".equalsIgnoreCase(intent.getReturnMode())) {
+            intent.setReturnMode(null);
         }
         if (text == null || text.isBlank()) {
             return;
@@ -741,8 +811,10 @@ public class IntentParseService {
         return TravelIntent.builder()
                 .origin(prev.getOrigin())
                 .originCode(prev.getOriginCode())
-                .mustVisit(new ArrayList<>(prev.getMustVisit()))
-                .excluded(new ArrayList<>(prev.getExcluded()))
+                .rawPlaces(new ArrayList<>(prev.getRawPlaces() == null ? List.of() : prev.getRawPlaces()))
+                .mustVisit(new ArrayList<>(prev.getMustVisit() == null ? List.of() : prev.getMustVisit()))
+                .cityPinnedPois(prev.getCityPinnedPois() == null ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(prev.getCityPinnedPois()))
+                .excluded(new ArrayList<>(prev.getExcluded() == null ? List.of() : prev.getExcluded()))
                 .startDate(prev.getStartDate())
                 .endDate(prev.getEndDate())
                 .days(prev.getDays())

@@ -52,6 +52,8 @@ public class PoiAndCityFactTool implements KnowledgeTool {
                 || query.contains("门票") || query.contains("预约") || query.contains("在哪")
                 || query.contains("顺路") || query.contains("远不远") || query.contains("博物")
                 || query.contains("景点") || query.contains("好玩") || query.contains("必去")
+                || query.contains("什么玩") || query.contains("玩什么") || query.contains("玩的")
+                || query.contains("好逛") || query.contains("打卡") || query.contains("值得去")
                 || query.contains("旅游城市") || query.contains("去哪玩")
                 || query.contains("哪些城市") || query.contains("哪几个城市") || query.contains("哪些地方")
                 || query.contains("哪里有") || query.contains("哪儿有") || query.contains("熊猫")
@@ -121,12 +123,12 @@ public class PoiAndCityFactTool implements KnowledgeTool {
             }
             if (matched.size() >= 4) break;
         }
-        if (matched.isEmpty() && (query.contains("景点") || query.contains("好玩") || query.contains("必去") || query.contains("推荐"))) {
+        if (matched.isEmpty()) {
             for (com.qinglv.trip.planning.domain.entity.KbCityProfile c : cityMasterService.listAllEnabled()) {
-                if (query.contains(c.getCityName())) {
+                if (c.getCityName() != null && c.getCityName().length() >= 2 && query.contains(c.getCityName())) {
                     matched = all.stream()
                             .filter(r -> c.getCityName().equals(r.getCityName()))
-                            .limit(5)
+                            .limit(6)
                             .toList();
                     break;
                 }
