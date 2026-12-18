@@ -45,6 +45,8 @@ public class AmapPoiAuditService {
     private static final String AMAP_PLACE_DETAIL_URL = "https://restapi.amap.com/v3/place/detail";
     /** Amap POI types: 110000 = 风景名胜, 140100 = 博物馆 */
     private static final String SCENIC_TYPES = "110000|140100";
+    /** Amap POI type: 050000 = 餐饮服务 */
+    private static final String DINING_TYPE = "050000";
 
     private final InfrastructureProperties infraProps;
     private final CityMasterService cityMasterService;
@@ -53,6 +55,7 @@ public class AmapPoiAuditService {
     private final ObjectMapper objectMapper;
 
     private final AtomicInteger cityRotationCursor = new AtomicInteger(0);
+    private final AtomicInteger diningRotationCursor = new AtomicInteger(0);
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -308,6 +311,74 @@ public class AmapPoiAuditService {
         String msg = String.format("高德存量核验 %d 个核心景区：自动补全客观字段 %d 个，新增变更提案 %d 条，合并 %d 条",
                 fetched, autoEnriched, created, merged);
         return new AuditSummary(fetched, created, merged, autoEnriched, msg);
+    }
+
+    // ==================== Channel 4: City Dining Cost Baseline Auto-Sampling ====================
+
+    /**
+     * Zero-cost market baseline calibration for city daily dining budgets:
+     * Queries top 20 rated restaurants per city via Amap (types=050000), extracts valid biz_ext.cost,
+     * computes robust P25/P75 quantiles (outlier-proof), and updates kb_city_cost_profile.food_daily_min/max.
+     */
+    public AuditSummary sampleCityDiningCosts(int cityBatchSize) {
+        if (!isAmapConfigured()) {
+            return new AuditSummary(0, 0, 0, 0, "未配置高德 AMAP_WEB_KEY，跳过餐饮消费抽样");
+        }
+        List<KbCityProfile> allCities = cityMasterService.listAllEnabled();
+        if (allCities.isEmpty()) {
+            return new AuditSummary(0, 0, 0, 0, "城市主表为空");
+        }
+        int batch = Math.max(1, Math.min(cityBatchSize, 30));
+        int startIdx = Math.floorMod(diningRotationCursor.getAndAdd(batch), allCities.size());
+
+        int fetchedRestaurants = 0;
+        int calibratedCities = 0;
+        List<String> sampledNames = new ArrayList<>();
+
+        for (int i = 0; i < batch; i++) {
+            KbCityProfile city = allCities.get((startIdx + i) % allCities.size());
+            String url = AMAP_PLACE_TEXT_URL
+                    + "?key=" + encode(infraProps.getAmapWebKey().trim())
+                    + "&types=" + encode(DINING_TYPE)
+                    + "&city=" + encode(city.getCityName())
+                    + "&citylimit=true"
+                    + "&extensions=all"
+                    + "&offset=20&page=1";
+            List<AmapPoiRecord> restaurants = fetchAmapPoiList(url);
+            fetchedRestaurants += restaurants.size();
+
+            List<Double> perMealCosts = new ArrayList<>();
+            for (AmapPoiRecord r : restaurants) {
+                Double c = parseDoubleOrNull(r.cost());
+                if (c != null && c >= 15.0 && c <= 450.0) {
+                    perMealCosts.add(c);
+                }
+            }
+            if (perMealCosts.size() < 4) continue;
+            perMealCosts.sort(Double::compareTo);
+            double p25 = perMealCosts.get((int) Math.floor((perMealCosts.size() - 1) * 0.25));
+            double p75 = perMealCosts.get((int) Math.floor((perMealCosts.size() - 1) * 0.75));
+
+            // 1 day ≈ 2 main meals + breakfast/snacks (multiplier 2.2x ~ 2.5x)
+            int dailyMin = Math.max(50, (int) Math.round(p25 * 2.2 / 5.0) * 5);
+            int dailyMax = Math.max(dailyMin + 30, (int) Math.round(p75 * 2.5 / 5.0) * 5);
+
+            int updated = jdbcTemplate.update("""
+                    UPDATE kb_city_cost_profile
+                    SET food_daily_min = ?, food_daily_max = ?,
+                        sample_count = COALESCE(sample_count, 0) + ?,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE city_id = ? OR city_name = ?
+                    """, dailyMin, dailyMax, perMealCosts.size(), city.getId(), city.getCityName());
+            if (updated > 0) {
+                calibratedCities++;
+                sampledNames.add(city.getCityName() + "(¥" + dailyMin + "-" + dailyMax + ")");
+            }
+        }
+        String preview = sampledNames.isEmpty() ? "" : "：" + String.join("、", sampledNames.subList(0, Math.min(4, sampledNames.size())));
+        String msg = String.format("高德抽样 %d 城（%d 家餐厅），已校准 %d 城每日餐饮基线%s",
+                batch, fetchedRestaurants, calibratedCities, preview);
+        return new AuditSummary(fetchedRestaurants, 0, 0, calibratedCities, msg);
     }
 
     // ==================== Amap HTTP Helpers ====================

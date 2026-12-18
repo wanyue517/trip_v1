@@ -166,6 +166,12 @@ public class DynamicJobSchedulerService {
                     merged = audit.merged();
                     summary = audit.message();
                 }
+                case "JOB_AMAP_DINING_COST_SAMPLING" -> {
+                    var audit = amapPoiAuditService.sampleCityDiningCosts(20);
+                    fetched = audit.fetched();
+                    created = audit.autoEnriched();
+                    summary = audit.message();
+                }
                 case "JOB_BOOKING_RULE_AUDIT" -> {
                     List<Map<String, Object>> hardPois = jdbcTemplate.queryForList("""
                             SELECT id, city_name, title, booking_lead_days, booking_difficulty, booking_channel

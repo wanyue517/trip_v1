@@ -18,9 +18,13 @@ import com.qinglv.trip.itinerary.mapper.TripMapper;
 import com.qinglv.trip.itinerary.mapper.TripVersionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -54,6 +58,7 @@ public class TripBookingImportService {
     private static final Pattern STATION_NAME = Pattern.compile("([\\u4e00-\\u9fa5]{2,6}(?:东|西|南|北)?站)");
     private static final Pattern AIRPORT_NAME = Pattern.compile("([\\u4e00-\\u9fa5]{2,8}(?:国际)?机场)");
     private static final Pattern HOTEL_NAME = Pattern.compile("([\\u4e00-\\u9fa5A-Za-z0-9·()（）]{3,28}(?:酒店|宾馆|民宿|客栈|饭店|度假村|公寓|青旅|山庄))");
+    private static final Pattern PRICE_PATTERN = Pattern.compile("(?:¥|￥|RMB|票价|实付|实付款|总价|合计|应付)[:：\\s]*(\\d{2,5}(?:\\.\\d{1,2})?)|(\\d{2,5}(?:\\.\\d{1,2})?)\\s*元");
 
     private final TripMapper tripMapper;
     private final TripVersionMapper versionMapper;
@@ -62,6 +67,7 @@ public class TripBookingImportService {
     private final CityPlanService cityPlanService;
     private final MapGateway mapGateway;
     private final ModelGateway modelGateway;
+    private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
 
     public record BatchItemInput(int imageIndex, String ocrText) {
@@ -89,7 +95,8 @@ public class TripBookingImportService {
             Double hotelLng,
             String checkInDate,
             String checkOutDate,
-            List<Integer> coveredDays
+            List<Integer> coveredDays,
+            BigDecimal extractedPrice
     ) {
     }
 
@@ -180,6 +187,7 @@ public class TripBookingImportService {
                     if (card.arrivalTime() != null && !card.arrivalTime().isBlank()) leg.setArrivalTime(card.arrivalTime());
                     leg.setVerification("USER_BOOKING_VERIFIED");
                     transportLegMapper.updateById(leg);
+                    recordAnonymizedTicketSample(card, leg);
                     updatedLegs++;
                     if (leg.getFromNodeKey() != null) affectedNodeKeys.add(leg.getFromNodeKey());
                     if (leg.getToNodeKey() != null) affectedNodeKeys.add(leg.getToNodeKey());
@@ -193,6 +201,7 @@ public class TripBookingImportService {
                         stop.setCustomHotelLng(card.hotelLng());
                     }
                     cityStopMapper.updateById(stop);
+                    recordAnonymizedHotelSample(card, stop);
                     updatedHotels++;
                     affectedNodeKeys.add(stop.getNodeKey());
                 }
@@ -279,12 +288,13 @@ public class TripBookingImportService {
             String title = (serviceNo != null ? serviceNo + " · " : "") + effectiveFrom + " → " + effectiveTo;
             String summary = (travelDate != null ? travelDate + " " : "") + (depTime != null ? depTime : "") + (arrTime != null ? "–" + arrTime : "");
 
+            BigDecimal ticketPrice = extractPrice(text, 30, 6000);
             return new ParsedBookingCard(
                     idx, kind, status, true, title, summary.trim(), msg,
                     matchedLeg.getLegKey(), matchedLeg.getToNodeKey(), matchedLeg.getToName(),
                     serviceNo, effectiveFrom, effectiveTo,
                     travelDate != null ? travelDate.toString() : null, depTime, arrTime,
-                    null, null, null, null, null, List.of()
+                    null, null, null, null, null, List.of(), ticketPrice
             );
         }
 
@@ -359,6 +369,15 @@ public class TripBookingImportService {
                     : "已自动对号入座：" + matchedStop.getDisplayName() + "（D" + String.join("/D", coveredDays.stream().map(String::valueOf).toList()) + " 晚）";
             String summary = (checkIn != null ? checkIn.toString() : "") + (checkOut != null ? " 至 " + checkOut : "");
 
+            BigDecimal rawHotelTotal = extractPrice(text, 50, 20000);
+            BigDecimal hotelNightPrice = null;
+            if (rawHotelTotal != null) {
+                int nights = Math.max(1, coveredDays.size());
+                BigDecimal perNight = rawHotelTotal.divide(BigDecimal.valueOf(nights), 0, RoundingMode.HALF_UP);
+                if (perNight.compareTo(BigDecimal.valueOf(50)) >= 0 && perNight.compareTo(BigDecimal.valueOf(3000)) <= 0) {
+                    hotelNightPrice = perNight;
+                }
+            }
             return new ParsedBookingCard(
                     idx, "HOTEL_BOOKING", status, true, hotelName, summary.trim(), msg,
                     null, matchedStop.getNodeKey(), matchedStop.getDisplayName(),
@@ -366,7 +385,7 @@ public class TripBookingImportService {
                     hotelName, hotelLat, hotelLng,
                     checkIn != null ? checkIn.toString() : null,
                     checkOut != null ? checkOut.toString() : null,
-                    coveredDays
+                    coveredDays, hotelNightPrice
             );
         }
 
@@ -472,8 +491,99 @@ public class TripBookingImportService {
         return new ParsedBookingCard(
                 idx, kind, "INVALID", false, title, "", reason,
                 null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, List.of()
+                null, null, null, null, null, List.of(), null
         );
+    }
+
+    private BigDecimal extractPrice(String text, double minValid, double maxValid) {
+        if (text == null || text.isBlank()) return null;
+        Matcher m = PRICE_PATTERN.matcher(text);
+        while (m.find()) {
+            String raw = m.group(1) != null ? m.group(1) : m.group(2);
+            if (raw == null) continue;
+            try {
+                double val = Double.parseDouble(raw);
+                if (val >= minValid && val <= maxValid) {
+                    return BigDecimal.valueOf(val).setScale(2, RoundingMode.HALF_UP);
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private void recordAnonymizedTicketSample(ParsedBookingCard card, TransportLeg leg) {
+        if (card.extractedPrice() == null) return;
+        try {
+            LocalDate dt = parseDateSafe(card.travelDate());
+            int month = dt != null ? dt.getMonthValue() : LocalDate.now().getMonthValue();
+            int weekend = (dt != null && (dt.getDayOfWeek() == DayOfWeek.FRIDAY || dt.getDayOfWeek() == DayOfWeek.SATURDAY || dt.getDayOfWeek() == DayOfWeek.SUNDAY)) ? 1 : 0;
+            String fromCity = stripBracketParent(leg.getFromName());
+            String toCity = stripBracketParent(leg.getToName());
+            jdbcTemplate.update("""
+                    INSERT INTO kb_crowd_price_sample
+                      (id, sample_type, from_city, to_city, travel_month, is_weekend_or_holiday, unit_price_cny, service_hint, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    """,
+                    com.qinglv.trip.common.util.IdGenerator.nextId(),
+                    card.kind(),
+                    fromCity,
+                    toCity,
+                    month,
+                    weekend,
+                    card.extractedPrice(),
+                    card.serviceNo());
+        } catch (Exception ex) {
+            log.debug("Anonymized ticket price sample skipped: {}", ex.getMessage());
+        }
+    }
+
+    private void recordAnonymizedHotelSample(ParsedBookingCard card, CityStop stop) {
+        if (card.extractedPrice() == null) return;
+        try {
+            String cityName = stop.resolvedParentCity();
+            if (cityName == null || cityName.isBlank()) cityName = stripBracketParent(stop.getDisplayName());
+            List<Map<String, Object>> cities = jdbcTemplate.queryForList(
+                    "SELECT id, city_name FROM kb_city_profile WHERE city_name = ? LIMIT 1", cityName);
+            Long cityId = cities.isEmpty() ? null : ((Number) cities.get(0).get("id")).longValue();
+            LocalDate dt = parseDateSafe(card.checkInDate());
+            int month = dt != null ? dt.getMonthValue() : LocalDate.now().getMonthValue();
+            int weekend = (dt != null && (dt.getDayOfWeek() == DayOfWeek.FRIDAY || dt.getDayOfWeek() == DayOfWeek.SATURDAY)) ? 1 : 0;
+
+            jdbcTemplate.update("""
+                    INSERT INTO kb_crowd_price_sample
+                      (id, sample_type, city_id, city_name, travel_month, is_weekend_or_holiday, unit_price_cny, created_at)
+                    VALUES (?, 'HOTEL_NIGHT', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    """,
+                    com.qinglv.trip.common.util.IdGenerator.nextId(),
+                    cityId, cityName, month, weekend, card.extractedPrice());
+
+            // Recalibrate city hotel_min / hotel_max once >= 3 real user samples exist
+            if (cityId != null) {
+                List<BigDecimal> prices = jdbcTemplate.queryForList("""
+                        SELECT unit_price_cny FROM kb_crowd_price_sample
+                        WHERE city_id = ? AND sample_type = 'HOTEL_NIGHT'
+                        ORDER BY unit_price_cny ASC
+                        """, BigDecimal.class, cityId);
+                if (prices.size() >= 3) {
+                    BigDecimal p25 = prices.get((int) Math.floor((prices.size() - 1) * 0.25)).setScale(0, RoundingMode.HALF_UP);
+                    BigDecimal p75 = prices.get((int) Math.floor((prices.size() - 1) * 0.75)).setScale(0, RoundingMode.HALF_UP);
+                    jdbcTemplate.update("""
+                            UPDATE kb_city_cost_profile
+                            SET hotel_min = ?, hotel_max = ?, source = 'USER_AGGREGATED',
+                                sample_count = COALESCE(sample_count, 0) + 1, updated_at = CURRENT_TIMESTAMP
+                            WHERE city_id = ? OR city_name = ?
+                            """, p25, p75.max(p25.add(BigDecimal.valueOf(60))), cityId, cityName);
+                }
+            }
+        } catch (Exception ex) {
+            log.debug("Anonymized hotel price sample skipped: {}", ex.getMessage());
+        }
+    }
+
+    private LocalDate parseDateSafe(String iso) {
+        if (iso == null || iso.isBlank()) return null;
+        try { return LocalDate.parse(iso.trim()); } catch (Exception e) { return null; }
     }
 
     private String stripBracketParent(String name) {
