@@ -21,7 +21,6 @@ public struct RichMarkdownView: View {
                 renderBlock(block)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -31,6 +30,7 @@ public struct RichMarkdownView: View {
             inlineText(text, isStreaming: isStreaming)
                 .font(level == 1 ? AppFont.titleLg : (level == 2 ? AppFont.cardTitle : AppFont.labelLg))
                 .foregroundStyle(AppColor.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, level <= 2 ? 4 : 2)
 
         case .paragraph(let text):
@@ -38,18 +38,20 @@ public struct RichMarkdownView: View {
                 .font(AppFont.bodyMd)
                 .foregroundStyle(AppColor.textPrimary)
                 .lineSpacing(5)
+                .fixedSize(horizontal: false, vertical: true)
 
         case .bulletItem(let marker, let text):
             HStack(alignment: .top, spacing: 6) {
                 Text(marker)
                     .font(AppFont.bodyMd.weight(.semibold))
                     .foregroundStyle(AppColor.primary)
-                    .frame(minWidth: 12, alignment: .leading)
+                    .frame(minWidth: 14, alignment: .leading)
                 inlineText(text, isStreaming: isStreaming)
                     .font(AppFont.bodyMd)
                     .foregroundStyle(AppColor.textPrimary)
                     .lineSpacing(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
             }
 
         case .quote(let text):
@@ -61,7 +63,7 @@ public struct RichMarkdownView: View {
                     .font(AppFont.bodySm)
                     .foregroundStyle(AppColor.textSecondary)
                     .lineSpacing(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)

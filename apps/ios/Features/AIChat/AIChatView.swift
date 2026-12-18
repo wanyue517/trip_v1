@@ -6,7 +6,7 @@ public struct AIChatView: View {
 
     @State private var vm: AIChatViewModel
     @State private var speechManager = SpeechCaptureManager()
-    @State private var isVoiceBarMode = true // Doubao-style: tap to type, hold to speak
+    @AppStorage("qinglv_chat_voice_bar_mode") private var isVoiceBarMode = true // Remember user's last input mode (voice vs keyboard)
     @State private var isHoldingVoice = false
     @State private var isCancelingVoice = false
     @State private var holdStartedAt: Date?
@@ -416,11 +416,13 @@ public struct AIChatView: View {
 
                 RichMarkdownView(text, isStreaming: vm.streamingMessageId != nil && vm.messages.last?.blocks.contains(where: { $0.id == block.id }) == true)
                     .textSelection(.enabled)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 12)
                     .background(AppColor.surfaceCard)
                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
                     .shadow(color: AppColor.shadowCard, radius: 10, x: 0, y: 4)
+
+                Spacer(minLength: 32)
             }
 
         case .intentSummary(let title, let badge, let chips):
@@ -771,7 +773,8 @@ public struct AIChatView: View {
             } else {
                 vm.inputText += captured
             }
-            isVoiceBarMode = false
+            // Preserve user's voice mode preference: preview bar shows while inputText is non-empty,
+            // and automatically returns to voice bar once the message is sent!
         }
         speechManager.cancel()
     }
