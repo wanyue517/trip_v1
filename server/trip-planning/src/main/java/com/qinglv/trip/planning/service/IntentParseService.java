@@ -74,7 +74,8 @@ public class IntentParseService {
             2) 仅当用户明确说"这几个都加进去/把上面推荐的加上/就去那几个"等指代词时，才结合最近对话把助手刚推荐的具体景点/城市名加入 rawPlaces；
             3) 若用户从之前的方向切换或最终拍板新目的地（如"哈尔滨跟大连吧"、"换去山西"），设 replacePlaces=true 且 rawPlaces 只放新选定的城市/景点；
             4) 明确否定的城市必须放入 excluded 且不能出现在 rawPlaces/mustVisit；
-            5) 未明确提及是否返程时 returnMode 填 null；不要编造用户未提及的出发地或具体日期。
+            5) 未明确提及是否返程时 returnMode 填 null；不要编造用户未提及的出发地或具体日期；
+            6) 若用户发出简短确认（如"好/可以/按这个生成路线"），请结合最近一条助手建议中明确提到的预算上限、交通方式（如首选卧铺/不坐飞机）或城市调整更新对应槽位。
             """;
 
     private final MapGateway mapGateway;
@@ -634,17 +635,30 @@ public class IntentParseService {
             }
         }
 
+        boolean explicitBudgetParsed = false;
         if (text.contains("预算") || text.contains("元") || text.contains("块") || text.contains("控制在")) {
             Matcher budgetMatcher = BUDGET_PATTERN.matcher(text);
             if (budgetMatcher.find()) {
                 intent.setBudgetMax(new BigDecimal(budgetMatcher.group(1)));
+                explicitBudgetParsed = true;
             }
-        } else if (text.contains("省钱") || text.contains("预算再降一点") || text.contains("便宜")) {
-            BigDecimal current = intent.getBudgetMax() != null ? intent.getBudgetMax() : BigDecimal.valueOf(2800);
-            intent.setBudgetMax(current.multiply(BigDecimal.valueOf(0.8)).setScale(0, java.math.RoundingMode.HALF_UP));
+        }
+        boolean wantsLowerBudget = text.contains("省钱") || text.contains("省点钱")
+                || text.contains("再降") || text.contains("降一点") || text.contains("压低预算")
+                || text.contains("便宜") || text.contains("控制花费") || text.contains("控制预算") || text.contains("穷游");
+        if (!explicitBudgetParsed && wantsLowerBudget) {
+            int estDays = intent.getDays() != null && intent.getDays() > 0 ? intent.getDays() : 4;
+            BigDecimal current = intent.getBudgetMax() != null
+                    ? intent.getBudgetMax()
+                    : BigDecimal.valueOf(Math.max(1000L, estDays * 520L));
+            BigDecimal reduced = current.multiply(BigDecimal.valueOf(0.75)).setScale(0, java.math.RoundingMode.HALF_UP);
+            intent.setBudgetMax(reduced.max(BigDecimal.valueOf(600)));
         }
 
         Set<String> forbidden = new LinkedHashSet<>(intent.getForbiddenModes());
+        if (wantsLowerBudget && !text.contains("飞机") && !text.contains("直飞")) {
+            forbidden.add("FLIGHT");
+        }
         if (text.contains("不坐飞机") || text.contains("不要飞机") || text.contains("只坐高铁")) {
             forbidden.add("FLIGHT");
         }

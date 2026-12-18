@@ -9,6 +9,7 @@ import Badge from '@/components/ui/Badge.vue'
 import Drawer from '@/components/ui/Drawer.vue'
 
 const items = ref<KbFeedbackItem[]>([])
+const loading = ref(false)
 const filterStatus = ref<'PENDING' | 'RESOLVED' | 'IGNORED' | ''>('PENDING')
 const selected = ref<KbFeedbackItem | null>(null)
 const drawerOpen = ref(false)
@@ -27,7 +28,12 @@ const typeMap: Record<string, string> = {
 }
 
 async function load() {
-  items.value = await adminApi.listFeedback(filterStatus.value || undefined)
+  loading.value = true
+  try {
+    items.value = await adminApi.listFeedback(filterStatus.value || undefined)
+  } finally {
+    loading.value = false
+  }
 }
 
 async function review(item: KbFeedbackItem, status: 'RESOLVED' | 'IGNORED') {
@@ -60,6 +66,7 @@ onMounted(load)
       </div>
     </div>
 
+    <a-spin :spinning="loading">
     <div class="space-y-3">
       <Card
         v-for="item in items"
@@ -103,10 +110,11 @@ onMounted(load)
         </div>
       </Card>
 
-      <Card v-if="items.length === 0" class="p-10 text-center text-sm text-muted-foreground">
+      <Card v-if="!loading && items.length === 0" class="p-10 text-center text-sm text-muted-foreground">
         暂无纠错记录
       </Card>
     </div>
+    </a-spin>
 
     <Drawer
       v-model:open="drawerOpen"

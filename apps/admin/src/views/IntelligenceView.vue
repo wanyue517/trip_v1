@@ -12,6 +12,7 @@ import Pagination from '@/components/ui/Pagination.vue'
 import Drawer from '@/components/ui/Drawer.vue'
 
 const tab = ref<'advisories' | 'costs'>('advisories')
+const loading = ref(false)
 const advisories = ref<DynamicAdvisoryItem[]>([])
 const costProfiles = ref<CityCostProfileItem[]>([])
 const costPage = ref(1)
@@ -75,9 +76,14 @@ const advTypeLabel: Record<string, string> = {
 }
 
 async function load() {
-  const [a, c] = await Promise.all([adminApi.listAdvisories(), adminApi.listCostProfiles()])
-  advisories.value = a
-  costProfiles.value = c
+  loading.value = true
+  try {
+    const [a, c] = await Promise.all([adminApi.listAdvisories(), adminApi.listCostProfiles()])
+    advisories.value = a
+    costProfiles.value = c
+  } finally {
+    loading.value = false
+  }
 }
 
 async function createAdv() {
@@ -254,7 +260,7 @@ onMounted(load)
                 </Button>
               </td>
             </tr>
-            <tr v-if="pagedCosts.length === 0">
+            <tr v-if="!loading && pagedCosts.length === 0">
               <td colspan="6" class="px-4 py-10 text-center text-sm text-muted-foreground">暂无城市预算画像</td>
             </tr>
           </tbody>

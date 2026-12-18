@@ -6,7 +6,6 @@ import {
   CloudRain,
   Sun,
   RefreshCw,
-  Search,
   Pencil,
   Check,
   X,
@@ -36,6 +35,7 @@ const filterRegion = ref('')
 const filterFlag = ref<'ALL' | 'SNOW' | 'RAIN' | 'WARM'>('ALL')
 
 const syncing = ref(false)
+const loadingList = ref(false)
 const syncBanner = ref('')
 const loadingCity = ref(false)
 
@@ -77,11 +77,16 @@ const pagedHistory = computed(() => {
 })
 
 async function loadRealtime() {
-  realtimeList.value = await adminApi.listRealtimeWeather()
-  if (!selectedCityName.value && realtimeList.value.length > 0) {
-    await selectCity(realtimeList.value[0].cityName)
-  } else if (selectedCityName.value) {
-    await loadSelectedCityWeather(selectedCityName.value)
+  loadingList.value = true
+  try {
+    realtimeList.value = await adminApi.listRealtimeWeather()
+    if (!selectedCityName.value && realtimeList.value.length > 0) {
+      await selectCity(realtimeList.value[0].cityName)
+    } else if (selectedCityName.value) {
+      await loadSelectedCityWeather(selectedCityName.value)
+    }
+  } finally {
+    loadingList.value = false
   }
 }
 
@@ -201,8 +206,8 @@ onMounted(loadRealtime)
         </button>
       </div>
 
-      <Button :disabled="syncing" size="sm" @click="triggerSync">
-        <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': syncing }" />
+      <Button :disabled="syncing" @click="triggerSync">
+        <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': syncing }" />
         <span>{{ syncing ? '同步中…' : '立即同步全量天气' }}</span>
       </Button>
     </div>
@@ -214,13 +219,11 @@ onMounted(loadRealtime)
     <!-- Master-Detail Weather Workbench (No more unreadable flat 300-row table!) -->
     <div class="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
       <!-- Left Pane: City Realtime Weather List -->
+      <a-spin :spinning="loadingList">
       <Card class="flex h-[calc(100vh-210px)] min-h-[520px] flex-col overflow-hidden">
         <div class="space-y-2 border-b p-3">
-          <div class="relative">
-            <Search class="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input v-model="searchKeyword" placeholder="搜索城市 / 省份" class="h-8 pl-8 text-xs" />
-          </div>
-          <Select v-model="filterRegion" :options="regionOptions" size="sm" class="w-full" />
+          <Input v-model="searchKeyword" placeholder="搜索城市 / 省份" />
+          <Select v-model="filterRegion" :options="regionOptions" class="w-full" />
         </div>
 
         <div class="flex-1 divide-y overflow-y-auto">
@@ -259,11 +262,12 @@ onMounted(loadRealtime)
             </div>
           </button>
 
-          <div v-if="filteredCities.length === 0" class="px-4 py-10 text-center text-xs text-muted-foreground">
+          <div v-if="!loadingList && filteredCities.length === 0" class="px-4 py-10 text-center text-xs text-muted-foreground">
             无匹配城市
           </div>
         </div>
       </Card>
+      </a-spin>
 
       <!-- Right Pane: Selected City 7-Day Visual Forecast Strip + Historical Records -->
       <div class="min-w-0 space-y-4">

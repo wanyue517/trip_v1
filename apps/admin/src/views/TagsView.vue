@@ -284,6 +284,7 @@ onMounted(load)
       {{ error }}
     </div>
 
+    <a-spin :spinning="loading">
     <Card class="overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -349,6 +350,7 @@ onMounted(load)
         </table>
       </div>
     </Card>
+    </a-spin>
 
     <!-- Tag Editor Modal -->
     <div v-if="showEditor" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

@@ -21,6 +21,9 @@ public struct RichMarkdownView: View {
                 renderBlock(block)
             }
         }
+        .multilineTextAlignment(.leading)
+        .padding(.bottom, 6)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder

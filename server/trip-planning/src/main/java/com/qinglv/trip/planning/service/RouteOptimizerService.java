@@ -462,8 +462,14 @@ public class RouteOptimizerService {
             case "ALT_MIXED" -> 91.0;
             default -> 89.5;
         };
-        if (intent.getBudgetMax() != null && budget.getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
-            baseScore += 3.0;
+        if (intent.getBudgetMax() != null) {
+            if (budget.getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
+                baseScore += 8.0;
+            } else if (budget.getTotalMin().compareTo(intent.getBudgetMax()) <= 0) {
+                baseScore += 4.0;
+            } else {
+                baseScore -= 12.0;
+            }
         }
         double finalScore = Math.max(40.0, baseScore - advisoryPenaltyTotal * 0.5);
 
@@ -895,8 +901,14 @@ public class RouteOptimizerService {
             case "REGIONAL_LOOP" -> 89.5;
             default -> 89.0;
         };
-        if (intent.getBudgetMax() != null && budget.getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
-            baseScore += 3.0;
+        if (intent.getBudgetMax() != null) {
+            if (budget.getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
+                baseScore += 8.0;
+            } else if (budget.getTotalMin().compareTo(intent.getBudgetMax()) <= 0) {
+                baseScore += 4.0;
+            } else {
+                baseScore -= 12.0;
+            }
         }
         double finalScore = Math.max(40.0, baseScore - advisoryPenaltyTotal * 0.5);
 

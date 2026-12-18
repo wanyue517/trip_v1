@@ -12,6 +12,7 @@ import Pagination from '@/components/ui/Pagination.vue'
 import PoiDetailDrawer, { type AnyPoiRecord } from '@/components/PoiDetailDrawer.vue'
 
 const entries = ref<KbGuideEntry[]>([])
+const loading = ref(false)
 const filterCity = ref('')
 const filterCategory = ref('')
 const page = ref(1)
@@ -57,10 +58,15 @@ const importError = ref('')
 
 async function load() {
   page.value = 1
-  entries.value = await adminApi.listKbEntries(
-    filterCity.value.trim() || undefined,
-    filterCategory.value || undefined
-  )
+  loading.value = true
+  try {
+    entries.value = await adminApi.listKbEntries(
+      filterCity.value.trim() || undefined,
+      filterCategory.value || undefined
+    )
+  } finally {
+    loading.value = false
+  }
 }
 
 async function importJson() {
@@ -107,15 +113,24 @@ onMounted(load)
       </div>
     </Card>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <Input v-model="filterCity" placeholder="城市编码 (如 CN-TYN)" class="w-48" />
-      <Select v-model="filterCategory" :options="categoryOptions" class="w-36" />
-      <Button variant="secondary" @click="load">
-        <Search class="h-4 w-4" />
-        <span>筛选</span>
-      </Button>
-    </div>
+    <a-card size="small">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <a-space wrap>
+          <Input v-model="filterCity" placeholder="城市编码（如 CN-TYN）" class="w-52" @keyup.enter="load" />
+          <Select v-model="filterCategory" :options="categoryOptions" class="w-36" />
+          <Button @click="load">
+            <Search class="h-4 w-4" />
+            <span>查询</span>
+          </Button>
+        </a-space>
+        <Button @click="showImport = !showImport">
+          <Upload class="h-4 w-4" />
+          <span>批量导入</span>
+        </Button>
+      </div>
+    </a-card>
 
+    <a-spin :spinning="loading">
     <Card class="overflow-hidden">
       <table class="w-full text-left text-sm">
         <thead class="border-b bg-muted/50 text-xs text-muted-foreground">
@@ -156,7 +171,7 @@ onMounted(load)
               </Button>
             </td>
           </tr>
-          <tr v-if="pagedEntries.length === 0">
+          <tr v-if="!loading && pagedEntries.length === 0">
             <td colspan="5" class="px-4 py-10 text-center text-sm text-muted-foreground">暂无数据</td>
           </tr>
         </tbody>
@@ -170,6 +185,7 @@ onMounted(load)
         @update:page-size="pageSize = $event"
       />
     </Card>
+    </a-spin>
 
     <PoiDetailDrawer v-model:open="drawerOpen" :poi="selectedEntry" />
   </div>

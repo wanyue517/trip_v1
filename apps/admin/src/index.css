@@ -33,7 +33,54 @@
   }
 }
 
-/* Preserve Ant Design button fills under Tailwind preflight */
+/* Preserve Ant Design button fills & icon vertical centering under Tailwind preflight */
+.ant-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px;
+}
+
+.ant-btn .anticon,
+.ant-btn svg {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
+  flex-shrink: 0;
+}
+
+.ant-btn > .anticon + span,
+.ant-btn > span + .anticon {
+  margin-inline-start: 0 !important;
+}
+
+.anticon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
+  line-height: 1 !important;
+}
+
+.anticon svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ant-tag {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px;
+  vertical-align: middle;
+}
+
+.ant-statistic-content-prefix {
+  display: inline-flex !important;
+  align-items: center !important;
+  vertical-align: middle;
+}
+
 .ant-btn-primary {
   background-color: #1677ff;
 }

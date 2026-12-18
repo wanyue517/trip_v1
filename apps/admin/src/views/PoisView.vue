@@ -553,6 +553,7 @@ onMounted(async () => {
       {{ error }}
     </div>
 
+    <a-spin :spinning="loading">
     <Card class="overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -649,6 +650,7 @@ onMounted(async () => {
         @update:page-size="pageSize = $event"
       />
     </Card>
+    </a-spin>
 
     <!-- Full POI Editor Drawer/Modal -->
     <div v-if="showEditor" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

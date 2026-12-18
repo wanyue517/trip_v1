@@ -27,6 +27,7 @@ function openHub(h: CityHubItem) {
 }
 
 const hubs = ref<CityHubItem[]>([])
+const loading = ref(false)
 const filterCity = ref('')
 const filterType = ref('')
 const page = ref(1)
@@ -84,10 +85,15 @@ const tierLabel: Record<string, string> = {
 
 async function load() {
   page.value = 1
-  hubs.value = await adminApi.listHubs(
-    filterCity.value.trim() || undefined,
-    filterType.value || undefined
-  )
+  loading.value = true
+  try {
+    hubs.value = await adminApi.listHubs(
+      filterCity.value.trim() || undefined,
+      filterType.value || undefined
+    )
+  } finally {
+    loading.value = false
+  }
 }
 
 function resetFilters() {
@@ -140,19 +146,28 @@ onMounted(load)
       </div>
     </Card>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <Input v-model="filterCity" placeholder="城市名 (如 西安)" class="w-44" />
-      <Select v-model="filterType" :options="hubTypeOptions" class="w-36" />
-      <Button variant="secondary" @click="load">
-        <Search class="h-4 w-4" />
-        <span>筛选</span>
-      </Button>
-      <Button variant="ghost" @click="resetFilters">
-        <RotateCcw class="h-3.5 w-3.5" />
-        <span>重置</span>
-      </Button>
-    </div>
+    <a-card size="small">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <a-space wrap>
+          <Input v-model="filterCity" placeholder="城市名（如 西安）" class="w-48" @keyup.enter="load" />
+          <Select v-model="filterType" :options="hubTypeOptions" class="w-36" />
+          <Button @click="load">
+            <Search class="h-4 w-4" />
+            <span>查询</span>
+          </Button>
+          <Button variant="outline" @click="resetFilters">
+            <RotateCcw class="h-4 w-4" />
+            <span>重置</span>
+          </Button>
+        </a-space>
+        <Button @click="showImport = !showImport">
+          <Upload class="h-4 w-4" />
+          <span>批量导入</span>
+        </Button>
+      </div>
+    </a-card>
 
+    <a-spin :spinning="loading">
     <Card class="overflow-hidden">
       <div class="overflow-x-auto">
       <table class="w-full text-left text-sm">
@@ -210,6 +225,7 @@ onMounted(load)
         @update:page-size="pageSize = $event"
       />
     </Card>
+    </a-spin>
 
     <Drawer
       v-model:open="hubDrawerOpen"

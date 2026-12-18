@@ -10,6 +10,7 @@ import Switch from '@/components/ui/Switch.vue'
 import Badge from '@/components/ui/Badge.vue'
 
 const banners = ref<HomeBanner[]>([])
+const loading = ref(false)
 const showCreate = ref(false)
 const saving = ref(false)
 const form = ref({
@@ -23,7 +24,12 @@ const form = ref({
 })
 
 async function load() {
-  banners.value = await adminApi.listBanners()
+  loading.value = true
+  try {
+    banners.value = await adminApi.listBanners()
+  } finally {
+    loading.value = false
+  }
 }
 
 async function create() {
@@ -114,6 +120,7 @@ onMounted(load)
       </div>
     </Card>
 
+    <a-spin :spinning="loading">
     <div class="grid gap-4 md:grid-cols-2">
       <Card v-for="b in banners" :key="b.id" class="overflow-hidden">
         <div
@@ -140,5 +147,6 @@ onMounted(load)
         </div>
       </Card>
     </div>
+    </a-spin>
   </div>
 </template>

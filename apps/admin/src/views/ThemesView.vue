@@ -9,6 +9,7 @@ import Badge from '@/components/ui/Badge.vue'
 
 const rows = ref<AdminThemeRow[]>([])
 const allCities = ref<CityProfileItem[]>([])
+const loading = ref(false)
 const showCreate = ref(false)
 const form = ref({
   themeCode: '',
@@ -25,9 +26,14 @@ const cityNameById = (id: number | string) =>
   allCities.value.find((c) => String(c.id) === String(id))?.cityName || String(id)
 
 async function load() {
-  const [t, c] = await Promise.all([adminApi.listThemes(), adminApi.listCities()])
-  rows.value = t
-  allCities.value = c
+  loading.value = true
+  try {
+    const [t, c] = await Promise.all([adminApi.listThemes(), adminApi.listCities()])
+    rows.value = t
+    allCities.value = c
+  } finally {
+    loading.value = false
+  }
 }
 
 function toggleCity(id: number | string) {
@@ -123,6 +129,7 @@ onMounted(load)
       </div>
     </Card>
 
+    <a-spin :spinning="loading">
     <div class="grid gap-4 md:grid-cols-2">
       <Card v-for="r in rows" :key="r.theme.id" class="p-4">
         <div class="flex items-start justify-between">
@@ -150,5 +157,6 @@ onMounted(load)
         </div>
       </Card>
     </div>
+    </a-spin>
   </div>
 </template>

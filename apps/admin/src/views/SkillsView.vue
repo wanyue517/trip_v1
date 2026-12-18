@@ -8,9 +8,15 @@ import Switch from '@/components/ui/Switch.vue'
 import Input from '@/components/ui/Input.vue'
 
 const skills = ref<SkillDescriptor[]>([])
+const loading = ref(false)
 
 async function load() {
-  skills.value = await adminApi.listSkills()
+  loading.value = true
+  try {
+    skills.value = await adminApi.listSkills()
+  } finally {
+    loading.value = false
+  }
 }
 
 async function toggle(skill: SkillDescriptor, enabled: boolean) {
@@ -32,6 +38,7 @@ onMounted(load)
   <div class="space-y-6">
     <h1 class="text-2xl font-semibold tracking-tight">AI 技能</h1>
 
+    <a-spin :spinning="loading">
     <Card class="overflow-hidden">
       <table class="w-full text-left text-sm">
         <thead class="border-b bg-muted/50 text-xs text-muted-foreground">
@@ -68,5 +75,6 @@ onMounted(load)
         </tbody>
       </table>
     </Card>
+    </a-spin>
   </div>
 </template>

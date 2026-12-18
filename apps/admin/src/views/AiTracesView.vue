@@ -116,6 +116,7 @@ onMounted(load)
       {{ error }}
     </div>
 
+    <a-spin :spinning="loading">
     <Card class="overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -168,6 +169,7 @@ onMounted(load)
         </table>
       </div>
     </Card>
+    </a-spin>
 
     <!-- Trace Detail Drawer -->
     <div v-if="activeTrace" class="fixed inset-0 z-50 flex justify-end bg-black/40">

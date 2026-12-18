@@ -24,7 +24,7 @@ const antType = computed<'primary' | 'default' | 'text'>(() => {
 })
 
 const antSize = computed<'small' | 'middle' | 'large'>(() => {
-  if (props.size === 'sm' || props.size === 'icon') return 'small'
+  if (props.size === 'icon') return 'small'
   if (props.size === 'lg') return 'large'
   return 'middle'
 })

@@ -146,14 +146,23 @@ public class AiIntentClassifier {
                 || text.contains("出路线") || text.contains("帮我定")
                 || text.contains("推荐几条") || text.contains("推荐路线") || text.contains("推荐条路线");
         boolean hasTripDuration = text.matches(".*[1-9一二两三四五六七八九十]\\s*(?:天|日游|日行程|晚).*");
-        boolean hasPlanModifyVerb = text.contains("不要飞机") || text.contains("不坐飞机") || text.contains("不要高铁")
+        boolean isBudgetQuestion = text.contains("多少") || text.contains("大概") || text.contains("一般")
+                || text.contains("吗") || text.contains("?") || text.contains("？");
+        boolean hasBudgetRefineVerb = !isBudgetQuestion && (
+                text.contains("预算再降") || text.contains("预算降") || text.contains("压低预算")
+                || text.contains("控制花费") || text.contains("控制预算") || text.contains("便宜点")
+                || text.contains("便宜一点") || text.contains("省钱点") || text.contains("省点钱")
+                || text.contains("预算改") || text.contains("改穷游"));
+        boolean hasPlanModifyVerb = hasBudgetRefineVerb
+                || text.contains("不要飞机") || text.contains("不坐飞机") || text.contains("不要高铁")
                 || text.contains("还是看看直飞") || text.contains("改坐") || text.contains("换个方向")
                 || text.contains("加一天") || text.contains("减一天") || text.contains("删掉")
                 || text.contains("不用返程") || text.contains("不返程") || text.contains("单程")
                 || text.contains("要返程") || text.contains("结束") || text.contains("终点")
                 || text.contains("选第") || text.contains("出发") && (text.contains("自驾") || hasTripDuration);
-        boolean isBudgetOrFeasibilityAsk = text.contains("花多少钱") || text.contains("预算") || text.contains("大概费用")
-                || text.contains("来得及吗") || text.contains("划算吗");
+        boolean isBudgetOrFeasibilityAsk = !hasBudgetRefineVerb
+                && (text.contains("花多少钱") || text.contains("预算") || text.contains("大概费用")
+                || text.contains("来得及吗") || text.contains("划算吗"));
         if (isBudgetOrFeasibilityAsk && !hasPlanningVerb) {
             return false;
         }
