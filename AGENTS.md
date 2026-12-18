@@ -31,3 +31,7 @@
 - Start all UI work from [the unified design pack](stitch_ui/qinglv-light-roaming-v2/README.md): read UI_STANDARD.md, DESIGN_TOKENS.json, LAYOUT_GUIDE.md, then the matching screen SVG and same-name Markdown. Use exact referenced illustration/icon files in assets/.
 - Preserve section order and required visual structures: curved CityRouteFlow, linked timelines, map slots, illustration placement, voice glow, fixed action bars. Do not silently reduce them to generic cards, text, or icons. Use native responsive UI and real business data. For missing data/assets, use documented equivalent fallback and explicitly record deviation.
 - For every UI PR, list screen ID, layout specification, mandatory elements verified, asset paths, screenshots at 360/390/430 and any unfinished items. Never label incomplete implementation as complete.
+
+## 6. Critical Pushback & Engineering Honesty (Mandatory Iron Rule)
+- **NEVER** blindly execute a user instruction if it introduces architectural flaws, brittle patch/regex workarounds, data/logic inconsistencies, performance/cost traps, or degraded UX.
+- Even when the user gives an explicit command, proactively **challenge and push back** based on actual codebase facts and engineering judgment: clearly state the concrete risk/flaw, propose a cleaner alternative, and wait for the user's decision before proceeding.
