@@ -57,12 +57,23 @@ public struct DatePickerWidget: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text(title.isEmpty ? "选择出行日期" : title)
-                .font(AppFont.cardTitle)
-                .foregroundStyle(inkPrimary)
+        VStack(alignment: .leading, spacing: 10) {
+            // Row 1: Crisp title + dynamic days pill
+            HStack(alignment: .center) {
+                Text(title.isEmpty ? "出行日期" : title)
+                    .font(AppFont.labelLg)
+                    .foregroundStyle(inkPrimary)
+                Spacer()
+                Text("共 \(computedDays) 天")
+                    .font(AppFont.captionBold)
+                    .foregroundStyle(brandDark)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(AppColor.primaryContainer)
+                    .clipShape(Capsule())
+            }
 
-            // Compact 4-Column Quick Duration Chips
+            // Row 2: Compact 4-Column Quick Duration Chips (34pt)
             HStack(spacing: 6) {
                 ForEach(quickTiles, id: \.days) { tile in
                     let active = computedDays == tile.days
@@ -71,18 +82,18 @@ public struct DatePickerWidget: View {
                             endDate = Calendar.current.date(byAdding: .day, value: max(0, tile.days - 1), to: startDate) ?? startDate
                         }
                     } label: {
-                        VStack(spacing: 2) {
+                        HStack(spacing: 3) {
                             Text("\(tile.days)天")
-                                .font(AppFont.labelMd)
-                                .foregroundStyle(active ? .white : inkPrimary)
+                                .font(AppFont.captionBold)
                             Text(tile.tag)
                                 .font(AppFont.micro)
-                                .foregroundStyle(active ? .white.opacity(0.88) : inkMuted)
+                                .opacity(active ? 0.9 : 0.7)
                         }
+                        .foregroundStyle(active ? .white : inkPrimary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
+                        .frame(height: 34)
                         .background(active ? brandDark : AppColor.bgSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(active ? .isSelected : [])
@@ -90,95 +101,54 @@ public struct DatePickerWidget: View {
                 }
             }
 
-            // Directly Tappable Start → End Span Box (tap to expand/collapse calendar pickers, no redundant button)
-            Button {
-                if !isSubmitted {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showCalendarPickers.toggle()
-                    }
-                }
-            } label: {
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Self.cnDateFormatter.string(from: startDate))
-                            .font(AppFont.cardTitle)
-                            .foregroundStyle(inkPrimary)
-                            .monospacedDigit()
-                        Text(Self.weekdayFormatter.string(from: startDate))
-                            .font(AppFont.micro)
-                            .foregroundStyle(inkMuted)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 4) {
-                        Text("\(computedDays)天")
-                            .font(AppFont.captionBold)
-                            .foregroundStyle(brandDark)
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(brandDark)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(AppColor.primaryContainer)
-                    .clipShape(Capsule())
-
-                    Spacer(minLength: 4)
-
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(Self.cnDateFormatter.string(from: endDate))
-                            .font(AppFont.cardTitle)
-                            .foregroundStyle(inkPrimary)
-                            .monospacedDigit()
-                        Text(Self.weekdayFormatter.string(from: endDate))
-                            .font(AppFont.micro)
-                            .foregroundStyle(inkMuted)
-                    }
-
-                    Image(systemName: showCalendarPickers ? "chevron.up" : "calendar")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(brandDark)
-                        .padding(.leading, 4)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(AppColor.bgSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(isSubmitted)
-
-            if showCalendarPickers && !isSubmitted {
-                VStack(spacing: 8) {
-                    HStack {
-                        Text("出发")
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(inkMuted)
-                        Spacer()
-                        DatePicker("", selection: $startDate, in: Date()..., displayedComponents: .date)
-                            .labelsHidden()
-                            .onChange(of: startDate) { _, newStart in
-                                if endDate < newStart {
-                                    endDate = Calendar.current.date(byAdding: .day, value: 4, to: newStart) ?? newStart
-                                }
+            // Row 3: Directly Embedded Native Compact DatePickers (Zero secondary expand panel!)
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("出发")
+                        .font(AppFont.micro)
+                        .foregroundStyle(inkMuted)
+                        .padding(.leading, 2)
+                    DatePicker("", selection: $startDate, in: Date()..., displayedComponents: .date)
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .environment(\.locale, Locale(identifier: "zh_CN"))
+                        .tint(brandDark)
+                        .disabled(isSubmitted)
+                        .onChange(of: startDate) { _, newStart in
+                            if endDate < newStart {
+                                endDate = Calendar.current.date(byAdding: .day, value: 4, to: newStart) ?? newStart
                             }
-                    }
-                    Divider().background(AppColor.borderSubtle)
-                    HStack {
-                        Text("返程")
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(inkMuted)
-                        Spacer()
-                        DatePicker("", selection: $endDate, in: startDate..., displayedComponents: .date)
-                            .labelsHidden()
-                    }
+                        }
                 }
-                .padding(10)
-                .background(AppColor.bgPage)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
 
+                Spacer(minLength: 2)
+
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(brandDark.opacity(0.75))
+                    .padding(.top, 12)
+
+                Spacer(minLength: 2)
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("返程")
+                        .font(AppFont.micro)
+                        .foregroundStyle(inkMuted)
+                        .padding(.trailing, 2)
+                    DatePicker("", selection: $endDate, in: startDate..., displayedComponents: .date)
+                        .labelsHidden()
+                        .datePickerStyle(.compact)
+                        .environment(\.locale, Locale(identifier: "zh_CN"))
+                        .tint(brandDark)
+                        .disabled(isSubmitted)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(AppColor.bgSoft)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            // Row 4: Single Compact Action Bar
             if isSubmitted {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
@@ -200,10 +170,10 @@ public struct DatePickerWidget: View {
                         Text("日期待定")
                             .font(AppFont.labelMd)
                             .foregroundStyle(inkMuted)
-                            .frame(height: 40)
+                            .frame(height: 38)
                             .padding(.horizontal, 14)
                             .background(AppColor.bgSoft)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     }
                     .buttonStyle(.plain)
 
@@ -221,9 +191,9 @@ public struct DatePickerWidget: View {
                             .font(AppFont.labelLg)
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 40)
+                            .frame(height: 38)
                             .background(AppColor.primaryGradient)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }

@@ -346,9 +346,16 @@ public struct AIChatView: View {
                 if case .errorStatus = block.content { return true }
                 return false
             }
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(msg.blocks) { block in
-                    renderBlock(block)
+            let hasFullWidthCanvasCard = msg.blocks.contains { block in
+                switch block.content {
+                case .planCandidateList, .regionRecommendList: return true
+                default: return false
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(msg.blocks.enumerated()), id: \.element.id) { idx, block in
+                    let prevBlock = idx > 0 ? msg.blocks[idx - 1] : nil
+                    renderBlock(block, previousBlock: prevBlock, hasFullWidthCanvas: hasFullWidthCanvasCard)
                 }
 
                 if isLatestAssistant && !hasErrorBlock && vm.canRetryLastTurn {
@@ -363,12 +370,13 @@ public struct AIChatView: View {
                         }
                         .foregroundStyle(inkMuted)
                         .padding(.horizontal, 12)
-                        .frame(minHeight: 36)
+                        .frame(minHeight: 34)
                         .background(AppColor.surfaceCard)
                         .clipShape(Capsule())
                         .shadow(color: AppColor.shadowCard, radius: 6, x: 0, y: 2)
                     }
                     .buttonStyle(.plain)
+                    .padding(.leading, hasFullWidthCanvasCard ? 0 : 42)
                 }
             }
         }
@@ -411,7 +419,7 @@ public struct AIChatView: View {
     }
 
     @ViewBuilder
-    private func renderBlock(_ block: AgentBlockItem) -> some View {
+    private func renderBlock(_ block: AgentBlockItem, previousBlock: AgentBlockItem? = nil, hasFullWidthCanvas: Bool = false) -> some View {
         switch block.content {
         case .text(let text):
             HStack(alignment: .top, spacing: 10) {
@@ -439,52 +447,56 @@ public struct AIChatView: View {
             let secondaryParts = chips.filter { !($0.key.contains("route") || $0.key.contains("city") || $0.label.contains("→")) }.map(\.label)
             let secondaryLine = secondaryParts.isEmpty ? badge : secondaryParts.joined(separator: " · ")
 
-            AppCard(padding: 14, cornerRadius: AppRadius.xl, style: .standard) {
-                HStack(spacing: 12) {
-                    AppIconTile(
-                        systemName: "suitcase.fill",
-                        tint: AppColor.primary,
-                        background: AppColor.primaryContainer,
-                        size: 44,
-                        cornerRadius: 13
-                    )
+            // Compact Canvas-Lane condition bar (aligned cleanly with full-width decision cards)
+            HStack(spacing: 10) {
+                Image(systemName: "suitcase.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppColor.primary)
+                    .frame(width: 28, height: 28)
+                    .background(AppColor.primaryContainer)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(primaryLine)
-                            .font(AppFont.cardTitle)
-                            .foregroundStyle(inkPrimary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(primaryLine)
+                        .font(AppFont.labelMd)
+                        .foregroundStyle(inkPrimary)
+                        .lineLimit(1)
+                    if !secondaryLine.isEmpty {
+                        Text(secondaryLine)
+                            .font(AppFont.micro)
+                            .foregroundStyle(inkMuted)
                             .lineLimit(1)
-                        if !secondaryLine.isEmpty {
-                            Text(secondaryLine)
-                                .font(AppFont.bodySm)
-                                .foregroundStyle(inkMuted)
-                                .lineLimit(1)
-                        }
                     }
-
-                    Spacer(minLength: 4)
-
-                    Rectangle()
-                        .fill(AppColor.borderSubtle.opacity(0.65))
-                        .frame(width: 1, height: 30)
-
-                    Button {
-                        showConditionEditSheet = true
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: "slider.horizontal.3")
-                                .font(AppFont.labelLg)
-                            Text("调整")
-                                .font(AppFont.captionBold)
-                        }
-                        .foregroundStyle(AppColor.primary)
-                        .padding(.horizontal, 8)
-                    }
-                    .buttonStyle(.plain)
                 }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    showConditionEditSheet = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("调整")
+                            .font(AppFont.captionBold)
+                    }
+                    .foregroundStyle(AppColor.primary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(AppColor.primaryContainer)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.leading, 42)
-            .padding(.trailing, 24)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(AppColor.surfaceCard)
+            .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                    .stroke(AppColor.borderSubtle, lineWidth: 1)
+            )
+            .shadow(color: AppColor.shadowCard, radius: 6, x: 0, y: 2)
 
         case .locationPicker(let field, let title, let subtitle, let multiSelect, let allowLoc, let cities):
             LocationPickerWidget(
@@ -498,7 +510,7 @@ public struct AIChatView: View {
                 Task { await vm.submitWidgetResponse(payload, displayText: display) }
             }
             .padding(.leading, 42)
-            .padding(.trailing, 24)
+            .padding(.trailing, 16)
 
         case .datePicker(let field, let title, let subtitle, _, let presets):
             DatePickerWidget(
@@ -510,7 +522,7 @@ public struct AIChatView: View {
                 Task { await vm.submitWidgetResponse(payload, displayText: display) }
             }
             .padding(.leading, 42)
-            .padding(.trailing, 24)
+            .padding(.trailing, 16)
 
         case .planningProgress(_, let stage, let message, let stages):
             AiGeneratingWorkflowCard(currentStage: stage, message: message, stages: stages)
@@ -571,16 +583,26 @@ public struct AIChatView: View {
             }
 
         case .followupSuggestions(let suggestions):
+            let alignFullWidth: Bool = {
+                if hasFullWidthCanvas { return true }
+                if let prev = previousBlock {
+                    switch prev.content {
+                    case .planCandidateList, .regionRecommendList: return true
+                    default: return false
+                    }
+                }
+                return false
+            }()
             followupSuggestionsView(suggestions)
-                .padding(.leading, 42)
-                .padding(.trailing, 24)
+                .padding(.leading, alignFullWidth ? 0 : 42)
+                .padding(.trailing, alignFullWidth ? 0 : 16)
 
         case .errorStatus(let icon, let title, let subtitle, let canRetry):
             AiErrorStatusCard(icon: icon, title: title, subtitle: subtitle, canRetry: canRetry) {
                 Task { await vm.retryLastTurn() }
             }
             .padding(.leading, 42)
-            .padding(.trailing, 24)
+            .padding(.trailing, 16)
         }
     }
 
