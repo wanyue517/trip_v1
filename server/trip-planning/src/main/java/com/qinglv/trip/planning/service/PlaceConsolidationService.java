@@ -102,8 +102,9 @@ public class PlaceConsolidationService {
             String token = raw.trim();
             Optional<GroundedMention> grounded = groundMention(token);
             if (grounded.isEmpty()) {
-                // Skip bare province names (e.g. "山西") or noise
-                if (cityMasterService.findEnabledByProvince(token).size() >= 2) {
+                // Skip macro-region / bare province names (e.g. "东北", "山西") or noise
+                if (Set.of("东北", "西北", "西南", "华东", "华南", "华北", "华中", "中国", "国内").contains(token)
+                        || cityMasterService.findEnabledByProvince(token).size() >= 2) {
                     continue;
                 }
                 if (!token.equals(normOrigin) && !excluded.contains(normalizeCity(token))) {
@@ -202,7 +203,12 @@ public class PlaceConsolidationService {
     }
 
     private Optional<GroundedMention> groundMention(String token) {
-        // 1. Check SCENIC_ANCHOR or CITY via EntityGroundingService
+        String cleanKw = token.replaceAll("[\\(（][^\\)）]*[\\)）]", "").trim();
+        if (Set.of("东北", "西北", "西南", "华东", "华南", "华北", "华中", "中国", "国内").contains(cleanKw)
+                || (token.equals(cleanKw) && cityMasterService.findEnabledByProvince(cleanKw).size() >= 2)) {
+            return Optional.empty();
+        }
+        // 1. Check exact CITY or SCENIC_ANCHOR via EntityGroundingService
         Optional<EntityGroundingService.GroundedStop> stopOpt = entityGroundingService.groundStop(token);
         if (stopOpt.isPresent()) {
             EntityGroundingService.GroundedStop gs = stopOpt.get();
@@ -217,36 +223,38 @@ public class PlaceConsolidationService {
         }
 
         // 2. Check regular POIs in kb_city_guide_entry (9,388 POIs, e.g. 华严寺, 善化寺, 大同古城墙, 山西博物院)
-        String cleanKw = token.replaceAll("[\\(（][^\\)）]*[\\)）]", "").trim();
         if (cleanKw.length() >= 2) {
             List<CityPoiHeatMapper.PoiSearchRow> hits = cityPoiHeatMapper.searchEnabledPoisByKeyword(cleanKw, 3);
-            if (!hits.isEmpty()) {
-                CityPoiHeatMapper.PoiSearchRow best = hits.get(0);
-                if (best.getCityName() != null && !best.getCityName().isBlank()) {
-                    String parent = normalizeCity(best.getCityName());
-                    boolean isAnchor = Boolean.TRUE.equals(best.getIsRouteAnchor());
-                    String shortName = (best.getAnchorName() != null && !best.getAnchorName().isBlank())
-                            ? best.getAnchorName().trim() : best.getTitle().trim();
-                    String display = isAnchor
-                            ? (shortName.contains(parent) ? shortName : shortName + "(" + parent + ")")
-                            : parent;
-                    Double lat = best.getLatitude();
-                    Double lng = best.getLongitude();
-                    if (lat == null || lng == null) {
-                        Optional<KbCityProfile> prof = cityMasterService.findByName(parent);
-                        lat = prof.map(KbCityProfile::getLatitude).orElse(null);
-                        lng = prof.map(KbCityProfile::getLongitude).orElse(null);
-                    }
-                    return Optional.of(new GroundedMention(
-                            token,
-                            isAnchor ? "SCENIC_ANCHOR" : "POI",
-                            display,
-                            shortName,
-                            parent,
-                            lat,
-                            lng,
-                            isAnchor ? 180 : 120));
+            for (CityPoiHeatMapper.PoiSearchRow best : hits) {
+                if (best.getCityName() == null || best.getCityName().isBlank()) continue;
+                String title = best.getTitle() == null ? "" : best.getTitle().trim();
+                String aName = best.getAnchorName() == null ? "" : best.getAnchorName().trim();
+                boolean meaningfulMatch = cleanKw.equals(title) || cleanKw.equals(aName)
+                        || title.startsWith(cleanKw) || (!aName.isBlank() && aName.startsWith(cleanKw))
+                        || (cleanKw.length() >= 3 && (title.contains(cleanKw) || cleanKw.contains(title)));
+                if (!meaningfulMatch) continue;
+                String parent = normalizeCity(best.getCityName());
+                boolean isAnchor = Boolean.TRUE.equals(best.getIsRouteAnchor());
+                String shortName = !aName.isBlank() ? aName : title;
+                String display = isAnchor
+                        ? (shortName.contains(parent) ? shortName : shortName + "(" + parent + ")")
+                        : parent;
+                Double lat = best.getLatitude();
+                Double lng = best.getLongitude();
+                if (lat == null || lng == null) {
+                    Optional<KbCityProfile> prof = cityMasterService.findByName(parent);
+                    lat = prof.map(KbCityProfile::getLatitude).orElse(null);
+                    lng = prof.map(KbCityProfile::getLongitude).orElse(null);
                 }
+                return Optional.of(new GroundedMention(
+                        token,
+                        isAnchor ? "SCENIC_ANCHOR" : "POI",
+                        display,
+                        shortName,
+                        parent,
+                        lat,
+                        lng,
+                        isAnchor ? 180 : 120));
             }
         }
         return Optional.empty();

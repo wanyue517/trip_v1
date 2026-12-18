@@ -54,8 +54,9 @@ public class IntentParseService {
             字段规范：
             {
               "origin": "出发城市名或null",
-              "rawPlaces": ["用户想去的全部城市、景区锚点或具体景点名列表（结合最近对话消解'这几个/上面那些'等指代）"],
+              "rawPlaces": ["仅放用户明确点名要去、或明确用'这几个/上面那些/就去它'指代确认的城市或景点名"],
               "mustVisit": ["同 rawPlaces，保留兼容"],
+              "replacePlaces": false,
               "excluded": ["明确排除不去的城市或景点名列表"],
               "startDate": "YYYY-MM-DD或null",
               "endDate": "YYYY-MM-DD或null",
@@ -68,7 +69,12 @@ public class IntentParseService {
               "pace": "RELAXED|MODERATE|INTENSIVE",
               "interests": ["兴趣标签"]
             }
-            规则：1) 保留历史有效条件，不要覆盖用户之前说过的约束；2) 若用户说"这几个都加进去/把上面推荐的加上"，必须结合最近对话中助手刚推荐的景点或城市名，把它们全部填入 rawPlaces；3) 明确否定的城市必须放入 excluded 且不能出现在 rawPlaces/mustVisit；4) 未明确提及是否返程时 returnMode 填 null；5) 不要编造用户未提及的出发地或具体日期。
+            规则：
+            1) 严禁把助手之前随口推荐、但用户尚未明确选定的城市或景点擅自填入 rawPlaces/mustVisit！若用户只是表达宽泛偏好（如"我最近想去玩滑雪"、"东北有滑雪的地方吗"），只更新 interests，rawPlaces 保持空或原值，不要填入大区名（如"东北/西北"）或助手举例的城市；
+            2) 仅当用户明确说"这几个都加进去/把上面推荐的加上/就去那几个"等指代词时，才结合最近对话把助手刚推荐的具体景点/城市名加入 rawPlaces；
+            3) 若用户从之前的方向切换或最终拍板新目的地（如"哈尔滨跟大连吧"、"换去山西"），设 replacePlaces=true 且 rawPlaces 只放新选定的城市/景点；
+            4) 明确否定的城市必须放入 excluded 且不能出现在 rawPlaces/mustVisit；
+            5) 未明确提及是否返程时 returnMode 填 null；不要编造用户未提及的出发地或具体日期。
             """;
 
     private final MapGateway mapGateway;
@@ -381,9 +387,15 @@ public class IntentParseService {
                 intent.setExcluded(new ArrayList<>(excluded));
             }
             if (node.path("rawPlaces").isArray() || node.path("mustVisit").isArray()) {
-                Set<String> rawMerged = new LinkedHashSet<>(intent.getRawPlaces() == null ? List.of() : intent.getRawPlaces());
-                if (intent.getMustVisit() != null) {
-                    rawMerged.addAll(intent.getMustVisit());
+                boolean replacePlaces = node.path("replacePlaces").asBoolean(false);
+                Set<String> rawMerged = new LinkedHashSet<>();
+                if (!replacePlaces) {
+                    if (intent.getRawPlaces() != null) {
+                        rawMerged.addAll(intent.getRawPlaces());
+                    }
+                    if (intent.getMustVisit() != null) {
+                        rawMerged.addAll(intent.getMustVisit());
+                    }
                 }
                 if (node.path("rawPlaces").isArray()) {
                     for (JsonNode item : node.path("rawPlaces")) {
@@ -404,6 +416,9 @@ public class IntentParseService {
                 rawMerged.removeAll(intent.getExcluded());
                 intent.setRawPlaces(new ArrayList<>(rawMerged));
                 intent.setMustVisit(new ArrayList<>(rawMerged));
+                if (replacePlaces) {
+                    intent.setCityPinnedPois(new java.util.LinkedHashMap<>());
+                }
             }
             if (node.hasNonNull("startDate") && !node.path("startDate").asText().isBlank()) {
                 intent.setStartDate(node.path("startDate").asText().trim());

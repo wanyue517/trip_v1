@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -71,10 +72,36 @@ public class EntityGroundingService {
             bracketHint = m.group(2).trim();
         }
 
-        // 1. Check independent SCENIC_ANCHOR first (e.g. 华山, 拉卜楞寺, 郎木寺, 若尔盖, 九寨沟, 稻城亚丁)
+        // 0. Reject macro-region or bare province names — they are discovery scopes, NEVER a single stop
+        if (Set.of("东北", "西北", "西南", "华东", "华南", "华北", "华中", "中国", "国内").contains(coreName)
+                || (bracketHint == null && cityMasterService.findEnabledByProvince(coreName).size() >= 2)) {
+            return Optional.empty();
+        }
+
+        // 1. Exact prefecture-level CITY match FIRST (when no bracket hint) so "大连" NEVER gets hijacked by "五大连池风景区"!
+        if (bracketHint == null) {
+            Optional<KbCityProfile> exactCity = cityMasterService.findByName(coreName);
+            if (exactCity.isPresent()) {
+                KbCityProfile c = exactCity.get();
+                if (c.getLatitude() != null && c.getLongitude() != null) {
+                    return Optional.of(new GroundedStop(
+                            "CITY",
+                            c.getCityName(),
+                            c.getCityName(),
+                            c.getCityName(),
+                            c.getId(),
+                            c.getProvince() != null ? c.getProvince() : "中国",
+                            c.getLatitude(),
+                            c.getLongitude()
+                    ));
+                }
+            }
+        }
+
+        // 2. Check independent SCENIC_ANCHOR (e.g. 华山, 拉卜楞寺, 郎木寺, 若尔盖, 九寨沟, 稻城亚丁, 小西天, 悬空寺)
         if (coreName.length() >= 2) {
             CityPoiHeatMapper.ScenicAnchorRow anchor = cityPoiHeatMapper.findRouteAnchorByKeyword(coreName);
-            if (anchor != null && anchor.getCityName() != null) {
+            if (anchor != null && anchor.getCityName() != null && isValidAnchorMatch(coreName, anchor)) {
                 Optional<KbCityProfile> parentProfile = cityMasterService.findByName(anchor.getCityName());
                 double lat = anchor.getLatitude() != null
                         ? anchor.getLatitude()
@@ -103,7 +130,7 @@ public class EntityGroundingService {
             }
         }
 
-        // 2. Fallback to prefecture-level CITY grounding
+        // 3. Fallback to prefecture-level CITY grounding (handles aliases / city suffixes / bracketHint)
         Optional<GroundedCity> cityOpt = ground(coreName);
         if (cityOpt.isEmpty() && bracketHint != null) {
             cityOpt = ground(bracketHint);
@@ -118,6 +145,22 @@ public class EntityGroundingService {
                 c.latitude(),
                 c.longitude()
         ));
+    }
+
+    private boolean isValidAnchorMatch(String coreName, CityPoiHeatMapper.ScenicAnchorRow anchor) {
+        String aName = anchor.getAnchorName() == null ? "" : anchor.getAnchorName().trim();
+        String title = anchor.getTitle() == null ? "" : anchor.getTitle().trim();
+        if (coreName.equals(aName) || coreName.equals(title)) {
+            return true;
+        }
+        if (!aName.isBlank() && (aName.startsWith(coreName) || coreName.contains(aName))) {
+            return true;
+        }
+        if (!title.isBlank() && (title.startsWith(coreName) || coreName.contains(title))) {
+            return true;
+        }
+        // Prevent 2-char generic words (e.g. "东北", "大连") from matching unrelated long scenic names
+        return coreName.length() >= 3 && !aName.isBlank() && coreName.length() * 2 >= aName.length();
     }
 
     public Optional<GroundedCity> ground(String rawToken) {
