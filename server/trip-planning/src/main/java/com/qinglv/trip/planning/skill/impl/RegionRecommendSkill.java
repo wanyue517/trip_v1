@@ -11,6 +11,7 @@ import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.service.CityMasterService;
 import com.qinglv.trip.planning.service.CityTagDiscoveryService;
 import com.qinglv.trip.planning.service.ClassicRouteService;
+import com.qinglv.trip.planning.service.DiscoverySpecService;
 import com.qinglv.trip.planning.skill.AgentSkill;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -53,6 +54,7 @@ public class RegionRecommendSkill implements AgentSkill {
     private final CityMasterService cityMasterService;
     private final CityTagDiscoveryService cityTagDiscoveryService;
     private final ClassicRouteService classicRouteService;
+    private final DiscoverySpecService discoverySpecService;
     private final CityPoiHeatMapper cityPoiHeatMapper;
     private final EntityGroundingService entityGroundingService;
 
@@ -118,8 +120,25 @@ public class RegionRecommendSkill implements AgentSkill {
         List<KbCityProfile> geoCities = resolveGeoCities(region, queryText);
         List<KbCityProfile> filteredGeoCities = filterCities(geoCities, normOrigin, excludedCities);
 
+        // 1.5. Multi-Table Structured DiscoverySpec Intersection (weather ∩ budget ∩ transit radius ∩ tags ∩ advisories)
+        DiscoverySpecService.DiscoverySpec discoverySpec = discoverySpecService.extractSpec(
+                queryText, context.getMergedIntent(), normOrigin, days);
+        Map<Long, String> cityFactBadges = Map.of();
+        List<KbCityProfile> specFilteredPool = null;
+        if (discoverySpec.hasCrossTableConstraints()) {
+            List<KbCityProfile> basePool = !filteredGeoCities.isEmpty()
+                    ? filteredGeoCities
+                    : filterCities(cityMasterService.listAllEnabled(), normOrigin, excludedCities);
+            DiscoverySpecService.DiscoveryFilterResult filterRes = discoverySpecService.filterAndExplain(discoverySpec, basePool);
+            if (filterRes.conflictDetected()) {
+                return buildDiscoveryConflictResult(filterRes);
+            }
+            specFilteredPool = filterRes.matchedCities();
+            cityFactBadges = filterRes.cityFactBadges();
+        }
+
         // 2. Spatial ∩ Feature Constraint Intersection Gate (e.g. "山西看大熊猫", "三亚滑雪")
-        if (!isGenericOpenRequest && !geoCities.isEmpty()) {
+        if (!isGenericOpenRequest && !geoCities.isEmpty() && specFilteredPool == null) {
             Optional<SkillResult> conflictResult = evaluateFeatureConflict(
                     region, queryText, context, geoCities, filteredGeoCities,
                     normOrigin, excludedCities, mustVisitStops, seenSignatures, days, topAnchorByCityId);
@@ -132,8 +151,8 @@ public class RegionRecommendSkill implements AgentSkill {
         List<Map<String, Object>> combos = new ArrayList<>();
         Set<String> localSigs = new LinkedHashSet<>();
 
-        // Track A: Classic Route Catalog (always check when not generic open request)
-        if (!isGenericOpenRequest) {
+        // Track A: Classic Route Catalog (skip if strict cross-table weather/budget/radius constraints are active)
+        if (!isGenericOpenRequest && specFilteredPool == null) {
             String modeFilter = isSelfDrive ? "DRIVE" : null;
             List<KbClassicRoute> classicRoutes = classicRouteService.findMatchingRoutes(
                     origin, region + " " + queryText, modeFilter, 6);
@@ -152,8 +171,9 @@ public class RegionRecommendSkill implements AgentSkill {
         }
 
         // Track B: Grounded Dual-Level Pool (CITY + SCENIC_ANCHOR)
-        List<KbCityProfile> candidatePool = buildCandidatePool(
-                region, queryText, filteredGeoCities, normOrigin, excludedCities, days, isSelfDrive, isGenericOpenRequest);
+        List<KbCityProfile> candidatePool = specFilteredPool != null
+                ? specFilteredPool
+                : buildCandidatePool(region, queryText, filteredGeoCities, normOrigin, excludedCities, days, isSelfDrive, isGenericOpenRequest);
 
         if (combos.size() < 3 && !candidatePool.isEmpty()) {
             // B1. Grounded AI Live Composition over DB Top-18 Dual-Level Nodes
@@ -195,8 +215,15 @@ public class RegionRecommendSkill implements AgentSkill {
             return buildHonestEmptyResult(region, origin, days, isSelfDrive, excludedCities, mustVisitStops, !seenSignatures.isEmpty());
         }
 
-        String text = buildResponseText(region, origin, days, isSelfDrive, isGenericOpenRequest,
-                combos.size(), excludedCities, mustVisitStops, context.isRecommendRefinementRequested());
+        // Enrich combo reasons with real DB weather/cost/transit badges when DiscoverySpec filtered them
+        if (!cityFactBadges.isEmpty()) {
+            enrichCombosWithFactBadges(combos, candidatePool, cityFactBadges);
+        }
+
+        String text = specFilteredPool != null
+                ? buildSpecResponseText(discoverySpec, combos.size())
+                : buildResponseText(region, origin, days, isSelfDrive, isGenericOpenRequest,
+                        combos.size(), excludedCities, mustVisitStops, context.isRecommendRefinementRequested());
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("region", region);
@@ -974,5 +1001,70 @@ public class RegionRecommendSkill implements AgentSkill {
                 + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
                 * Math.sin(dLng / 2) * Math.sin(dLng / 2);
         return 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    private SkillResult buildDiscoveryConflictResult(DiscoverySpecService.DiscoveryFilterResult filterRes) {
+        String text = filterRes.conflictReason();
+        List<AgentBlock> blocks = new ArrayList<>();
+        blocks.add(AgentBlock.builder()
+                .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
+                .blockType("TEXT")
+                .payload(Map.of("text", text))
+                .build());
+        if (filterRes.relaxationSuggestions() != null && !filterRes.relaxationSuggestions().isEmpty()) {
+            blocks.add(AgentBlock.builder()
+                    .blockId("blk_" + UUID.randomUUID().toString().substring(0, 8))
+                    .blockType("FOLLOWUP_SUGGESTIONS")
+                    .payload(Map.of("suggestions", filterRes.relaxationSuggestions()))
+                    .build());
+        }
+        return SkillResult.builder().blocks(blocks).summaryText(text).build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void enrichCombosWithFactBadges(List<Map<String, Object>> combos,
+                                            List<KbCityProfile> pool,
+                                            Map<Long, String> cityFactBadges) {
+        Map<String, Long> nameToId = new HashMap<>();
+        for (KbCityProfile c : pool) {
+            if (c.getCityName() != null && c.getId() != null) {
+                nameToId.put(c.getCityName(), c.getId());
+            }
+        }
+        for (Map<String, Object> combo : combos) {
+            Object citiesObj = combo.get("cities");
+            if (!(citiesObj instanceof List<?> cityList)) continue;
+            List<String> badgeParts = new ArrayList<>();
+            for (Object item : cityList) {
+                String stop = String.valueOf(item);
+                String parent = extractParentFromStop(stop);
+                Long cid = nameToId.get(parent);
+                if (cid != null && cityFactBadges.containsKey(cid)) {
+                    badgeParts.add(parent + "（" + cityFactBadges.get(cid) + "）");
+                    if (badgeParts.size() >= 2) break;
+                }
+            }
+            if (!badgeParts.isEmpty()) {
+                String oldReason = combo.get("reason") != null ? String.valueOf(combo.get("reason")) : "";
+                String joined = String.join("；", badgeParts);
+                combo.put("reason", oldReason.isBlank() ? joined : (joined + " · " + oldReason));
+            }
+        }
+    }
+
+    private String extractParentFromStop(String stop) {
+        if (stop == null) return "";
+        int lp = stop.indexOf('(');
+        int rp = stop.lastIndexOf(')');
+        if (lp > 0 && rp > lp) {
+            return stop.substring(lp + 1, rp).trim();
+        }
+        return normalizeCity(stop);
+    }
+
+    private String buildSpecResponseText(DiscoverySpecService.DiscoverySpec spec, int count) {
+        List<String> labels = spec.activeConstraintLabels();
+        String cond = labels.isEmpty() ? "你的条件" : "「" + String.join(" · ", labels) + "」";
+        return String.format("已按 %s 从全国城市中为你筛出 %d 条顺路路线方案，点选任一方向即可生成完整交通与日程：", cond, count);
     }
 }

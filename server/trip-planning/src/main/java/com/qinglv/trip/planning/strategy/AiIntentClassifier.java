@@ -116,9 +116,8 @@ public class AiIntentClassifier {
         // Hard Commitment Gate for pure L1 Knowledge Consultation (OUTBOUND / TRANSPORT / BUDGET / PLAN_COMPARE always QA;
         // WEATHER / TRENDING / POI_FACT / REGION_CITIES / CITY_ATTR are QA whenever user did NOT express planning commitment)
         if (detectedDomain == QueryDomain.OUTBOUND
-                || detectedDomain == QueryDomain.TRANSPORT
-                || detectedDomain == QueryDomain.BUDGET
-                || detectedDomain == QueryDomain.PLAN_COMPARE) {
+                || detectedDomain == QueryDomain.PLAN_COMPARE
+                || (!hasCommitment && (detectedDomain == QueryDomain.TRANSPORT || detectedDomain == QueryDomain.BUDGET))) {
             return IntentClassification.qa(detectedDomain, 0.96);
         }
         if (!hasCommitment && detectedDomain != null) {
@@ -144,7 +143,8 @@ public class AiIntentClassifier {
         boolean hasPlanningVerb = text.contains("规划") || text.contains("排一下") || text.contains("排个")
                 || text.contains("安排行程") || text.contains("安排路线") || text.contains("生成方案")
                 || text.contains("帮我排") || text.contains("做攻略") || text.contains("出个方案")
-                || text.contains("出路线") || text.contains("帮我定");
+                || text.contains("出路线") || text.contains("帮我定")
+                || text.contains("推荐几条") || text.contains("推荐路线") || text.contains("推荐条路线");
         boolean hasTripDuration = text.matches(".*[1-9一二两三四五六七八九十]\\s*(?:天|日游|日行程|晚).*");
         boolean hasPlanModifyVerb = text.contains("不要飞机") || text.contains("不坐飞机") || text.contains("不要高铁")
                 || text.contains("还是看看直飞") || text.contains("改坐") || text.contains("换个方向")
