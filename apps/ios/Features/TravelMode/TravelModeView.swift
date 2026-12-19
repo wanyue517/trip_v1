@@ -86,12 +86,6 @@ public struct TravelModeView: View {
                         Marker(stop.displayName, coordinate: CLLocationCoordinate2D(
                             latitude: stop.latitude, longitude: stop.longitude
                         )).tint(AppColor.primary)
-                        if let hotel = defaultHotelForCurrentCity,
-                           let lat = hotel.latitude, let lng = hotel.longitude {
-                            Marker(hotel.hotelName, systemImage: "bed.double.fill",
-                                   coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng))
-                                .tint(AppColor.secondary)
-                        }
                     }
                     .id(stop.nodeKey)
                     .frame(height: 184)
@@ -146,9 +140,8 @@ public struct TravelModeView: View {
                     }
                 }
 
-                // 3. Multi-Hotel Memory & Default Navigation Card
+                // 3. City Spot Navigation
                 if let stop = currentStop {
-                    hotelNavigationCard(for: stop)
                     cityAttractionNavSection(for: stop)
                 }
             }
@@ -514,11 +507,35 @@ public struct TravelModeView: View {
         )
     }
 
-    // MARK: - 3. City Route Attraction Navigation
+    // MARK: - 3. City Route Attraction & Transit Navigation (Grouped)
+    private func isTransitOrHotelItem(_ item: PlanItem) -> Bool {
+        let upperType = item.type.uppercased()
+        let upperPoi = (item.poiType ?? "").uppercased()
+        if upperType == "HOTEL" || upperPoi == "ANCHOR" {
+            return true
+        }
+        let prefixes = ["抵达 ", "前往 ", "入住 ", "退房出发", "出发 ·", "返回 "]
+        return prefixes.contains { item.title.hasPrefix($0) }
+    }
+
+    private func deduplicatedNavItems(_ items: [PlanItem]) -> [PlanItem] {
+        var seen = Set<String>()
+        var result: [PlanItem] = []
+        for item in items {
+            let key = item.type.uppercased() == "HOTEL"
+                ? (item.placeRef?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? item.placeRef! : item.title)
+                : item.title
+            if seen.insert(key).inserted {
+                result.append(item)
+            }
+        }
+        return result
+    }
+
     private func cityAttractionNavSection(for stop: CityStopItem) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("\(stop.displayName) · 景点导航")
+                Text("\(stop.displayName) · 行程导航")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(inkPrimary)
                 Spacer()
@@ -533,64 +550,76 @@ public struct TravelModeView: View {
             }
 
             if let guide = cityGuide, !guide.days.isEmpty {
-                let items = guide.days.flatMap(\.items).filter { $0.type.uppercased() != "FOOD" }
-                if items.isEmpty {
+                let allItems = guide.days.flatMap(\.items)
+                let spotItems = deduplicatedNavItems(allItems.filter { !isTransitOrHotelItem($0) })
+
+                if spotItems.isEmpty {
                     emptyAttractionRow(stop: stop)
                 } else {
-                    ForEach(items.prefix(8)) { item in
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title)
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(inkPrimary)
-                                    .lineLimit(1)
-                                if let notes = item.notes, !notes.isEmpty {
-                                    Text(notes)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(inkMuted)
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer()
-                            if let latitude = item.latitude, let longitude = item.longitude {
-                                NavigationLink {
-                                    InAppNavigationView(
-                                        destinationName: item.title,
-                                        destinationCoordinate: CLLocationCoordinate2D(
-                                            latitude: latitude,
-                                            longitude: longitude
-                                        ),
-                                        subtitle: stop.displayName
-                                    )
-                                } label: {
-                                    Label("导航", systemImage: "location.north.line.fill")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                        .foregroundStyle(brandDark)
-                                        .padding(.horizontal, 12)
-                                        .frame(height: 34)
-                                        .background(brandSoft)
-                                        .clipShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            } else {
-                                Text("位置待补充").font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
-                            }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("景点导航", systemImage: "mappin.and.ellipse")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(inkMuted)
+
+                        ForEach(spotItems) { item in
+                            navDestinationRow(item: item, stop: stop, displayTitle: item.title)
                         }
-                        .padding(14)
-                        .background(Color.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(AppColor.borderSubtle, lineWidth: 1)
-                        )
                     }
                 }
             } else {
                 emptyAttractionRow(stop: stop)
             }
         }
+    }
+
+    private func navDestinationRow(item: PlanItem, stop: CityStopItem, displayTitle: String) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(displayTitle)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(inkPrimary)
+                    .lineLimit(1)
+                if let notes = item.notes, !notes.isEmpty {
+                    Text(notes)
+                        .font(.system(size: 12))
+                        .foregroundStyle(inkMuted)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+            if let latitude = item.latitude, let longitude = item.longitude {
+                NavigationLink {
+                    InAppNavigationView(
+                        destinationName: displayTitle,
+                        destinationCoordinate: CLLocationCoordinate2D(
+                            latitude: latitude,
+                            longitude: longitude
+                        ),
+                        subtitle: stop.displayName
+                    )
+                } label: {
+                    Label("导航", systemImage: "location.north.line.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .foregroundStyle(brandDark)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(brandSoft)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("位置待补充").font(AppFont.labelSm).foregroundStyle(AppColor.textSecondary)
+            }
+        }
+        .padding(14)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(AppColor.borderSubtle, lineWidth: 1)
+        )
     }
 
     private func emptyAttractionRow(stop: CityStopItem) -> some View {

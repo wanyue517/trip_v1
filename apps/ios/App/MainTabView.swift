@@ -192,9 +192,7 @@ public struct MainTabView: View {
                 }
             )
         case .routeDetail(let plan):
-            RouteDetailView(plan: plan) { trip in
-                path.wrappedValue.append(AppRoute.tripDetail(trip))
-            }
+            TripDetailView(previewPlan: plan)
         case .tripDetail(let trip):
             TripDetailView(trip: trip)
         }
