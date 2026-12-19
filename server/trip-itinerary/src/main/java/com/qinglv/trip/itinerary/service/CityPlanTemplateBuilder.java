@@ -155,26 +155,19 @@ public class CityPlanTemplateBuilder {
             day.setAvailableTo(habitEndClock);
             dayPlans.add(day);
 
-            // Compute invisible Day-1 arrival ready clock for realistic load budgeting (NO placeholder cards added!)
+            // Compute invisible Day-1 arrival ready clock:
+            // Only compress Day 1 when the user actually booked an explicit arrivalTime OR on a 0-night transit stop!
+            // Without an explicit ticket time, treat Day 1 as a full sightseeing day aligned to user's daily schedule.
             int arrivalReadyMinutes = habitStartMin;
-            if (isFirstDay && arrivalLeg != null && arrivalLeg.getToStation() != null && !arrivalLeg.getToStation().isBlank()) {
+            boolean hasExplicitArrivalTicket = isFirstDay && arrivalLeg != null
+                    && arrivalLeg.getArrivalTime() != null && !arrivalLeg.getArrivalTime().isBlank();
+            if (hasExplicitArrivalTicket) {
                 int accessMin = arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 30;
-                String arrClock;
-                if (arrivalLeg.getArrivalTime() != null && !arrivalLeg.getArrivalTime().isBlank()) {
-                    arrClock = arrivalLeg.getArrivalTime().trim();
-                } else if (transitStop && arrivalLeg.getDurationMin() != null && arrivalLeg.getDurationMin() > 0) {
-                    int estArr = Math.max(8 * 60 + 30, Math.min(13 * 60, 7 * 60 + 30 + arrivalLeg.getDurationMin()));
-                    arrClock = formatClock(estArr);
-                } else if (!transitStop && arrivalLeg.getDurationMin() != null && arrivalLeg.getDurationMin() > 0) {
-                    int legDur = arrivalLeg.getDurationMin();
-                    int estArr = legDur <= 150 ? (10 * 60)
-                            : (legDur <= 300 ? (12 * 60 + 30) : (15 * 60));
-                    arrClock = formatClock(estArr);
-                } else {
-                    arrClock = "08:30";
-                }
-                int arrMinOfDay = parseClockMinutes(arrClock, 8 * 60 + 30);
+                int arrMinOfDay = parseClockMinutes(arrivalLeg.getArrivalTime().trim(), habitStartMin);
                 arrivalReadyMinutes = transitStop ? (arrMinOfDay + 15) : (arrMinOfDay + Math.max(20, accessMin) + 30);
+            } else if (isFirstDay && transitStop && arrivalLeg != null && arrivalLeg.getDurationMin() != null && arrivalLeg.getDurationMin() > 0) {
+                int estArr = Math.max(8 * 60 + 30, Math.min(13 * 60, 7 * 60 + 30 + arrivalLeg.getDurationMin()));
+                arrivalReadyMinutes = estArr + 15;
             }
             startItemsByDay.add(List.of());
 
@@ -216,18 +209,20 @@ public class CityPlanTemplateBuilder {
             departHubDistByDay[d] = departHubDistKm;
             departStartClockByDay[d] = departStartClockMin;
 
-            // 4-band arrival adaptation on Day 1:
-            // <= 11:30 full day, 11:30-15:00 afternoon half-day, 15:00-18:30 evening only, >= 18:30 check-in only
-            int daySpotQuota = (isFirstDay && arrivalLeg != null
-                    && (arrivalReadyMinutes >= 12 * 60 + 30 || (arrivalLeg.getToAccessMin() != null && arrivalLeg.getToAccessMin() >= 50)))
-                    ? Math.max(1, spotsPerDay - 1)
-                    : spotsPerDay;
-            if (isFirstDay && arrivalReadyMinutes >= 18 * 60 + 30) {
-                daySpotQuota = 0;
-            } else if (isFirstDay && arrivalReadyMinutes >= 15 * 60 + 30) {
-                daySpotQuota = 1;
+            // Only throttle Day 1 / Day N quota when user actually booked explicit arrival/departure times or on 0-night transit
+            int daySpotQuota = spotsPerDay;
+            if (hasExplicitArrivalTicket) {
+                if (arrivalReadyMinutes >= 18 * 60 + 30) {
+                    daySpotQuota = 0;
+                } else if (arrivalReadyMinutes >= 15 * 60 + 30) {
+                    daySpotQuota = 1;
+                } else if (arrivalReadyMinutes >= 12 * 60 + 30) {
+                    daySpotQuota = Math.max(2, spotsPerDay - 1);
+                }
             }
-            if (isLastDay && departureLeg != null) {
+            boolean hasExplicitDepartTicket = isLastDay && departureLeg != null
+                    && departureLeg.getDepartureTime() != null && !departureLeg.getDepartureTime().isBlank();
+            if (isLastDay && departureLeg != null && (hasExplicitDepartTicket || transitStop)) {
                 if (latestSightseeingEndMin <= 11 * 60) {
                     daySpotQuota = 0;
                 } else if (totalDepartBufferMin >= 180 || departHubDistKm >= 80.0 || latestSightseeingEndMin <= 14 * 60) {
@@ -237,11 +232,16 @@ public class CityPlanTemplateBuilder {
                 }
             }
 
-            int startMin = (isFirstDay && arrivalLeg != null)
+            int startMin = (hasExplicitArrivalTicket || (isFirstDay && transitStop))
                     ? Math.max(8 * 60, arrivalReadyMinutes)
                     : (habitStartMin + 10);
-            if (isLastDay && departureLeg != null) {
+            if (isLastDay && departureLeg != null && (hasExplicitDepartTicket || transitStop)) {
                 latestSightseeingEndMin = Math.min(habitEndMin, latestSightseeingEndMin);
+            } else if (isLastDay && departureLeg != null) {
+                // Departure day without explicit ticket: full daytime capacity until ~18:30 so night-only spots stay on overnight nights
+                latestSightseeingEndMin = Math.min(habitEndMin, 18 * 60 + 30);
+            } else {
+                latestSightseeingEndMin = habitEndMin;
             }
             boolean hasEndHub = isLastDay && departureLeg != null
                     && departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null;

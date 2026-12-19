@@ -820,10 +820,10 @@ public class CityItineraryScheduler {
             if (nodes.stream().anyMatch(n -> n.role == PoiRole.EVENING_NIGHT)) continue;
             overnightDays.add(d);
         }
-        // Avoid exhausting Full-Day Anchor days (>= 360m theme park/mountain or >= 55km exurban) when another lighter overnight day exists
+        // Only avoid adding evening stops onto truly exhausting 6+ hour excursions (e.g. Wulong/Disneyland >= 360m);
+        // medium exurban trips (e.g. Dazu 240m, back in city ~16:30) CAN gracefully pair with 1 urban evening landmark!
         List<Integer> lightOvernightDays = overnightDays.stream()
-                .filter(d -> dayNodes.get(d).stream().noneMatch(n ->
-                        n.durationMin >= 360 || (n.distFromAnchorKm >= 55.0 && n.durationMin >= 240)))
+                .filter(d -> dayNodes.get(d).stream().noneMatch(n -> n.durationMin >= 360))
                 .toList();
         List<Integer> eligibleDays = lightOvernightDays.isEmpty() ? overnightDays : lightOvernightDays;
 

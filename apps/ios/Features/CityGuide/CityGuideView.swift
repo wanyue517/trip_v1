@@ -103,15 +103,24 @@ public struct CityGuideView: View {
     public var body: some View {
         GeometryReader { geo in
             let totalH = geo.size.height
-            let baseH = heightForDetent(sheetDetent, totalHeight: totalH)
-            let liveH = min(totalH * 0.89, max(92, baseH - dragTranslation))
+            let sheetMaxH = max(320, totalH * 0.87)
+            let baseOffset = offsetYForDetent(sheetDetent, totalHeight: totalH, sheetMaxH: sheetMaxH)
+            let maxOffset = max(0, sheetMaxH - 96)
+            let liveOffset = min(maxOffset, max(0, baseOffset + dragTranslation))
+            let drawerShape = UnevenRoundedRectangle(
+                topLeadingRadius: 24,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 24,
+                style: .continuous
+            )
 
             ZStack(alignment: .bottom) {
                 // 1. Full-screen interactive MapKit canvas
                 fullScreenMapCanvas
                     .ignoresSafeArea()
 
-                // 2. Floating translucent top bar (Back + City + Day pills + Optional Start Point + Menu)
+                // 2. Floating translucent top bar (Back + City + Chinese Day pills + Optional Start Point + Menu)
                 VStack(spacing: 8) {
                     floatingTopBar
                     if let days = viewModel.guide?.days, days.count > 1 {
@@ -122,7 +131,7 @@ public struct CityGuideView: View {
                 .padding(.top, 6)
                 .padding(.horizontal, 14)
 
-                // 3. Draggable 3-detent bottom drawer
+                // 3. Zero-flicker GPU-offset draggable 3-detent bottom drawer (flush bottom edge, zero bottom corners)
                 VStack(spacing: 0) {
                     drawerGrabberAndHeader
                         .contentShape(Rectangle())
@@ -132,27 +141,28 @@ public struct CityGuideView: View {
                                     dragTranslation = val.translation.height
                                 }
                                 .onEnded { val in
-                                    let projected = baseH - val.predictedEndTranslation.height
-                                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-                                        sheetDetent = nearestDetent(for: projected, totalHeight: totalH)
+                                    let projectedOffset = baseOffset + val.predictedEndTranslation.height
+                                    let target = nearestDetentForOffset(projectedOffset, totalHeight: totalH, sheetMaxH: sheetMaxH)
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                                        sheetDetent = target
                                         dragTranslation = 0
                                     }
                                 }
                         )
 
-                    if sheetDetent != .collapsed {
-                        drawerBodyContent
-                    }
+                    drawerBodyContent
+                        .allowsHitTesting(sheetDetent != .collapsed)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: liveH, alignment: .top)
+                .frame(height: sheetMaxH, alignment: .top)
                 .background(AppColor.surfaceCard)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(drawerShape)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    drawerShape
                         .stroke(AppColor.borderSubtle.opacity(0.65), lineWidth: 0.75)
                 )
-                .shadow(color: Color.black.opacity(0.14), radius: 20, x: 0, y: -6)
+                .shadow(color: Color.black.opacity(0.14), radius: 18, x: 0, y: -5)
+                .offset(y: liveOffset)
                 .ignoresSafeArea(edges: .bottom)
 
                 // 4. Compact bottom pending-spot confirmation overlay (only in route mode when due)
@@ -374,14 +384,32 @@ public struct CityGuideView: View {
                     MapPolyline(coordinates: seg.coordinates)
                         .stroke(
                             AppColor.primary,
-                            style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
+                            style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
                         )
                 } else {
                     MapPolyline(coordinates: seg.coordinates)
                         .stroke(
                             AppColor.primary.opacity(0.65),
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [6, 5])
+                            style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [6, 5])
                         )
+                }
+            }
+
+            // Directional navigation arrows placed along the road polylines
+            ForEach(viewModel.roadSegments.flatMap(\.directionArrows)) { arrow in
+                Annotation("", coordinate: arrow.coordinate, anchor: .center) {
+                    ZStack {
+                        Circle()
+                            .fill(AppColor.primary)
+                            .frame(width: 18, height: 18)
+                            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                            .shadow(color: .black.opacity(0.18), radius: 2, x: 0, y: 1)
+                        Image(systemName: "arrowtriangle.up.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white)
+                            .rotationEffect(.degrees(arrow.bearingDegrees))
+                    }
+                    .allowsHitTesting(false)
                 }
             }
 
@@ -432,8 +460,8 @@ public struct CityGuideView: View {
                 }
             }
 
-            // Primary Numbered Day Route Pins
-            ForEach(Array(activeRouteSpots.enumerated()), id: \.element.id) { idx, item in
+            // Primary Day Route Pins (clean pin icons without rigid 1/2 digits — direction shown via polyline arrows!)
+            ForEach(activeRouteSpots) { item in
                 if let lat = item.latitude, let lng = item.longitude {
                     let visited = item.normalizedStatus == "VISITED"
                     Annotation("", coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng)) {
@@ -454,19 +482,13 @@ public struct CityGuideView: View {
                                 ZStack {
                                     Circle()
                                         .fill(visited ? AppColor.emeraldAction.opacity(0.75) : AppColor.primary)
-                                        .frame(width: 28, height: 28)
+                                        .frame(width: 26, height: 26)
                                         .overlay(Circle().stroke(.white, lineWidth: 2.2))
                                         .shadow(color: AppColor.primary.opacity(0.35), radius: 5, x: 0, y: 2)
 
-                                    if visited {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .foregroundStyle(.white)
-                                    } else {
-                                        Text("\(idx + 1)")
-                                            .font(.system(size: 13, weight: .heavy))
-                                            .foregroundStyle(.white)
-                                    }
+                                    Image(systemName: visited ? "checkmark" : "mappin")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
                                 }
                             }
                         }
@@ -606,7 +628,7 @@ public struct CityGuideView: View {
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text("Day \(day.dayIndex)")
+                            Text("第\(day.dayIndex)天")
                                 .font(.system(size: 12, weight: .bold))
                             if let d = day.localDate, d.count >= 10 {
                                 Text(String(d.suffix(5)))
@@ -949,7 +971,7 @@ public struct CityGuideView: View {
 
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(index + 1). \(item.title)")
+                        Text(item.title)
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(isDoneTrace ? AppColor.textSecondary : AppColor.textPrimary)
                             .strikethrough(isVisited, color: AppColor.textTertiary)
@@ -1675,21 +1697,21 @@ public struct CityGuideView: View {
         }
     }
 
-    private func heightForDetent(_ detent: SheetDetent, totalHeight: CGFloat) -> CGFloat {
+    private func offsetYForDetent(_ detent: SheetDetent, totalHeight: CGFloat, sheetMaxH: CGFloat) -> CGFloat {
         switch detent {
-        case .collapsed: return 96
-        case .half: return totalHeight * 0.47
-        case .expanded: return totalHeight * 0.86
+        case .expanded: return 0
+        case .half: return max(0, sheetMaxH - totalHeight * 0.47)
+        case .collapsed: return max(0, sheetMaxH - 96)
         }
     }
 
-    private func nearestDetent(for height: CGFloat, totalHeight: CGFloat) -> SheetDetent {
+    private func nearestDetentForOffset(_ offsetY: CGFloat, totalHeight: CGFloat, sheetMaxH: CGFloat) -> SheetDetent {
         let candidates: [(SheetDetent, CGFloat)] = [
-            (.collapsed, heightForDetent(.collapsed, totalHeight: totalHeight)),
-            (.half, heightForDetent(.half, totalHeight: totalHeight)),
-            (.expanded, heightForDetent(.expanded, totalHeight: totalHeight))
+            (.expanded, offsetYForDetent(.expanded, totalHeight: totalHeight, sheetMaxH: sheetMaxH)),
+            (.half, offsetYForDetent(.half, totalHeight: totalHeight, sheetMaxH: sheetMaxH)),
+            (.collapsed, offsetYForDetent(.collapsed, totalHeight: totalHeight, sheetMaxH: sheetMaxH))
         ]
-        return candidates.min(by: { abs($0.1 - height) < abs($1.1 - height) })?.0 ?? .half
+        return candidates.min(by: { abs($0.1 - offsetY) < abs($1.1 - offsetY) })?.0 ?? .half
     }
 
     private func syncTodayGeofences() {

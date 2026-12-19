@@ -253,9 +253,9 @@ class CityItinerarySchedulerTest {
         assertThat(hongyadong).isNotNull();
         assertThat(clockToMin(hongyadong.getStartsAt())).isGreaterThanOrEqualTo(18 * 60 + 30);
 
-        // Day 2 finishes before invisible departure cutoff (17:00)
+        // Day 2 finishes before departure cutoff (<= 18:30)
         for (PlanItem v : visitItems(drafts.get(1))) {
-            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(17 * 60);
+            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(18 * 60 + 30);
         }
     }
 

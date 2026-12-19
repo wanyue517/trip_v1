@@ -2,6 +2,13 @@ import CoreLocation
 import Foundation
 import MapKit
 
+/// Directional navigation arrow placed along a road polyline (no numeric 1/2 labels).
+public struct RouteDirectionArrow: Identifiable {
+    public let id: String
+    public let coordinate: CLLocationCoordinate2D
+    public let bearingDegrees: Double
+}
+
 /// Cached real-road route segment computed via Apple MapKit (`MKDirections`).
 public struct CachedRoadSegment: Identifiable {
     public let id: String
@@ -16,6 +23,59 @@ public struct CachedRoadSegment: Identifiable {
             ? String(format: "%.1fkm", distanceMeters / 1000.0)
             : "\(Int(distanceMeters.rounded()))m"
         return "\(modeLabel)约 \(max(1, expectedTravelMinutes)) 分钟 · \(kmStr)"
+    }
+
+    /// Computes 1–2 accurately rotated navigation arrows placed along the polyline arc-length.
+    public var directionArrows: [RouteDirectionArrow] {
+        guard coordinates.count >= 2 else { return [] }
+        let fractions: [Double] = distanceMeters >= 2500 ? [0.35, 0.68] : [0.5]
+        var segLengths: [Double] = []
+        var totalLen = 0.0
+        for i in 0..<(coordinates.count - 1) {
+            let a = CLLocation(latitude: coordinates[i].latitude, longitude: coordinates[i].longitude)
+            let b = CLLocation(latitude: coordinates[i + 1].latitude, longitude: coordinates[i + 1].longitude)
+            let d = max(0.01, a.distance(from: b))
+            segLengths.append(d)
+            totalLen += d
+        }
+        guard totalLen > 1.0 else { return [] }
+
+        var arrows: [RouteDirectionArrow] = []
+        for (idx, frac) in fractions.enumerated() {
+            let target = totalLen * frac
+            var acc = 0.0
+            for i in 0..<segLengths.count {
+                let d = segLengths[i]
+                if acc + d >= target || i == segLengths.count - 1 {
+                    let ratio = min(1.0, max(0.0, (target - acc) / d))
+                    let p1 = coordinates[i]
+                    let p2 = coordinates[i + 1]
+                    let lat = p1.latitude + (p2.latitude - p1.latitude) * ratio
+                    let lon = p1.longitude + (p2.longitude - p1.longitude) * ratio
+                    let bearing = Self.bearingDegrees(from: p1, to: p2)
+                    arrows.append(RouteDirectionArrow(
+                        id: "\(id)_arr_\(idx)",
+                        coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                        bearingDegrees: bearing
+                    ))
+                    break
+                }
+                acc += d
+            }
+        }
+        return arrows
+    }
+
+    private static func bearingDegrees(from a: CLLocationCoordinate2D, to b: CLLocationCoordinate2D) -> Double {
+        let lat1 = a.latitude * .pi / 180.0
+        let lon1 = a.longitude * .pi / 180.0
+        let lat2 = b.latitude * .pi / 180.0
+        let lon2 = b.longitude * .pi / 180.0
+        let dLon = lon2 - lon1
+        let y = sin(dLon) * cos(lat2)
+        let x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
+        let deg = atan2(y, x) * 180.0 / .pi
+        return (deg + 360.0).truncatingRemainder(dividingBy: 360.0)
     }
 }
 
