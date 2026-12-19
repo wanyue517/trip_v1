@@ -87,6 +87,27 @@ public class CityPlanController {
                 request.getHotelName(), request.getLatitude(), request.getLongitude()));
     }
 
+    @PutMapping("/cities/{nodeKey}/start-point")
+    public R<CityGuideVO> setStartPoint(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("nodeKey") String nodeKey,
+            @RequestBody SetStartPointRequest request) {
+        return R.ok(cityPlanService.setStartPoint(
+                SecurityContextHelper.requireCurrentUserId(), tripId, nodeKey,
+                request.getName(), request.getLatitude(), request.getLongitude()));
+    }
+
+    @PostMapping("/days/{dayPlanId}/optimize-selection")
+    public R<CityGuideVO> optimizeDaySelection(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("dayPlanId") Long dayPlanId,
+            @RequestBody OptimizeDaySelectionRequest request) {
+        return R.ok(cityPlanService.optimizeDaySelection(
+                SecurityContextHelper.requireCurrentUserId(), tripId, dayPlanId,
+                request.getSpots(),
+                request.getReplanFutureDays() == null || request.getReplanFutureDays()));
+    }
+
     @PostMapping("/items/{itemId}/swap")
     public R<PlanItemVO> swapPlanItem(
             @PathVariable("tripId") Long tripId,
@@ -160,5 +181,32 @@ public class CityPlanController {
     public static class UpdateItemStatusRequest {
         private String status;      // PENDING, VISITED, SKIPPED, POSTPONED
         private String visitSource; // MANUAL, AUTO_GEOFENCE, MOMENT, CHECKIN
+    }
+
+    @lombok.Data
+    public static class SetStartPointRequest {
+        private String name;
+        private Double latitude;
+        private Double longitude;
+    }
+
+    @lombok.Data
+    public static class OptimizeDaySelectionRequest {
+        private java.util.List<SelectedSpotInput> spots;
+        private Boolean replanFutureDays;
+    }
+
+    @lombok.Data
+    public static class SelectedSpotInput {
+        private String title;
+        private String type;
+        private String poiType;
+        private Integer durationMin;
+        private String notes;
+        private String ticketInfo;
+        private String openHoursStatus;
+        private String bestTimeSlot;
+        private Double latitude;
+        private Double longitude;
     }
 }

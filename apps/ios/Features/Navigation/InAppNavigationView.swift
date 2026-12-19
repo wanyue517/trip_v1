@@ -28,6 +28,7 @@ public enum NavTransportMode: String, CaseIterable, Identifiable {
 }
 
 public struct InAppNavigationView: View {
+    @Environment(AppState.self) private var appState
     let destinationName: String
     let destinationCoordinate: CLLocationCoordinate2D
     let subtitle: String?
@@ -138,7 +139,17 @@ public struct InAppNavigationView: View {
                     ForEach(NavTransportMode.allCases) { mode in
                         Button(action: {
                             selectedMode = mode
-                            Task { await calculateRoute() }
+                            let signalCode: String = switch mode {
+                            case .driving: "DRIVE"
+                            case .transit: "TRANSIT"
+                            case .walking: "WALK"
+                            }
+                            Task {
+                                await calculateRoute()
+                                if !appState.useOfflineDemoMode {
+                                    await appState.apiClient.recordTransitSignal(mode: signalCode)
+                                }
+                            }
                         }) {
                             HStack(spacing: 4) {
                                 Image(systemName: mode.icon)
@@ -208,6 +219,9 @@ public struct InAppNavigationView: View {
         .navigationTitle("前往下一站")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            if appState.currentUser.preferences.cityTransitPref == "TRANSIT" {
+                selectedMode = .transit
+            }
             locationManager.requestSingleLocation()
             try? await Task.sleep(nanoseconds: 450_000_000)
             await calculateRoute()

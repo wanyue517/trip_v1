@@ -242,21 +242,20 @@ class CityItinerarySchedulerTest {
         assertThat(allTitles).contains("洪崖洞民俗风貌区与千厮门大桥", "李子坝轻轨穿楼与鹅岭二厂文创公园");
         assertThat(allTitles).doesNotContain("武隆喀斯特旅游区(天生三桥/仙女山)", "重庆小三峡-小小三峡");
 
-        // Day 1 ends with returning to hotel and schedules Hongyadong at night (>= 18:30)
-        PlanItem day1Last = drafts.get(0).items().get(drafts.get(0).items().size() - 1);
-        assertThat(day1Last.getTitle()).startsWith("返回 ");
+        // V3 Pure-Spot invariant: ZERO HOTEL or ANCHOR placeholder cards in timeline!
+        for (CityPlanTemplateBuilder.DayDraft d : drafts) {
+            assertThat(d.items().stream().noneMatch(it -> "HOTEL".equalsIgnoreCase(it.getType()) || "ANCHOR".equalsIgnoreCase(it.getPoiType()))).isTrue();
+        }
+        // Day 1 schedules Hongyadong at night (>= 18:30)
         PlanItem hongyadong = visitItems(drafts.get(0)).stream()
                 .filter(it -> "洪崖洞民俗风貌区与千厮门大桥".equals(it.getTitle()))
                 .findFirst().orElse(null);
         assertThat(hongyadong).isNotNull();
         assertThat(clockToMin(hongyadong.getStartsAt())).isGreaterThanOrEqualTo(18 * 60 + 30);
 
-        // Day 2 finishes before departure hub card
-        PlanItem departItem = drafts.get(1).items().get(drafts.get(1).items().size() - 1);
-        assertThat(departItem.getTitle()).startsWith("前往 重庆北站");
-        int departStart = clockToMin(departItem.getStartsAt());
+        // Day 2 finishes before invisible departure cutoff (17:00)
         for (PlanItem v : visitItems(drafts.get(1))) {
-            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(departStart);
+            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(17 * 60);
         }
     }
 
@@ -305,12 +304,10 @@ class CityItinerarySchedulerTest {
         assertThat(titles).doesNotContain("龙头山国际旅游度假区");
         assertThat(titles).contains("兴汉胜境与汉中博物馆(古汉台)");
 
-        // 3. Ends cleanly with departure hub and all visits finish before hub departure
-        PlanItem lastItem = allItems.get(allItems.size() - 1);
-        assertThat(lastItem.getTitle()).startsWith("前往 汉中站");
-        int depStart = clockToMin(lastItem.getStartsAt());
+        // 3. Pure-spot timeline with ZERO hub/hotel cards; all visits finish cleanly before invisible departure cutoff
+        assertThat(allItems.stream().noneMatch(it -> "ANCHOR".equalsIgnoreCase(it.getPoiType()))).isTrue();
         for (PlanItem v : visitItems(drafts.get(0))) {
-            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(depStart);
+            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(17 * 60);
         }
     }
 
@@ -334,11 +331,7 @@ class CityItinerarySchedulerTest {
                 .orElse(null);
         assertThat(hongyadong).as("150-min NIGHT landmark must NOT be dropped by 21:00 wall").isNotNull();
         assertThat(clockToMin(hongyadong.getStartsAt())).isGreaterThanOrEqualTo(18 * 60 + 30);
-
-        PlanItem returnHotel = drafts.get(0).items().get(drafts.get(0).items().size() - 1);
-        assertThat(returnHotel.getTitle()).startsWith("返回 ");
-        assertThat(clockToMin(returnHotel.getStartsAt())).isGreaterThanOrEqualTo(clockToMin(hongyadong.getEndsAt()));
-        assertThat(clockToMin(returnHotel.getStartsAt()) + returnHotel.getDurationMin()).isLessThanOrEqualTo(22 * 60 + 35);
+        assertThat(clockToMin(hongyadong.getEndsAt())).isLessThanOrEqualTo(22 * 60 + 35);
     }
 
     @Test
@@ -426,14 +419,15 @@ class CityItinerarySchedulerTest {
                 Set.of("SENIOR"), Map.of(), "LATE");
 
         List<PlanItem> items = drafts.get(0).items();
-        // LATE departure habit starts at 10:30
-        assertThat(items.get(0).getStartsAt()).isEqualTo("10:30");
+        // LATE departure habit sets day availableFrom = 10:30 and first spot starts >= 10:30
+        assertThat(drafts.get(0).day().getAvailableFrom()).isEqualTo("10:30");
+        assertThat(clockToMin(items.get(0).getStartsAt())).isGreaterThanOrEqualTo(10 * 60 + 30);
         // Senior prefers gentle lake & museum over steep 5-intensity climb
         List<String> titles = visitTitles(drafts.get(0));
         assertThat(titles).contains("西湖平缓游船");
-        // Hotel return finishes by <= 21:05
+        // Finishes cleanly by <= 21:00
         PlanItem last = items.get(items.size() - 1);
-        assertThat(clockToMin(last.getStartsAt()) + last.getDurationMin()).isLessThanOrEqualTo(21 * 60 + 15);
+        assertThat(clockToMin(last.getEndsAt())).isLessThanOrEqualTo(21 * 60);
     }
 
     @Test
@@ -453,8 +447,9 @@ class CityItinerarySchedulerTest {
                 303L, LocalDate.of(2026, 6, 10), "MODERATE", null, null,
                 Set.of(), Map.of(), "CUSTOM", "09:30", "19:30", Set.of());
 
-        assertThat(earlyReturn.get(0).items().get(0).getStartsAt()).isEqualTo("09:30");
+        assertThat(earlyReturn.get(0).day().getAvailableFrom()).isEqualTo("09:30");
         assertThat(earlyReturn.get(0).day().getAvailableTo()).isEqualTo("19:30");
+        assertThat(clockToMin(earlyReturn.get(0).items().get(0).getStartsAt())).isGreaterThanOrEqualTo(9 * 60 + 30);
         for (PlanItem v : visitItems(earlyReturn.get(0))) {
             assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(19 * 60 + 30);
         }

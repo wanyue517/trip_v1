@@ -19,6 +19,9 @@ public class UserPreference {
     private String schedulePreset;
     private String dailyStartTime;
     private String dailyEndTime;
+    private String cityTransitPref;
+    private Double transitScoreTransit;
+    private Double transitScoreDrive;
     private String interestsJson;
     private java.math.BigDecimal driveAffinity;
     private Instant updatedAt;

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Observation
 
@@ -15,7 +16,12 @@ public final class CityGuideViewModel {
     public var selectedDayIndex: Int = 0
     public var selectedPace: String = "MODERATE"
     public var isLoading: Bool = false
+    public var isOptimizingRoute: Bool = false
     public var errorMessage: String?
+    public var catalogSpots: [CityCatalogSpot] = []
+    public var searchCatalogSpots: [CityCatalogSpot] = []
+    public var isSearchingCatalog: Bool = false
+    public var roadSegments: [CachedRoadSegment] = []
 
     public init(trip: TripDetail, stop: CityStopItem) {
         self.trip = trip
@@ -95,6 +101,138 @@ public final class CityGuideViewModel {
         }
         guide = buildLocalGuide(pace: pace)
         selectedDayIndex = 0
+    }
+
+    public func loadCityCatalog(appState: AppState) async {
+        guard catalogSpots.isEmpty, !appState.useOfflineDemoMode else { return }
+        let city = stop.parentCityName ?? stop.primaryTitle
+        do {
+            try await appState.ensureAuthenticated()
+            catalogSpots = try await appState.apiClient.fetchCityCatalog(cityName: city, query: nil, limit: 40)
+        } catch {
+            // Non-blocking: catalog enriches map pins & picker
+        }
+    }
+
+    public func searchCatalog(query: String, appState: AppState) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !appState.useOfflineDemoMode else {
+            searchCatalogSpots = []
+            isSearchingCatalog = false
+            return
+        }
+        isSearchingCatalog = true
+        defer { isSearchingCatalog = false }
+        let city = stop.parentCityName ?? stop.primaryTitle
+        do {
+            try await appState.ensureAuthenticated()
+            searchCatalogSpots = try await appState.apiClient.fetchCityCatalog(cityName: city, query: trimmed, limit: 30)
+        } catch {
+            searchCatalogSpots = []
+        }
+    }
+
+    public func setStartPoint(name: String?, lat: Double?, lng: Double?, appState: AppState) async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        if !appState.useOfflineDemoMode {
+            do {
+                try await appState.ensureAuthenticated()
+                let updated = try await appState.apiClient.setStartPoint(
+                    tripId: trip.tripId,
+                    nodeKey: stop.nodeKey,
+                    name: name,
+                    latitude: lat,
+                    longitude: lng
+                )
+                guide = updated
+                Self.guideCache[cacheKey] = updated
+                OfflineTripStore.shared.saveCityGuide(updated)
+                await refreshRoadSegments(preferTransit: appState.currentUser.preferences.cityTransitPref == "TRANSIT")
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    public func optimizeDaySelection(
+        spots: [[String: Any]],
+        replanFutureDays: Bool = true,
+        appState: AppState
+    ) async -> Bool {
+        guard let day = currentDay else { return false }
+        isOptimizingRoute = true
+        errorMessage = nil
+        defer { isOptimizingRoute = false }
+        if !appState.useOfflineDemoMode {
+            do {
+                try await appState.ensureAuthenticated()
+                let updated = try await appState.apiClient.optimizeDaySelection(
+                    tripId: trip.tripId,
+                    dayPlanId: day.dayPlanId,
+                    spots: spots,
+                    replanFutureDays: replanFutureDays
+                )
+                guide = updated
+                Self.guideCache[cacheKey] = updated
+                OfflineTripStore.shared.saveCityGuide(updated)
+                await refreshRoadSegments(preferTransit: appState.currentUser.preferences.cityTransitPref == "TRANSIT")
+                return true
+            } catch {
+                errorMessage = error.localizedDescription
+                return false
+            }
+        }
+        return false
+    }
+
+    public func refreshRoadSegments(preferTransit: Bool) async {
+        guard let day = currentDay else {
+            roadSegments = []
+            return
+        }
+        let routePoints: [CLLocationCoordinate2D] = {
+            var pts: [CLLocationCoordinate2D] = []
+            if let sp = guide?.startPoint, let lat = sp.latitude, let lng = sp.longitude {
+                pts.append(CLLocationCoordinate2D(latitude: lat, longitude: lng))
+            }
+            for item in day.items where item.normalizedStatus != "SKIPPED" && item.normalizedStatus != "POSTPONED" {
+                if let lat = item.latitude, let lng = item.longitude {
+                    pts.append(CLLocationCoordinate2D(latitude: lat, longitude: lng))
+                }
+            }
+            return pts
+        }()
+        guard routePoints.count >= 2 else {
+            roadSegments = []
+            return
+        }
+        var results: [CachedRoadSegment] = []
+        for i in 0..<(routePoints.count - 1) {
+            let seg = await RoutePolylineCache.shared.resolveLeg(
+                from: routePoints[i],
+                to: routePoints[i + 1],
+                preferTransitLabel: preferTransit
+            )
+            results.append(seg)
+        }
+        roadSegments = results
+    }
+
+    /// Returns (dayIndex, status) if the given spot already exists on another day in this city.
+    public func existingSpotPlacement(title: String) -> (dayIndex: Int, status: String)? {
+        guard let days = guide?.days else { return nil }
+        let norm = Self.normalizeSpotTitle(title)
+        for (idx, d) in days.enumerated() where idx != selectedDayIndex {
+            for item in d.items {
+                if Self.normalizeSpotTitle(item.title) == norm,
+                   item.normalizedStatus != "SKIPPED" && item.normalizedStatus != "POSTPONED" {
+                    return (d.dayIndex, item.normalizedStatus)
+                }
+            }
+        }
+        return nil
     }
 
     public func setCustomHotel(name: String, lat: Double?, lng: Double?, appState: AppState) async {

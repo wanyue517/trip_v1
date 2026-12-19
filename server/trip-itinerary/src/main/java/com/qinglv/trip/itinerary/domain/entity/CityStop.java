@@ -31,6 +31,23 @@ public class CityStop {
     private String customHotelName;
     private Double customHotelLat;
     private Double customHotelLng;
+    private String startPointName;
+    private Double startPointLat;
+    private Double startPointLng;
+
+    public String resolvedStartPointName() {
+        if (startPointName != null && !startPointName.isBlank()) return startPointName.trim();
+        if (customHotelName != null && !customHotelName.isBlank()) return customHotelName.trim();
+        return null;
+    }
+
+    public Double resolvedStartPointLat() {
+        return startPointLat != null ? startPointLat : customHotelLat;
+    }
+
+    public Double resolvedStartPointLng() {
+        return startPointLng != null ? startPointLng : customHotelLng;
+    }
 
     public String resolvedParentCity() {
         if (parentCityName != null && !parentCityName.isBlank()) {

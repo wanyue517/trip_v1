@@ -36,6 +36,7 @@ public struct UserPreference: Codable {
     public var schedulePreset: String?
     public var dailyStartTime: String?
     public var dailyEndTime: String?
+    public var cityTransitPref: String?
     public var interests: [String]?
 }
 
@@ -873,7 +874,49 @@ public extension TripDetail {
     }
 }
 
-// MARK: - City Guide (Phase B)
+// MARK: - City Guide (Phase B / V3 Map-First)
+public struct CityStartPoint: Codable, Hashable {
+    public let name: String
+    public let latitude: Double?
+    public let longitude: Double?
+
+    public init(name: String, latitude: Double?, longitude: Double?) {
+        self.name = name
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
+public struct CityCatalogSpot: Codable, Identifiable, Hashable {
+    public var id: String { poiId }
+    public let poiId: String
+    public let cityName: String?
+    public let title: String
+    public let category: String?
+    public let poiType: String?
+    public let recommendTier: String?
+    public let baseScore: Double
+    public let durationMin: Int
+    public let summary: String?
+    public let imageUrl: String?
+    public let ticketInfo: String?
+    public let openHoursStatus: String?
+    public let bestTimeSlot: String?
+    public let latitude: Double?
+    public let longitude: Double?
+
+    public var durationLabel: String {
+        if durationMin >= 60 {
+            let hours = Double(durationMin) / 60.0
+            if abs(hours - hours.rounded()) < 0.1 {
+                return "约 \(Int(hours.rounded())) 小时"
+            }
+            return String(format: "约 %.1f 小时", hours)
+        }
+        return "\(max(15, durationMin)) 分钟"
+    }
+}
+
 public struct CityGuide: Codable, Identifiable {
     public var id: String { "\(tripId)_\(nodeKey)" }
     public let tripId: String
@@ -882,8 +925,34 @@ public struct CityGuide: Codable, Identifiable {
     public let province: String?
     public let stayNights: Int
     public let generated: Bool
+    public var startPoint: CityStartPoint?
+    public var overloadWarning: String?
     public var days: [DayPlan]
     public var hotelZones: [HotelZone]
+
+    public init(
+        tripId: String,
+        nodeKey: String,
+        cityName: String,
+        province: String?,
+        stayNights: Int,
+        generated: Bool,
+        startPoint: CityStartPoint? = nil,
+        overloadWarning: String? = nil,
+        days: [DayPlan],
+        hotelZones: [HotelZone]
+    ) {
+        self.tripId = tripId
+        self.nodeKey = nodeKey
+        self.cityName = cityName
+        self.province = province
+        self.stayNights = stayNights
+        self.generated = generated
+        self.startPoint = startPoint
+        self.overloadWarning = overloadWarning
+        self.days = days
+        self.hotelZones = hotelZones
+    }
 }
 
 public struct DayPlan: Codable, Identifiable {

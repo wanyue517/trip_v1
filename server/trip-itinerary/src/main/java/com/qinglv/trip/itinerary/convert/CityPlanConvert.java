@@ -37,6 +37,15 @@ public class CityPlanConvert {
                 .map(d -> toDayVO(d, itemsByDay.getOrDefault(d.getId(), List.of()), imageByTitle))
                 .toList();
         List<HotelZoneVO> zoneVOs = zones.stream().map(this::toZoneVO).toList();
+        CityGuideVO.StartPointVO startPointVO = null;
+        String spName = stop.resolvedStartPointName();
+        if (spName != null && !spName.isBlank()) {
+            startPointVO = CityGuideVO.StartPointVO.builder()
+                    .name(spName)
+                    .latitude(stop.resolvedStartPointLat())
+                    .longitude(stop.resolvedStartPointLng())
+                    .build();
+        }
         return CityGuideVO.builder()
                 .tripId(String.valueOf(tripId))
                 .nodeKey(stop.getNodeKey())
@@ -44,6 +53,7 @@ public class CityPlanConvert {
                 .province(stop.getProvince())
                 .stayNights(stop.getStayNights() == null ? 1 : stop.getStayNights())
                 .generated(!days.isEmpty())
+                .startPoint(startPointVO)
                 .days(dayVOs)
                 .hotelZones(zoneVOs)
                 .build();

@@ -5,21 +5,23 @@ public struct CityMomentsSection: View {
     @Environment(AppState.self) private var appState
 
     let cityName: String
+    let poiTitle: String?
     let refreshToken: Int
 
     @State private var posts: [SocialPostItem] = []
     @State private var isLoading = false
     @State private var selectedPost: SocialPostItem?
 
-    public init(cityName: String, refreshToken: Int = 0) {
+    public init(cityName: String, poiTitle: String? = nil, refreshToken: Int = 0) {
         self.cityName = cityName
+        self.poiTitle = poiTitle
         self.refreshToken = refreshToken
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             HStack {
-                Text("\(cityName) · 旅友动态")
+                Text(poiTitleIsPresent ? "相关动态" : "\(cityName) · 旅友动态")
                     .font(AppFont.titleLg)
                     .foregroundStyle(AppColor.textPrimary)
                 Spacer()
@@ -58,7 +60,7 @@ public struct CityMomentsSection: View {
                 }
             }
         }
-        .task(id: "\(cityName)-\(refreshToken)") {
+        .task(id: "\(cityName)-\(poiTitle ?? "")-\(refreshToken)") {
             await loadPosts()
         }
         .sheet(item: $selectedPost) { post in
@@ -253,10 +255,19 @@ public struct CityMomentsSection: View {
         return String(format: "%d:%02d", m, s)
     }
 
+    private var poiTitleIsPresent: Bool {
+        guard let p = poiTitle else { return false }
+        return !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func loadPosts() async {
         isLoading = true
         defer { isLoading = false }
-        if let list = try? await appState.apiClient.fetchPublicMoments(cityName: cityName, limit: 20) {
+        if let list = try? await appState.apiClient.fetchPublicMoments(
+            cityName: cityName,
+            poiTitle: poiTitleIsPresent ? poiTitle : nil,
+            limit: 20
+        ) {
             posts = list
         }
     }

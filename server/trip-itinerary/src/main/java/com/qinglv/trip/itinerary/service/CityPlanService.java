@@ -360,12 +360,309 @@ public class CityPlanService {
     @Transactional
     public CityGuideVO setCustomHotel(Long ownerId, Long tripId, String nodeKey,
                                       String hotelName, Double latitude, Double longitude) {
+        return setStartPoint(ownerId, tripId, nodeKey, hotelName, latitude, longitude);
+    }
+
+    @Transactional
+    public CityGuideVO setStartPoint(Long ownerId, Long tripId, String nodeKey,
+                                     String name, Double latitude, Double longitude) {
         TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
-        ctx.stop.setCustomHotelName(hotelName.trim());
-        ctx.stop.setCustomHotelLat(latitude != null ? latitude : ctx.stop.getLatitude());
-        ctx.stop.setCustomHotelLng(longitude != null ? longitude : ctx.stop.getLongitude());
+        if (name == null || name.isBlank()) {
+            ctx.stop.setStartPointName(null);
+            ctx.stop.setStartPointLat(null);
+            ctx.stop.setStartPointLng(null);
+            ctx.stop.setCustomHotelName(null);
+            ctx.stop.setCustomHotelLat(null);
+            ctx.stop.setCustomHotelLng(null);
+        } else {
+            String trimmed = name.trim();
+            Double lat = latitude != null ? latitude : ctx.stop.getLatitude();
+            Double lng = longitude != null ? longitude : ctx.stop.getLongitude();
+            ctx.stop.setStartPointName(trimmed);
+            ctx.stop.setStartPointLat(lat);
+            ctx.stop.setStartPointLng(lng);
+            ctx.stop.setCustomHotelName(trimmed);
+            ctx.stop.setCustomHotelLat(lat);
+            ctx.stop.setCustomHotelLng(lng);
+        }
         cityStopMapper.updateById(ctx.stop);
-        return generateCityGuide(ownerId, tripId, nodeKey, "MODERATE");
+        return hydrateGuide(tripId, ctx.version.getId(), ctx.stop);
+    }
+
+    /**
+     * V3 Map-First Day Optimizer:
+     * 1. Replaces unlocked PENDING items of target day with user's selected spot list (preserving VISITED traces).
+     * 2. Orders user's selected spots spatially from optional startPoint (or city centroid), placing evening/night spots last.
+     * 3. Computes visit + transit duration using user's implicitly learned city_transit_pref and emits non-blocking overloadWarning if exceeding daily window.
+     * 4. Resolves cross-day conflicts by removing moved spots from future days and automatically replanning unlocked future days.
+     */
+    @Transactional
+    public CityGuideVO optimizeDaySelection(
+            Long ownerId,
+            Long tripId,
+            Long dayPlanId,
+            List<com.qinglv.trip.itinerary.controller.CityPlanController.SelectedSpotInput> selectedSpots,
+            boolean replanFutureDays
+    ) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        DayPlan targetDay = requireDayPlan(ver.getId(), dayPlanId);
+        CityStop stop = cityStopMapper.selectOne(new LambdaQueryWrapper<CityStop>()
+                .eq(CityStop::getTripVersionId, ver.getId())
+                .eq(CityStop::getNodeKey, targetDay.getNodeKey()));
+        if (stop == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "城市停靠不存在");
+        }
+
+        List<DayPlan> allCityDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, ver.getId())
+                .eq(DayPlan::getNodeKey, targetDay.getNodeKey())
+                .orderByAsc(DayPlan::getDayIndex));
+
+        List<PlanItem> existingTargetItems = listDayItems(targetDay.getId());
+        Map<String, PlanItem> existingByNormTitle = new HashMap<>();
+        List<PlanItem> preservedVisited = new ArrayList<>();
+        for (PlanItem it : existingTargetItems) {
+            existingByNormTitle.putIfAbsent(normalizeItemTitle(it.getTitle()), it);
+            if ("VISITED".equalsIgnoreCase(it.getStatus())) {
+                preservedVisited.add(it);
+            }
+        }
+
+        // Load city KB entries to enrich metadata (coordinates, duration, bestTimeSlot, ticket/hours)
+        List<KbCityGuideEntry> kbEntries = knowledgeBaseService.findEnabledByCity(stop.getCityCode(), stop.resolvedParentCity());
+        Map<String, KbCityGuideEntry> kbByNormTitle = new HashMap<>();
+        for (KbCityGuideEntry e : kbEntries) {
+            if (e.getTitle() != null) {
+                kbByNormTitle.putIfAbsent(normalizeItemTitle(e.getTitle()), e);
+            }
+        }
+
+        UserDailySchedule userSchedule = resolveUserDailySchedule(ownerId);
+        int startMin = parseClockMinutes(userSchedule.startTime(), 9 * 60);
+        int endMin = parseClockMinutes(userSchedule.endTime(), 21 * 60 + 30);
+        double transitFactor = "TRANSIT".equalsIgnoreCase(userSchedule.cityTransitPref()) ? 1.42 : 1.0;
+        int stationOverhead = "TRANSIT".equalsIgnoreCase(userSchedule.cityTransitPref()) ? 8 : 0;
+
+        // Build candidate list from user selection (deduplicated, preserving VISITED metadata if already visited)
+        record OptSpot(
+                String title, String normTitle, String type, String poiType, int durationMin,
+                String notes, String ticketInfo, String openHoursStatus, String bestSlot,
+                double lat, double lng, boolean visited, PlanItem existing
+        ) {}
+
+        double fallbackLat = stop.resolvedStartPointLat() != null ? stop.resolvedStartPointLat()
+                : (stop.getLatitude() != null ? stop.getLatitude() : 34.3416);
+        double fallbackLng = stop.resolvedStartPointLng() != null ? stop.resolvedStartPointLng()
+                : (stop.getLongitude() != null ? stop.getLongitude() : 108.9398);
+
+        List<OptSpot> chosen = new ArrayList<>();
+        Set<String> seenNorm = new java.util.HashSet<>();
+        for (PlanItem v : preservedVisited) {
+            String nt = normalizeItemTitle(v.getTitle());
+            if (seenNorm.add(nt)) {
+                KbCityGuideEntry kb = kbByNormTitle.get(nt);
+                chosen.add(new OptSpot(
+                        v.getTitle(), nt, v.getType() != null ? v.getType() : "SPOT",
+                        v.getPoiType() != null ? v.getPoiType() : "SCENIC",
+                        v.getDurationMin() != null ? v.getDurationMin() : 120,
+                        v.getNotes(), v.getTicketInfo(), v.getOpenHoursStatus(),
+                        kb != null ? kb.getBestTimeSlot() : "ANY",
+                        v.getLatitude() != null ? v.getLatitude() : fallbackLat,
+                        v.getLongitude() != null ? v.getLongitude() : fallbackLng,
+                        true, v
+                ));
+            }
+        }
+
+        if (selectedSpots != null) {
+            for (var in : selectedSpots) {
+                if (in == null || in.getTitle() == null || in.getTitle().isBlank()) continue;
+                String title = in.getTitle().trim();
+                String nt = normalizeItemTitle(title);
+                if (!seenNorm.add(nt)) continue;
+                KbCityGuideEntry kb = kbByNormTitle.get(nt);
+                PlanItem prev = existingByNormTitle.get(nt);
+                double lat = in.getLatitude() != null ? in.getLatitude()
+                        : (kb != null && kb.getLatitude() != null ? kb.getLatitude()
+                        : (prev != null && prev.getLatitude() != null ? prev.getLatitude() : fallbackLat));
+                double lng = in.getLongitude() != null ? in.getLongitude()
+                        : (kb != null && kb.getLongitude() != null ? kb.getLongitude()
+                        : (prev != null && prev.getLongitude() != null ? prev.getLongitude() : fallbackLng));
+                int dur = in.getDurationMin() != null && in.getDurationMin() > 0 ? in.getDurationMin()
+                        : (kb != null && kb.getDurationMin() != null ? kb.getDurationMin() : 120);
+                String slot = in.getBestTimeSlot() != null ? in.getBestTimeSlot()
+                        : (kb != null ? kb.getBestTimeSlot() : "ANY");
+                chosen.add(new OptSpot(
+                        title, nt,
+                        in.getType() != null && !in.getType().isBlank() ? normalizeType(in.getType()) : "SPOT",
+                        in.getPoiType() != null ? in.getPoiType() : (kb != null ? kb.getPoiType() : "SCENIC"),
+                        dur,
+                        in.getNotes() != null ? in.getNotes() : (kb != null ? kb.getSummary() : ""),
+                        in.getTicketInfo() != null ? in.getTicketInfo() : (kb != null ? kb.getTicketInfo() : null),
+                        in.getOpenHoursStatus() != null ? in.getOpenHoursStatus() : (kb != null ? kb.getOpenHoursStatus() : null),
+                        slot, lat, lng, false, prev
+                ));
+            }
+        }
+
+        // Partition: visited keep order first; remaining split into daytime vs night spots, then nearest-neighbor from startPoint
+        List<OptSpot> visitedList = chosen.stream().filter(OptSpot::visited).toList();
+        List<OptSpot> pendingDay = new ArrayList<>();
+        List<OptSpot> pendingNight = new ArrayList<>();
+        for (OptSpot s : chosen) {
+            if (s.visited()) continue;
+            if ("NIGHT".equalsIgnoreCase(s.bestSlot()) || "EVENING".equalsIgnoreCase(s.bestSlot())) {
+                pendingNight.add(s);
+            } else {
+                pendingDay.add(s);
+            }
+        }
+
+        double curLat = !visitedList.isEmpty() ? visitedList.get(visitedList.size() - 1).lat() : fallbackLat;
+        double curLng = !visitedList.isEmpty() ? visitedList.get(visitedList.size() - 1).lng() : fallbackLng;
+        List<OptSpot> ordered = new ArrayList<>(visitedList);
+        while (!pendingDay.isEmpty()) {
+            final double fLat = curLat, fLng = curLng;
+            int bestIdx = 0;
+            double bestDist = Double.MAX_VALUE;
+            for (int i = 0; i < pendingDay.size(); i++) {
+                double d = com.qinglv.trip.itinerary.service.scoring.PoiRoleClassifier.haversineKm(
+                        fLat, fLng, pendingDay.get(i).lat(), pendingDay.get(i).lng());
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            OptSpot pick = pendingDay.remove(bestIdx);
+            ordered.add(pick);
+            curLat = pick.lat();
+            curLng = pick.lng();
+        }
+        while (!pendingNight.isEmpty()) {
+            final double fLat = curLat, fLng = curLng;
+            int bestIdx = 0;
+            double bestDist = Double.MAX_VALUE;
+            for (int i = 0; i < pendingNight.size(); i++) {
+                double d = com.qinglv.trip.itinerary.service.scoring.PoiRoleClassifier.haversineKm(
+                        fLat, fLng, pendingNight.get(i).lat(), pendingNight.get(i).lng());
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            OptSpot pick = pendingNight.remove(bestIdx);
+            ordered.add(pick);
+            curLat = pick.lat();
+            curLng = pick.lng();
+        }
+
+        // Delete old items on targetDay and insert optimized ordered items
+        planItemMapper.delete(new LambdaQueryWrapper<PlanItem>().eq(PlanItem::getDayPlanId, targetDay.getId()));
+        int clockMin = startMin;
+        int totalActiveMin = 0;
+        double prevLat = fallbackLat, prevLng = fallbackLng;
+        for (int i = 0; i < ordered.size(); i++) {
+            OptSpot s = ordered.get(i);
+            int legTransit = 0;
+            if (i > 0 || stop.resolvedStartPointLat() != null) {
+                double distKm = com.qinglv.trip.itinerary.service.scoring.PoiRoleClassifier.haversineKm(
+                        prevLat, prevLng, s.lat(), s.lng());
+                int baseRoad = com.qinglv.trip.itinerary.service.scoring.PoiRoleClassifier.estimateTransitMinutes(distKm);
+                legTransit = distKm <= 1.2 ? Math.max(8, (int) Math.round(distKm * 15))
+                        : (int) Math.round(baseRoad * transitFactor) + stationOverhead;
+            }
+            clockMin += (i == 0 ? Math.min(legTransit, 25) : legTransit);
+            if (("NIGHT".equalsIgnoreCase(s.bestSlot()) || "EVENING".equalsIgnoreCase(s.bestSlot()))
+                    && clockMin < 18 * 60) {
+                clockMin = 18 * 60 + 30;
+            }
+            int itemEnd = clockMin + s.durationMin();
+            totalActiveMin += legTransit + s.durationMin();
+
+            PlanItem row = new PlanItem();
+            row.setId(IdGenerator.nextId());
+            row.setDayPlanId(targetDay.getId());
+            row.setItemKey("it_" + row.getId());
+            row.setSeq(i + 1);
+            row.setType(s.type());
+            row.setPoiType(s.poiType());
+            row.setTitle(s.title());
+            row.setPlaceRef(stop.getDisplayName());
+            row.setStartsAt(formatClock(clockMin));
+            row.setEndsAt(formatClock(Math.min(23 * 60 + 45, itemEnd)));
+            row.setDurationMin(s.durationMin());
+            row.setTicketInfo(s.ticketInfo());
+            row.setOpenHoursStatus(s.openHoursStatus());
+            row.setNotes(s.notes());
+            row.setLatitude(s.lat());
+            row.setLongitude(s.lng());
+            row.setLocked(true); // User-confirmed selection is locked so future replans don't overwrite it
+            row.setOptionalItem(false);
+            if (s.visited() && s.existing() != null) {
+                row.setStatus("VISITED");
+                row.setVisitedAt(s.existing().getVisitedAt());
+                row.setVisitSource(s.existing().getVisitSource());
+            } else {
+                row.setStatus("PENDING");
+            }
+            planItemMapper.insert(row);
+            clockMin = itemEnd;
+            prevLat = s.lat();
+            prevLng = s.lng();
+        }
+
+        // Cross-day conflict cleanup + optional automatic future-day replanning
+        boolean futureDaysTouched = false;
+        for (DayPlan other : allCityDays) {
+            if (other.getId().equals(targetDay.getId())) continue;
+            List<PlanItem> otherItems = listDayItems(other.getId());
+            boolean changed = false;
+            for (PlanItem it : otherItems) {
+                if ("VISITED".equalsIgnoreCase(it.getStatus())) continue;
+                if (seenNorm.contains(normalizeItemTitle(it.getTitle()))) {
+                    planItemMapper.deleteById(it.getId());
+                    changed = true;
+                    if (other.getDayIndex() > targetDay.getDayIndex()) {
+                        futureDaysTouched = true;
+                    }
+                }
+            }
+            if (changed) {
+                List<PlanItem> left = listDayItems(other.getId());
+                for (int i = 0; i < left.size(); i++) {
+                    left.get(i).setSeq(i + 1);
+                    planItemMapper.updateById(left.get(i));
+                }
+            }
+        }
+
+        if (replanFutureDays && futureDaysTouched) {
+            // Pin all days <= targetDay (and any VISITED items on future days), then regenerate so future days refill smoothly!
+            for (DayPlan d : allCityDays) {
+                if (d.getDayIndex() <= targetDay.getDayIndex()) {
+                    for (PlanItem it : listDayItems(d.getId())) {
+                        if (!Boolean.TRUE.equals(it.getLocked())) {
+                            it.setLocked(true);
+                            planItemMapper.updateById(it);
+                        }
+                    }
+                }
+            }
+            generateCityGuide(ownerId, tripId, stop.getNodeKey(), "MODERATE");
+        }
+
+        CityGuideVO vo = hydrateGuide(tripId, ver.getId(), stop);
+        int budgetWindowMin = Math.max(240, endMin - startMin);
+        if (totalActiveMin > budgetWindowMin + 45) {
+            double totalHours = Math.round(totalActiveMin / 6.0) / 10.0;
+            vo.setOverloadWarning(String.format("当日游玩与通行预计约 %.1f 小时，略超您的作息时段", totalHours));
+        }
+        return vo;
+    }
+
+    private String formatClock(int minutesOfDay) {
+        int clamped = Math.max(0, Math.min(23 * 60 + 59, minutesOfDay));
+        return String.format("%02d:%02d", clamped / 60, clamped % 60);
     }
 
     @Transactional
@@ -623,19 +920,27 @@ public class CityPlanService {
         }
     }
 
-    private record UserDailySchedule(String preset, String startTime, String endTime) {}
+    private record UserDailySchedule(String preset, String startTime, String endTime, String cityTransitPref) {}
 
     private UserDailySchedule resolveUserDailySchedule(Long ownerId) {
         if (ownerId == null) {
-            return new UserDailySchedule("STANDARD", "09:00", "21:30");
+            return new UserDailySchedule("STANDARD", "09:00", "21:30", "AUTO");
         }
         try {
             List<UserDailySchedule> prefRows = jdbcTemplate.query(
-                    "SELECT schedule_preset, daily_start_time, daily_end_time FROM user_preference WHERE user_id = ?",
-                    (rs, rowNum) -> new UserDailySchedule(
-                            rs.getString(1) != null ? rs.getString(1).trim().toUpperCase(Locale.ROOT) : "STANDARD",
-                            rs.getString(2) != null ? rs.getString(2).trim() : "09:00",
-                            rs.getString(3) != null ? rs.getString(3).trim() : "21:30"),
+                    "SELECT schedule_preset, daily_start_time, daily_end_time, city_transit_pref, budget_pref FROM user_preference WHERE user_id = ?",
+                    (rs, rowNum) -> {
+                        String tp = rs.getString(4) != null ? rs.getString(4).trim().toUpperCase(Locale.ROOT) : "AUTO";
+                        if ("AUTO".equals(tp)) {
+                            String bp = rs.getString(5) != null ? rs.getString(5).trim().toUpperCase(Locale.ROOT) : "MODERATE";
+                            tp = "ECONOMY".equals(bp) ? "TRANSIT" : ("COMFORT".equals(bp) ? "DRIVE" : "AUTO");
+                        }
+                        return new UserDailySchedule(
+                                rs.getString(1) != null ? rs.getString(1).trim().toUpperCase(Locale.ROOT) : "STANDARD",
+                                rs.getString(2) != null ? rs.getString(2).trim() : "09:00",
+                                rs.getString(3) != null ? rs.getString(3).trim() : "21:30",
+                                tp);
+                    },
                     ownerId);
             if (!prefRows.isEmpty()) {
                 return prefRows.get(0);
@@ -650,14 +955,14 @@ public class CityPlanService {
             if (!rows.isEmpty() && rows.get(0) != null && !rows.get(0).isBlank()) {
                 String h = rows.get(0).trim().toUpperCase(Locale.ROOT);
                 return switch (h) {
-                    case "EARLY", "EARLY_BIRD" -> new UserDailySchedule("EARLY_BIRD", "08:00", "21:00");
-                    case "LATE", "LATE_OWL" -> new UserDailySchedule("LATE_OWL", "10:30", "22:30");
-                    default -> new UserDailySchedule("STANDARD", "09:00", "21:30");
+                    case "EARLY", "EARLY_BIRD" -> new UserDailySchedule("EARLY_BIRD", "08:00", "21:00", "AUTO");
+                    case "LATE", "LATE_OWL" -> new UserDailySchedule("LATE_OWL", "10:30", "22:30", "AUTO");
+                    default -> new UserDailySchedule("STANDARD", "09:00", "21:30", "AUTO");
                 };
             }
         } catch (Exception ignored) {
         }
-        return new UserDailySchedule("STANDARD", "09:00", "21:30");
+        return new UserDailySchedule("STANDARD", "09:00", "21:30", "AUTO");
     }
 
     private Set<String> collectExcludedSpotTitles(Long versionId, String nodeKey) {

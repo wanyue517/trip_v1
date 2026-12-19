@@ -1,6 +1,7 @@
 package com.qinglv.trip.itinerary.controller;
 
 import com.qinglv.trip.common.api.R;
+import com.qinglv.trip.common.util.PlaceNameMatcher;
 import com.qinglv.trip.infrastructure.gateway.MapGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.itinerary.domain.entity.KbCityGuideEntry;
@@ -27,6 +28,76 @@ public class PlaceLandmarkController {
 
     private final KnowledgeBaseService knowledgeBaseService;
     private final MapGateway mapGateway;
+
+    @GetMapping("/city-catalog")
+    public R<List<CityCatalogSpotVO>> listCityCatalog(
+            @RequestParam("cityName") String cityName,
+            @RequestParam(value = "q", required = false) String query,
+            @RequestParam(value = "limit", defaultValue = "40") int limit) {
+        if (cityName == null || cityName.isBlank()) {
+            return R.ok(List.of());
+        }
+        String cleanCity = cityName.replace("市", "").trim();
+        int safeLimit = Math.max(5, Math.min(80, limit));
+        String kw = query == null ? "" : query.trim();
+
+        List<KbCityGuideEntry> allEntries = knowledgeBaseService.findEnabledByCity(null, cleanCity).stream()
+                .filter(e -> !"HOTEL_ZONE".equalsIgnoreCase(e.getCategory()))
+                .filter(e -> e.getTitle() != null && !e.getTitle().isBlank())
+                .toList();
+
+        List<KbCityGuideEntry> filtered;
+        if (kw.isEmpty()) {
+            // Default Map-First catalog: high-quality AUTO_PLAN spots sorted by popularity score DESC
+            List<KbCityGuideEntry> autoPlan = allEntries.stream()
+                    .filter(e -> !"SEARCH_ONLY".equalsIgnoreCase(e.getRecommendTier()))
+                    .sorted((a, b) -> Double.compare(
+                            b.getBaseScore() != null ? b.getBaseScore().doubleValue() : 0.0,
+                            a.getBaseScore() != null ? a.getBaseScore().doubleValue() : 0.0))
+                    .limit(safeLimit)
+                    .toList();
+            filtered = !autoPlan.isEmpty() ? autoPlan : allEntries.stream().limit(safeLimit).toList();
+        } else {
+            // Search across both AUTO_PLAN and SEARCH_ONLY using unified boundary-aware PlaceNameMatcher
+            record Ranked(KbCityGuideEntry entry, PlaceNameMatcher.MatchResult mr) {}
+            List<Ranked> ranked = allEntries.stream()
+                    .map(e -> new Ranked(e, PlaceNameMatcher.match(kw, e.getTitle(), null, cleanCity, null)))
+                    .filter(r -> r.mr().isMatch())
+                    .toList();
+            List<Ranked> strict = ranked.stream().filter(r -> r.mr().isStrictMatch()).toList();
+            List<Ranked> chosen = !strict.isEmpty() ? strict : ranked;
+            filtered = chosen.stream()
+                    .sorted((a, b) -> {
+                        int c = Integer.compare(b.mr().score(), a.mr().score());
+                        if (c != 0) return c;
+                        double sa = a.entry().getBaseScore() != null ? a.entry().getBaseScore().doubleValue() : 0.0;
+                        double sb = b.entry().getBaseScore() != null ? b.entry().getBaseScore().doubleValue() : 0.0;
+                        return Double.compare(sb, sa);
+                    })
+                    .limit(safeLimit)
+                    .map(Ranked::entry)
+                    .toList();
+        }
+
+        List<CityCatalogSpotVO> out = filtered.stream().map(e -> CityCatalogSpotVO.builder()
+                .poiId(String.valueOf(e.getId()))
+                .cityName(e.getCityName())
+                .title(e.getTitle())
+                .category(e.getCategory() != null ? e.getCategory() : "SPOT")
+                .poiType(e.getPoiType() != null ? e.getPoiType() : "SCENIC")
+                .recommendTier(e.getRecommendTier() != null ? e.getRecommendTier() : "AUTO_PLAN")
+                .baseScore(e.getBaseScore() != null ? e.getBaseScore().doubleValue() : 80.0)
+                .durationMin(e.getDurationMin() != null ? e.getDurationMin() : 120)
+                .summary(e.getSummary() != null && !e.getSummary().isBlank() ? e.getSummary() : "城市精选地标")
+                .imageUrl(e.getImageUrl())
+                .ticketInfo(e.getTicketInfo())
+                .openHoursStatus(e.getOpenHoursStatus())
+                .bestTimeSlot(e.getBestTimeSlot())
+                .latitude(e.getLatitude())
+                .longitude(e.getLongitude())
+                .build()).toList();
+        return R.ok(out);
+    }
 
     @GetMapping("/landmarks")
     public R<List<CityLandmarkVO>> listCityLandmarks(@RequestParam("cityName") String cityName) {
@@ -100,5 +171,25 @@ public class PlaceLandmarkController {
         private Double latitude;
         private Double longitude;
         private String source;
+    }
+
+    @Data
+    @Builder
+    public static class CityCatalogSpotVO {
+        private String poiId;
+        private String cityName;
+        private String title;
+        private String category;
+        private String poiType;
+        private String recommendTier;
+        private double baseScore;
+        private int durationMin;
+        private String summary;
+        private String imageUrl;
+        private String ticketInfo;
+        private String openHoursStatus;
+        private String bestTimeSlot;
+        private Double latitude;
+        private Double longitude;
     }
 }

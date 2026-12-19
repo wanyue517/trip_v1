@@ -14,6 +14,16 @@ public class CityGuideVO {
     private String province;
     private int stayNights;
     private boolean generated;
+    private StartPointVO startPoint;
+    private String overloadWarning;
     private List<DayPlanVO> days;
     private List<HotelZoneVO> hotelZones;
+
+    @Data
+    @Builder
+    public static class StartPointVO {
+        private String name;
+        private Double latitude;
+        private Double longitude;
+    }
 }

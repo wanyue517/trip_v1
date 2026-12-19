@@ -236,6 +236,22 @@ public final class APIClient {
         return try await request(path: "/api/v1/users/me/preferences", method: "PATCH", body: body)
     }
 
+    public func recordTransitSignal(mode: String) async {
+        let _: UserPreference? = try? await request(
+            path: "/api/v1/users/me/preferences/transit-signal",
+            method: "POST",
+            body: ["mode": mode]
+        )
+    }
+
+    public func fetchCityCatalog(cityName: String, query: String? = nil, limit: Int = 40) async throws -> [CityCatalogSpot] {
+        var q = "cityName=\(cityName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? cityName)&limit=\(limit)"
+        if let kw = query?.trimmingCharacters(in: .whitespacesAndNewlines), !kw.isEmpty {
+            q += "&q=\(kw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? kw)"
+        }
+        return try await request(path: "/api/v1/places/city-catalog?\(q)", method: "GET")
+    }
+
     public func searchPlaces(query: String) async throws -> [PlaceCandidate] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if term.isEmpty {
@@ -932,6 +948,40 @@ public final class APIClient {
             path: "/api/v1/trips/\(tripId)/items/\(itemId)/status",
             method: "PATCH",
             body: ["status": status, "visitSource": visitSource]
+        )
+    }
+
+    public func setStartPoint(
+        tripId: String,
+        nodeKey: String,
+        name: String?,
+        latitude: Double?,
+        longitude: Double?
+    ) async throws -> CityGuide {
+        var body: [String: Any] = [:]
+        if let name, !name.isEmpty { body["name"] = name }
+        if let latitude { body["latitude"] = latitude }
+        if let longitude { body["longitude"] = longitude }
+        return try await request(
+            path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/start-point",
+            method: "PUT",
+            body: body
+        )
+    }
+
+    public func optimizeDaySelection(
+        tripId: String,
+        dayPlanId: String,
+        spots: [[String: Any]],
+        replanFutureDays: Bool = true
+    ) async throws -> CityGuide {
+        try await request(
+            path: "/api/v1/trips/\(tripId)/days/\(dayPlanId)/optimize-selection",
+            method: "POST",
+            body: [
+                "spots": spots,
+                "replanFutureDays": replanFutureDays
+            ]
         )
     }
 

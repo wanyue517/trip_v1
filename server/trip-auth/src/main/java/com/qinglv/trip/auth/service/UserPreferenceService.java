@@ -128,6 +128,51 @@ public class UserPreferenceService {
     }
 
     @Transactional
+    public UserPreferenceVO recordTransitSignal(Long userId, String rawMode) {
+        String mode = rawMode == null ? "" : rawMode.trim().toUpperCase();
+        UserPreference pref = preferenceMapper.selectById(userId);
+        boolean isNew = pref == null;
+        if (isNew) {
+            pref = new UserPreference();
+            pref.setUserId(userId);
+            pref.setBudgetPref("MODERATE");
+            pref.setTransportPref("RAIL_FIRST");
+            pref.setPacePref("MODERATE");
+            pref.setSchedulePreset("STANDARD");
+            pref.setDailyStartTime("09:00");
+            pref.setDailyEndTime("21:30");
+        }
+        double decay = 0.85;
+        double tScore = (pref.getTransitScoreTransit() != null ? pref.getTransitScoreTransit() : 0.0) * decay;
+        double dScore = (pref.getTransitScoreDrive() != null ? pref.getTransitScoreDrive() : 0.0) * decay;
+        if ("TRANSIT".equals(mode) || "SUBWAY".equals(mode) || "BUS".equals(mode)) {
+            tScore += 1.0;
+        } else if ("DRIVE".equals(mode) || "TAXI".equals(mode) || "CAR".equals(mode)) {
+            dScore += 1.0;
+        }
+        pref.setTransitScoreTransit(tScore);
+        pref.setTransitScoreDrive(dScore);
+        if (tScore + dScore >= 1.5) {
+            if (tScore >= dScore + 0.4) {
+                pref.setCityTransitPref("TRANSIT");
+            } else if (dScore >= tScore + 0.4) {
+                pref.setCityTransitPref("DRIVE");
+            } else {
+                pref.setCityTransitPref("AUTO");
+            }
+        } else if (pref.getCityTransitPref() == null) {
+            pref.setCityTransitPref("AUTO");
+        }
+        pref.setUpdatedAt(Instant.now());
+        if (isNew) {
+            preferenceMapper.insert(pref);
+        } else {
+            preferenceMapper.updateById(pref);
+        }
+        return userConvert.toPreferenceVO(pref);
+    }
+
+    @Transactional
     public UserProfileVO updateProfile(Long userId, UpdateProfileRequest request) {
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
