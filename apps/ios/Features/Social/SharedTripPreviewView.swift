@@ -137,13 +137,13 @@ public struct HomeDiscoveryWaterfallSection: View {
     private func coverHeight(for post: SocialPostItem) -> CGFloat {
         if let first = post.media.first {
             if let w = first.width, let h = first.height, w > 0, h > 0 {
-                let ratio = min(max(CGFloat(h) / CGFloat(w), 0.72), 1.30)
-                return 170 * ratio
+                let ratio = min(max(CGFloat(h) / CGFloat(w), 0.88), 1.08)
+                return (170 * ratio).rounded()
             }
-            return first.mediaType == "VIDEO" ? 192 : 164
+            return first.mediaType == "VIDEO" ? 182 : 164
         }
         if post.isShareCard {
-            return post.resolvedPostType == "CITY_GUIDE" ? 132 : 146
+            return post.resolvedPostType == "CITY_GUIDE" ? 152 : 160
         }
         return 0
     }
@@ -176,29 +176,27 @@ public struct HomeDiscoveryWaterfallSection: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             if imgH > 0 {
-                ZStack {
-                    if let raw = coverStr, !raw.isEmpty {
-                        AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
-                            if let img = phase.image {
-                                img.resizable().scaledToFill()
-                            } else {
-                                TravelIllustrationView(
-                                    scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content)
-                                )
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: imgH)
+                    .overlay {
+                        if let raw = coverStr, !raw.isEmpty {
+                            AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
+                                if let img = phase.image {
+                                    img.resizable().scaledToFill()
+                                } else {
+                                    TravelIllustrationView(
+                                        scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content)
+                                    )
+                                }
                             }
+                        } else {
+                            TravelIllustrationView(
+                                scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content)
+                            )
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: imgH)
-                        .clipped()
-                    } else {
-                        TravelIllustrationView(
-                            scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content)
-                        )
-                        .frame(maxWidth: .infinity)
-                        .frame(height: imgH)
-                        .clipped()
                     }
-                }
+                    .clipped()
                 .overlay(alignment: .topLeading) {
                     if let b = badge {
                         HStack(spacing: 4) {

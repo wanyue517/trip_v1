@@ -99,10 +99,10 @@ public struct CityMomentsSection: View {
         guard let first = post.media.first else { return 0 }
         if let w = first.width, let h = first.height, w > 0, h > 0 {
             let ratio = CGFloat(h) / CGFloat(w)
-            let clamped = min(max(ratio, 0.72), 1.32)
-            return 172 * clamped
+            let clamped = min(max(ratio, 0.88), 1.08)
+            return (170 * clamped).rounded()
         }
-        return first.mediaType == "VIDEO" ? 196 : 168
+        return first.mediaType == "VIDEO" ? 182 : 164
     }
 
     private func estimatedCardHeight(_ post: SocialPostItem) -> CGFloat {
@@ -118,23 +118,24 @@ public struct CityMomentsSection: View {
                 let rawUrl = cover.mediaType == "VIDEO" ? (cover.coverUrl ?? cover.mediaUrl) : cover.mediaUrl
                 let imgH = coverHeight(for: post)
 
-                ZStack {
-                    AsyncImage(url: appState.apiClient.absoluteMediaURL(rawUrl)) { phase in
-                        if let img = phase.image {
-                            img.resizable().scaledToFill()
-                        } else {
-                            AppColor.bgSoft
-                                .overlay(
-                                    Image(systemName: cover.mediaType == "VIDEO" ? "video" : "photo")
-                                        .font(.system(size: 20))
-                                        .foregroundStyle(AppColor.textTertiary)
-                                )
-                        }
-                    }
+                Color.clear
                     .frame(maxWidth: .infinity)
                     .frame(height: imgH)
+                    .overlay {
+                        AsyncImage(url: appState.apiClient.absoluteMediaURL(rawUrl)) { phase in
+                            if let img = phase.image {
+                                img.resizable().scaledToFill()
+                            } else {
+                                AppColor.bgSoft
+                                    .overlay(
+                                        Image(systemName: cover.mediaType == "VIDEO" ? "video" : "photo")
+                                            .font(.system(size: 20))
+                                            .foregroundStyle(AppColor.textTertiary)
+                                    )
+                            }
+                        }
+                    }
                     .clipped()
-                }
                 .overlay(alignment: .topTrailing) {
                     if cover.mediaType == "VIDEO" {
                         HStack(spacing: 3) {

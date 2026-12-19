@@ -568,22 +568,23 @@ public struct RelatedPostsWaterfallGrid: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             if hasCover {
-                ZStack(alignment: .topLeading) {
-                    if let raw = coverRaw, !raw.isEmpty {
-                        AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
-                            if let img = phase.image {
-                                img.resizable().scaledToFill()
-                            } else {
-                                TravelIllustrationView(scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content))
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: post.isShareCard ? 156 : 172)
+                    .overlay {
+                        if let raw = coverRaw, !raw.isEmpty {
+                            AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
+                                if let img = phase.image {
+                                    img.resizable().scaledToFill()
+                                } else {
+                                    TravelIllustrationView(scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content))
+                                }
                             }
+                        } else {
+                            TravelIllustrationView(scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content))
                         }
-                    } else {
-                        TravelIllustrationView(scene: .resolve(themeName: post.title ?? post.cityName, routeSummary: post.content))
                     }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: post.isShareCard ? 136 : 164)
-                .clipped()
+                    .clipped()
                 .overlay(alignment: .topLeading) {
                     if let lbl = badgeLabel(post.resolvedPostType) {
                         Text(lbl)
