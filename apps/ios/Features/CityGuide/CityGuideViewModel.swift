@@ -177,6 +177,8 @@ public final class CityGuideViewModel {
         startsAt: String,
         durationMin: Int,
         notes: String?,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
         appState: AppState
     ) async {
         guard var current = guide, selectedDayIndex < current.days.count else { return }
@@ -192,10 +194,14 @@ public final class CityGuideViewModel {
                     type: type,
                     startsAt: startsAt,
                     durationMin: durationMin,
-                    notes: notes
+                    notes: notes,
+                    latitude: latitude,
+                    longitude: longitude
                 )
                 current.days[selectedDayIndex].items.append(created)
                 guide = current
+                Self.guideCache[cacheKey] = current
+                OfflineTripStore.shared.saveCityGuide(current)
                 return
             } catch {
                 errorMessage = error.localizedDescription
@@ -218,8 +224,8 @@ public final class CityGuideViewModel {
             ticketInfo: "自定义行程项",
             openHoursStatus: "开放时间待核实",
             notes: notes,
-            latitude: stop.latitude,
-            longitude: stop.longitude,
+            latitude: latitude ?? stop.latitude,
+            longitude: longitude ?? stop.longitude,
             locked: false,
             optionalItem: false
         )

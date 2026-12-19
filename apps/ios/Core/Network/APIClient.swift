@@ -679,7 +679,9 @@ public final class APIClient {
         type: String,
         startsAt: String,
         durationMin: Int,
-        notes: String?
+        notes: String?,
+        latitude: Double? = nil,
+        longitude: Double? = nil
     ) async throws -> PlanItem {
         var body: [String: Any] = [
             "title": title,
@@ -688,6 +690,8 @@ public final class APIClient {
             "durationMin": durationMin
         ]
         if let notes, !notes.isEmpty { body["notes"] = notes }
+        if let latitude { body["latitude"] = latitude }
+        if let longitude { body["longitude"] = longitude }
         return try await request(path: "/api/v1/trips/\(tripId)/days/\(dayPlanId)/items", method: "POST", body: body)
     }
 

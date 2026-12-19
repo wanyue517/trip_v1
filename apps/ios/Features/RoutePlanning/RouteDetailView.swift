@@ -13,6 +13,11 @@ public struct RouteDetailView: View {
     @State private var isConfirming = false
     @State private var cityLandmarks: [String: [CityLandmarkItem]] = [:]
     @State private var selectedLandmark: CityLandmarkItem?
+    @State private var previewCity: RoutePreviewCity?
+
+    private var originCityName: String {
+        plan.payload.nodes.first(where: { $0.role == "ORIGIN" })?.primaryTitle ?? appState.currentCity
+    }
 
     private var heroTitle: String {
         if let theme = plan.payload.themeName, !theme.isEmpty {
@@ -55,6 +60,18 @@ public struct RouteDetailView: View {
         .sheet(item: $selectedLandmark) { landmark in
             LandmarkDetailSheet(landmark: landmark)
                 .fitContentSheet(minHeight: 280)
+        }
+        .sheet(item: $previewCity) { target in
+            DestinationDetailView(
+                cityName: target.cityName,
+                originCity: originCityName,
+                showPlanCTA: false,
+                onStartPlan: { _ in },
+                onOpenTrip: { trip in
+                    previewCity = nil
+                    onConfirmed(trip)
+                }
+            )
         }
     }
 
@@ -176,54 +193,60 @@ public struct RouteDetailView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 12) {
-                            TravelIllustrationView(
-                                scene: TravelIllustrationScene.resolveForCity(node.parentCityName ?? node.primaryTitle),
-                                remoteURL: node.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
-                            )
-                                .frame(width: 96, height: 70)
-                                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
+                        Button {
+                            previewCity = RoutePreviewCity(cityName: node.parentCityName ?? node.primaryTitle)
+                        } label: {
+                            HStack(spacing: 12) {
+                                TravelIllustrationView(
+                                    scene: TravelIllustrationScene.resolveForCity(node.parentCityName ?? node.primaryTitle),
+                                    remoteURL: node.coverImageUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
+                                )
+                                    .frame(width: 96, height: 70)
+                                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
 
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Text(node.primaryTitle)
-                                        .font(AppFont.titleLg)
-                                        .foregroundStyle(AppColor.textPrimary)
-                                        .lineLimit(1)
-                                    if node.stayNights > 0 {
-                                        AppTag("住\(node.stayNights)晚", tone: .secondary)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Text(node.primaryTitle)
+                                            .font(AppFont.titleLg)
+                                            .foregroundStyle(AppColor.textPrimary)
+                                            .lineLimit(1)
+                                        if node.stayNights > 0 {
+                                            AppTag("住\(node.stayNights)晚", tone: .secondary)
+                                        }
+                                        if node.source == "ai_recommended" {
+                                            AppTag("顺路", tone: .lavender)
+                                        }
                                     }
-                                    if node.source == "ai_recommended" {
-                                        AppTag("顺路", tone: .lavender)
+
+                                    if let cityLabel = node.anchorCityLabel {
+                                        Text(cityLabel)
+                                            .font(AppFont.caption)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                            .lineLimit(1)
+                                    }
+
+                                    if let reason = node.recommendationReason, !reason.isEmpty {
+                                        Text(reason)
+                                            .font(AppFont.bodySm)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                            .lineLimit(2)
+                                    } else if let highlights = node.highlights, !highlights.isEmpty {
+                                        Text(highlights.prefix(3).joined(separator: "、"))
+                                            .font(AppFont.bodySm)
+                                            .foregroundStyle(AppColor.textSecondary)
+                                            .lineLimit(2)
                                     }
                                 }
 
-                                if let cityLabel = node.anchorCityLabel {
-                                    Text(cityLabel)
-                                        .font(AppFont.caption)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .lineLimit(1)
-                                }
+                                Spacer(minLength: 4)
 
-                                if let reason = node.recommendationReason, !reason.isEmpty {
-                                    Text(reason)
-                                        .font(AppFont.bodySm)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .lineLimit(2)
-                                } else if let highlights = node.highlights, !highlights.isEmpty {
-                                    Text(highlights.prefix(3).joined(separator: "、"))
-                                        .font(AppFont.bodySm)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                        .lineLimit(2)
-                                }
+                                Image(systemName: "chevron.right")
+                                    .font(AppFont.captionBold)
+                                    .foregroundStyle(AppColor.textTertiary)
                             }
-
-                            Spacer(minLength: 4)
-
-                            Image(systemName: "chevron.right")
-                                .font(AppFont.captionBold)
-                                .foregroundStyle(AppColor.textTertiary)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
 
                         if let landmarks = cityLandmarks[node.name], !landmarks.isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -439,8 +462,15 @@ public struct RouteDetailView: View {
     }
 }
 
+// MARK: - Route Preview City Target
+private struct RoutePreviewCity: Identifiable {
+    let id = UUID()
+    let cityName: String
+}
+
 // MARK: - Landmark Detail Sheet
 private struct LandmarkDetailSheet: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let landmark: CityLandmarkItem
 
@@ -448,7 +478,7 @@ private struct LandmarkDetailSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let urlStr = landmark.imageUrl, let url = URL(string: urlStr) {
+                    if let urlStr = landmark.imageUrl, let url = appState.apiClient.absoluteMediaURL(urlStr) {
                         AsyncImage(url: url) { phase in
                             if let img = phase.image {
                                 img.resizable().scaledToFill()

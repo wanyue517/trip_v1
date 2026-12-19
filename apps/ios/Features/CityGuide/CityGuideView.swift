@@ -229,7 +229,10 @@ public struct CityGuideView: View {
             }
         }
         .sheet(isPresented: $showAddSheet) {
-            AddPlanItemSheet { title, type, startsAt, durationMin, notes in
+            AddPlanItemSheet(
+                cityName: viewModel.stop.parentCityName ?? viewModel.stop.primaryTitle,
+                apiClient: appState.apiClient
+            ) { title, type, startsAt, durationMin, notes, lat, lng in
                 Task {
                     await viewModel.addItem(
                         title: title,
@@ -237,11 +240,13 @@ public struct CityGuideView: View {
                         startsAt: startsAt,
                         durationMin: durationMin,
                         notes: notes,
+                        latitude: lat,
+                        longitude: lng,
                         appState: appState
                     )
                 }
             }
-            .compactFormSheet(height: 400)
+            .presentationDetents([.large])
         }
         .sheet(isPresented: $showBookingImportSheet) {
             BookingImportView(trip: viewModel.trip) {
@@ -758,31 +763,53 @@ public struct CityGuideView: View {
     }
 }
 
+private struct AddPlanCandidate: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let category: String
+    let subtitle: String
+    let imageUrl: String?
+    let durationMin: Int?
+    let latitude: Double?
+    let longitude: Double?
+    let sourceTag: String
+}
+
 private struct AddPlanItemSheet: View {
     @Environment(\.dismiss) private var dismiss
+    let cityName: String
+    let apiClient: APIClient
+    let onSave: (String, String, String, Int, String?, Double?, Double?) -> Void
+
+    @State private var searchQuery: String = ""
+    @State private var cityLandmarks: [CityLandmarkItem] = []
+    @State private var searchResults: [AddPlanCandidate] = []
+    @State private var isLoadingLandmarks: Bool = true
+    @State private var isSearching: Bool = false
+    @State private var searchTask: Task<Void, Never>?
+
+    @State private var selectedCandidateId: String?
     @State private var title: String = ""
     @State private var type: String = "SPOT"
     @State private var startsAt: String = "15:30"
     @State private var durationMin: Int = 90
     @State private var notes: String = ""
+    @State private var selectedLat: Double?
+    @State private var selectedLng: Double?
 
-    let onSave: (String, String, String, Int, String?) -> Void
+    private var displayedCandidates: [AddPlanCandidate] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty {
+            return cityLandmarks.map { landmarkToCandidate($0) }
+        }
+        return searchResults
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("行程项信息") {
-                    TextField("地点或活动名称（如：人民公园喝茶）", text: $title)
-                    Picker("类型", selection: $type) {
-                        Text("景点").tag("SPOT")
-                        Text("餐饮").tag("FOOD")
-                        Text("休闲").tag("REST")
-                    }
-                    .pickerStyle(.segmented)
-                    TextField("开始时间（如 15:30）", text: $startsAt)
-                    Stepper("预计时长：\(durationMin) 分钟", value: $durationMin, in: 30...300, step: 30)
-                    TextField("备注（可选）", text: $notes)
-                }
+                searchSection
+                detailsSection
             }
             .navigationTitle("添加行程")
             .navigationBarTitleDisplayMode(.inline)
@@ -794,11 +821,297 @@ private struct AddPlanItemSheet: View {
                     Button("添加") {
                         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
-                        onSave(trimmed, type, startsAt, durationMin, notes.isEmpty ? nil : notes)
+                        onSave(trimmed, type, startsAt, durationMin, notes.isEmpty ? nil : notes, selectedLat, selectedLng)
                         dismiss()
                     }
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+            }
+            .task {
+                defer { isLoadingLandmarks = false }
+                if let list = try? await apiClient.fetchCityLandmarks(cityName: cityName) {
+                    cityLandmarks = list
+                }
+            }
+            .onChange(of: searchQuery) { _, _ in
+                triggerSearch(immediate: false)
+            }
+            .onDisappear {
+                searchTask?.cancel()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var searchSection: some View {
+        let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        Section("搜索景区 / 地点") {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(AppFont.labelMd)
+                    .foregroundStyle(AppColor.textSecondary)
+                TextField("搜索\(cityName)景区、美食或地点", text: $searchQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit { triggerSearch(immediate: true) }
+                if !searchQuery.isEmpty {
+                    Button {
+                        searchQuery = ""
+                        searchResults = []
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(AppColor.textTertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if (trimmedQuery.isEmpty && isLoadingLandmarks) || isSearching {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("搜索中...")
+                        .font(AppFont.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, 6)
+            } else if displayedCandidates.isEmpty {
+                if !trimmedQuery.isEmpty {
+                    Button {
+                        title = trimmedQuery
+                        selectedCandidateId = nil
+                        selectedLat = nil
+                        selectedLng = nil
+                    } label: {
+                        Label("使用「\(trimmedQuery)」", systemImage: "plus.circle")
+                            .font(AppFont.labelMd)
+                            .foregroundStyle(AppColor.primary)
+                    }
+                } else {
+                    Text("暂无推荐景区")
+                        .font(AppFont.caption)
+                        .foregroundStyle(AppColor.textTertiary)
+                }
+            } else {
+                ForEach(Array(displayedCandidates.prefix(6))) { candidate in
+                    candidateRow(candidate)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func candidateRow(_ candidate: AddPlanCandidate) -> some View {
+        let isSelected = selectedCandidateId == candidate.id
+        let scene = TravelIllustrationScene.resolveForPlanItem(
+            type: candidate.category,
+            title: candidate.name,
+            cityName: cityName
+        ) ?? .journey
+        let remoteURL = candidate.imageUrl.flatMap { apiClient.absoluteMediaURL($0) }
+
+        Button {
+            applyCandidate(candidate)
+        } label: {
+            HStack(spacing: 10) {
+                TravelIllustrationView(scene: scene, remoteURL: remoteURL)
+                    .frame(width: 52, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(candidate.name)
+                            .font(AppFont.labelLg)
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(1)
+                        if !candidate.sourceTag.isEmpty {
+                            Text(candidate.sourceTag)
+                                .font(AppFont.micro)
+                                .foregroundStyle(AppColor.onPrimaryContainer)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(AppColor.primaryContainer)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    if !candidate.subtitle.isEmpty {
+                        Text(candidate.subtitle)
+                            .font(AppFont.caption)
+                            .foregroundStyle(AppColor.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
+                    .font(.system(size: 18))
+                    .foregroundStyle(isSelected ? AppColor.primary : AppColor.textTertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var detailsSection: some View {
+        Section("行程项信息") {
+            TextField("地点名称", text: $title)
+                .onChange(of: title) { _, newValue in
+                    if let id = selectedCandidateId,
+                       let match = displayedCandidates.first(where: { $0.id == id }),
+                       match.name != newValue {
+                        selectedCandidateId = nil
+                        selectedLat = nil
+                        selectedLng = nil
+                    }
+                }
+            Picker("类型", selection: $type) {
+                Text("景点").tag("SPOT")
+                Text("餐饮").tag("FOOD")
+                Text("休闲").tag("REST")
+            }
+            .pickerStyle(.segmented)
+            TextField("开始时间（如 15:30）", text: $startsAt)
+            Stepper("预计时长：\(durationMin) 分钟", value: $durationMin, in: 30...300, step: 30)
+            TextField("备注（可选）", text: $notes)
+        }
+    }
+
+    private func landmarkToCandidate(_ item: CityLandmarkItem) -> AddPlanCandidate {
+        let subtitle = [item.ticketInfo, item.summary].filter { !$0.isEmpty }.joined(separator: " · ")
+        let tag: String
+        switch item.category.uppercased() {
+        case "FOOD": tag = "美食"
+        case "REST": tag = "休闲"
+        default: tag = "景区"
+        }
+        return AddPlanCandidate(
+            id: "lm_\(item.landmarkId)",
+            name: item.name,
+            category: item.category,
+            subtitle: subtitle,
+            imageUrl: item.imageUrl,
+            durationMin: item.durationMin > 0 ? item.durationMin : nil,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            sourceTag: tag
+        )
+    }
+
+    private func mapCategoryToItemType(_ raw: String?) -> String {
+        let upper = (raw ?? "").uppercased()
+        if upper.contains("FOOD") || upper.contains("餐饮") || upper.contains("美食") {
+            return "FOOD"
+        }
+        if upper.contains("REST") || upper.contains("休闲") || upper.contains("茶") || upper.contains("咖啡") {
+            return "REST"
+        }
+        return "SPOT"
+    }
+
+    private func applyCandidate(_ candidate: AddPlanCandidate) {
+        selectedCandidateId = candidate.id
+        title = candidate.name
+        type = mapCategoryToItemType(candidate.category)
+        selectedLat = candidate.latitude
+        selectedLng = candidate.longitude
+        if let mins = candidate.durationMin, mins > 0 {
+            let rounded = max(30, min(300, ((mins + 15) / 30) * 30))
+            durationMin = rounded
+        }
+        if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !candidate.subtitle.isEmpty {
+            notes = candidate.subtitle
+        }
+    }
+
+    private func triggerSearch(immediate: Bool) {
+        searchTask?.cancel()
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            searchResults = []
+            isSearching = false
+            return
+        }
+
+        // Instant local filter from city landmarks while remote search runs
+        let localHits = cityLandmarks
+            .filter {
+                $0.name.localizedCaseInsensitiveContains(q)
+                    || $0.summary.localizedCaseInsensitiveContains(q)
+                    || $0.category.localizedCaseInsensitiveContains(q)
+            }
+            .map { landmarkToCandidate($0) }
+        searchResults = localHits
+
+        searchTask = Task {
+            if !immediate {
+                try? await Task.sleep(nanoseconds: 280_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            isSearching = true
+            defer { isSearching = false }
+
+            var merged: [AddPlanCandidate] = localHits
+            var seenNames = Set(localHits.map { $0.name.lowercased() })
+
+            if let unified = try? await apiClient.unifiedSearchPlaces(query: q, limit: 12), !Task.isCancelled {
+                let normalizedCity = cityName.replacingOccurrences(of: "市", with: "")
+                let sortedPois = unified.pois.sorted { a, b in
+                    let aMatch = a.cityName.contains(normalizedCity) || normalizedCity.contains(a.cityName)
+                    let bMatch = b.cityName.contains(normalizedCity) || normalizedCity.contains(b.cityName)
+                    if aMatch != bMatch { return aMatch }
+                    return false
+                }
+                for poi in sortedPois {
+                    let key = poi.title.lowercased()
+                    guard !seenNames.contains(key) else { continue }
+                    seenNames.insert(key)
+                    let cat = poi.category ?? poi.poiType ?? "SPOT"
+                    let sub = [poi.cityName, poi.poiType].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                    merged.append(
+                        AddPlanCandidate(
+                            id: "poi_\(poi.poiId)",
+                            name: poi.title,
+                            category: cat,
+                            subtitle: sub,
+                            imageUrl: nil,
+                            durationMin: nil,
+                            latitude: poi.latitude,
+                            longitude: poi.longitude,
+                            sourceTag: poi.cityName.contains(normalizedCity) ? "本城" : poi.cityName
+                        )
+                    )
+                }
+            }
+
+            if merged.count < 4, !Task.isCancelled {
+                let req = MKLocalSearch.Request()
+                req.naturalLanguageQuery = "\(cityName) \(q)"
+                if let resp = try? await MKLocalSearch(request: req).start(), !Task.isCancelled {
+                    for (idx, item) in resp.mapItems.prefix(6).enumerated() {
+                        guard let name = item.name, !name.isEmpty else { continue }
+                        let key = name.lowercased()
+                        guard !seenNames.contains(key) else { continue }
+                        seenNames.insert(key)
+                        let coord = item.placemark.coordinate
+                        merged.append(
+                            AddPlanCandidate(
+                                id: "mk_\(idx)_\(name)",
+                                name: name,
+                                category: "SPOT",
+                                subtitle: item.placemark.title ?? cityName,
+                                imageUrl: nil,
+                                durationMin: nil,
+                                latitude: coord.latitude,
+                                longitude: coord.longitude,
+                                sourceTag: "地图"
+                            )
+                        )
+                    }
+                }
+            }
+
+            if !Task.isCancelled {
+                searchResults = merged
             }
         }
     }

@@ -241,6 +241,7 @@ public struct DestinationDetailView: View {
     let cityName: String
     let comboTitle: String?
     let originCity: String
+    let showPlanCTA: Bool
     let onStartPlan: (String) -> Void
     let onOpenTrip: (TripDetail) -> Void
 
@@ -251,12 +252,14 @@ public struct DestinationDetailView: View {
         cityName: String,
         comboTitle: String? = nil,
         originCity: String,
+        showPlanCTA: Bool = true,
         onStartPlan: @escaping (String) -> Void,
         onOpenTrip: @escaping (TripDetail) -> Void
     ) {
         self.cityName = cityName
         self.comboTitle = comboTitle
         self.originCity = originCity
+        self.showPlanCTA = showPlanCTA
         self.onStartPlan = onStartPlan
         self.onOpenTrip = onOpenTrip
     }
@@ -354,41 +357,43 @@ public struct DestinationDetailView: View {
                 }
 
                 // Bottom Primary Action Bar
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(detail?.displayTitle ?? comboTitle ?? cityName)
-                            .font(AppFont.labelMd)
-                            .foregroundStyle(AppColor.textPrimary)
-                        if let km = detail?.distanceKm {
-                            Text("距\(originCity)约 \(km)km")
-                                .font(AppFont.caption)
-                                .foregroundStyle(AppColor.textSecondary)
-                        }
-                    }
-                    Spacer()
-                    Button {
-                        let prompt = detail?.actionPrompt ?? "从\(originCity)出发去\(comboTitle ?? cityName)玩3天"
-                        dismiss()
-                        onStartPlan(prompt)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 14, weight: .semibold))
-                            Text("生成我的旅行计划")
+                if showPlanCTA {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(detail?.displayTitle ?? comboTitle ?? cityName)
                                 .font(AppFont.labelMd)
+                                .foregroundStyle(AppColor.textPrimary)
+                            if let km = detail?.distanceKm {
+                                Text("距\(originCity)约 \(km)km")
+                                    .font(AppFont.caption)
+                                    .foregroundStyle(AppColor.textSecondary)
+                            }
                         }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 20)
-                        .frame(height: 44)
-                        .background(AppColor.primary)
-                        .clipShape(Capsule())
+                        Spacer()
+                        Button {
+                            let prompt = detail?.actionPrompt ?? "从\(originCity)出发去\(comboTitle ?? cityName)玩3天"
+                            dismiss()
+                            onStartPlan(prompt)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("生成我的旅行计划")
+                                    .font(AppFont.labelMd)
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 20)
+                            .frame(height: 44)
+                            .background(AppColor.primary)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, AppSpacing.pageMargin)
+                    .padding(.vertical, 12)
+                    .background(AppColor.surfaceCard)
+                    .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2)
                 }
-                .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.vertical, 12)
-                .background(AppColor.surfaceCard)
-                .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: -2)
             }
         }
         .task {
