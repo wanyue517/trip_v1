@@ -35,6 +35,9 @@ public class KbCityGuideEntry {
     private String lockedFieldsJson;
     private String scenicLevel;
     private Integer altitudeM;
+    private Integer physicalIntensity;
+    private String recommendTier;     // AUTO_PLAN, SEARCH_ONLY
+    private String daytimeViability;  // ALL_DAY, DAY_ONLY, NIGHT_BONUS, NIGHT_ONLY
     private String address;
     private String contactPhone;
     private Integer ticketPriceMin;

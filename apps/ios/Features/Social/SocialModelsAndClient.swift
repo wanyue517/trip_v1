@@ -542,13 +542,15 @@ extension APIClient {
         displayName: String? = nil,
         avatarUrl: String? = nil,
         coverUrl: String? = nil,
-        bio: String? = nil
+        bio: String? = nil,
+        departureHabit: String? = nil
     ) async throws -> UserProfile {
         var body: [String: Any] = [:]
         if let displayName { body["displayName"] = displayName }
         if let avatarUrl { body["avatarUrl"] = avatarUrl }
         if let coverUrl { body["coverUrl"] = coverUrl }
         if let bio { body["bio"] = bio }
+        if let departureHabit { body["departureHabit"] = departureHabit }
         return try await request(path: "/api/v1/users/me/profile", method: "PATCH", body: body)
     }
 }

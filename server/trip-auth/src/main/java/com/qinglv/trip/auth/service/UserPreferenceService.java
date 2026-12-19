@@ -90,6 +90,12 @@ public class UserPreferenceService {
             String bio = request.getBio().trim();
             user.setBio(bio.isEmpty() ? null : (bio.length() > 120 ? bio.substring(0, 120) : bio));
         }
+        if (request.getDepartureHabit() != null) {
+            String habit = request.getDepartureHabit().trim().toUpperCase();
+            if ("EARLY".equals(habit) || "STANDARD".equals(habit) || "LATE".equals(habit)) {
+                user.setDepartureHabit(habit);
+            }
+        }
         user.setUpdatedAt(Instant.now());
         userMapper.updateById(user);
         UserPreference pref = preferenceMapper.selectById(userId);

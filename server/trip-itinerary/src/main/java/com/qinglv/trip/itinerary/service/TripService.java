@@ -111,6 +111,9 @@ public class TripService {
         trip.setThemeIllustrationUrl(payload.getThemeIllustrationUrl());
         trip.setThemeColorHex(payload.getThemeColorHex());
         trip.setRouteTopology(payload.getRouteTopology() != null ? payload.getRouteTopology() : "OUT_AND_BACK");
+        if (payload.getTravelerTags() != null && !payload.getTravelerTags().isEmpty()) {
+            trip.setTravelerTagsJson(jsonCodec.toJson(payload.getTravelerTags()));
+        }
         trip.setIdempotencyKey(key);
         trip.setCreatedAt(now);
         trip.setUpdatedAt(now);

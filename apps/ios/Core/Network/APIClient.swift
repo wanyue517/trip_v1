@@ -916,11 +916,12 @@ public final class APIClient {
         try await request(path: "/api/v1/trips/\(tripId)/items/\(itemId)/postpone", method: "POST", body: [:])
     }
 
-    public func updateLegBooking(tripId: String, legKey: String, carrierNo: String?, actualPrice: Double?, departureTime: String?) async throws {
+    public func updateLegBooking(tripId: String, legKey: String, carrierNo: String?, actualPrice: Double?, departureTime: String?, arrivalTime: String? = nil) async throws {
         var body: [String: Any] = [:]
         if let c = carrierNo, !c.isEmpty { body["carrierNo"] = c }
         if let p = actualPrice { body["actualPrice"] = p }
         if let d = departureTime, !d.isEmpty { body["departureTime"] = d }
+        if let a = arrivalTime, !a.isEmpty { body["arrivalTime"] = a }
         try await requestVoid(path: "/api/v1/trips/\(tripId)/legs/\(legKey)/booking", method: "PATCH", body: body)
     }
 

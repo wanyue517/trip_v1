@@ -81,6 +81,10 @@ public class CityItineraryScheduler {
         final boolean remoteDayTrip;
         final boolean strictlyNight;
         final boolean indoor;
+        final PoiRoleClassifier.OpenWindow openWindow;
+        final PoiRoleClassifier.GravityTier gravity;
+        final int physicalIntensity;
+        final Integer altitudeM;
         final boolean locked;
         final Integer pinnedClockMin;
         final double[] dayScores;
@@ -92,8 +96,10 @@ public class CityItineraryScheduler {
         CandidateNode(KbCityGuideEntry kbEntry, PlanItem pinnedItem, PoiRole role,
                       String poiType, String preferredSlot, int durationMin,
                       boolean validGeo, double lat, double lng, double distFromAnchorKm,
-                      boolean remoteDayTrip, boolean strictlyNight, boolean indoor, boolean locked,
-                      Integer pinnedClockMin, double[] dayScores, boolean[] blockedOnDay,
+                      boolean remoteDayTrip, boolean strictlyNight, boolean indoor,
+                      PoiRoleClassifier.OpenWindow openWindow, PoiRoleClassifier.GravityTier gravity,
+                      int physicalIntensity, Integer altitudeM,
+                      boolean locked, Integer pinnedClockMin, double[] dayScores, boolean[] blockedOnDay,
                       double globalScore, double valueDensity, boolean highlighted) {
             this.kbEntry = kbEntry;
             this.pinnedItem = pinnedItem;
@@ -108,6 +114,10 @@ public class CityItineraryScheduler {
             this.remoteDayTrip = remoteDayTrip;
             this.strictlyNight = strictlyNight;
             this.indoor = indoor;
+            this.openWindow = openWindow;
+            this.gravity = gravity;
+            this.physicalIntensity = physicalIntensity;
+            this.altitudeM = altitudeM;
             this.locked = locked;
             this.pinnedClockMin = pinnedClockMin;
             this.dayScores = dayScores;
@@ -175,6 +185,22 @@ public class CityItineraryScheduler {
             }
         }
 
+        // Source tier isolation: filter to AUTO_PLAN entries (excluding unverified OSM_T1 noise),
+        // falling back to all visitablePois only if a tiny city has < 3 AUTO_PLAN entries.
+        List<KbCityGuideEntry> autoPlanPois = visitablePois.stream()
+                .filter(roleClassifier::isAutoPlannable)
+                .toList();
+        List<KbCityGuideEntry> effectivePool = autoPlanPois.size() >= 3 ? autoPlanPois : visitablePois;
+
+        boolean hasSenior = hasTravelerTrait(travelerTags, Set.of("SENIOR", "ELDER", "ELDERLY", "老人", "长辈", "父母"));
+        boolean hasKids = hasTravelerTrait(travelerTags, Set.of("FAMILY_KIDS", "KIDS", "CHILD", "亲子", "小孩", "儿童", "带娃"));
+
+        double cityTopBaseScore = effectivePool.stream()
+                .mapToDouble(e -> e.getBaseScore() != null ? e.getBaseScore().doubleValue() : 60.0)
+                .max()
+                .orElse(80.0);
+        double qualityFloorBase = Math.max(72.0, cityTopBaseScore - 26.0);
+
         // Stage 1: Score all visitable POIs across all days & partition by role
         List<CandidateNode> corePool = new ArrayList<>();
         List<CandidateNode> eveningPool = new ArrayList<>();
@@ -184,7 +210,7 @@ public class CityItineraryScheduler {
 
         boolean anyEveningCapableDay = dayWindows.stream().anyMatch(dw -> dw.latestEndMin() >= 19 * 60 + 30);
 
-        for (KbCityGuideEntry poi : visitablePois) {
+        for (KbCityGuideEntry poi : effectivePool) {
             if (poi.getTitle() != null && pinnedTitleSet.contains(poi.getTitle().trim().toLowerCase(Locale.ROOT))) {
                 continue;
             }
@@ -194,10 +220,27 @@ public class CityItineraryScheduler {
             double distFromAnchorKm = validGeo ? PoiRoleClassifier.haversineKm(anchorLat, anchorLng, lat, lng) : 0.0;
             int duration = poi.getDurationMin() != null && poi.getDurationMin() >= 30 ? poi.getDurationMin() : 90;
             boolean remote = validGeo && roleClassifier.isRemoteDayTrip(poi, anchorLat, anchorLng);
-            boolean strictlyNight = roleClassifier.isStrictlyNightPrimary(poi);
+            String viability = roleClassifier.resolveDaytimeViability(poi);
+            boolean strictlyNight = "NIGHT_ONLY".equals(viability);
+            PoiRoleClassifier.OpenWindow openWindow = roleClassifier.resolveOpenWindow(poi);
+            PoiRoleClassifier.GravityTier gravity = roleClassifier.classifyGravity(duration, distFromAnchorKm);
+            int intensity = poi.getPhysicalIntensity() != null && poi.getPhysicalIntensity() >= 1
+                    ? poi.getPhysicalIntensity() : (duration >= 240 ? 3 : 2);
+            Integer altitudeM = poi.getAltitudeM();
             int remoteFootprintMin = distFromAnchorKm >= 25.0
                     ? (2 * PoiRoleClassifier.estimateTransitMinutes(distFromAnchorKm) + duration)
                     : (20 + duration);
+
+            // Soft 3-layer traveler suitability adjustment (never hard-blocks mountains for seniors!)
+            double travelerSoftDelta = 0.0;
+            if (hasSenior) {
+                if (intensity >= 4) travelerSoftDelta -= 24.0;
+                else if (intensity <= 2) travelerSoftDelta += 12.0;
+                if (altitudeM != null && altitudeM >= 3500) travelerSoftDelta -= 35.0;
+            }
+            if (hasKids) {
+                if (distFromAnchorKm >= 50.0 && duration >= 240) travelerSoftDelta -= 15.0;
+            }
 
             double[] dayScores = new double[dayCount];
             boolean[] blocked = new boolean[dayCount];
@@ -207,8 +250,13 @@ public class CityItineraryScheduler {
                 DayWindow dw = dayWindows.get(d);
                 PoiContextScoringEngine.PoiScoreResult res = scoringEngine.score(poi, tagSnapshot, dw.dayCtx());
                 boolean physicallyInfeasible = false;
-                if (dw.hasEndHub() && validGeo) {
-                    int outMin = PoiRoleClassifier.estimateTransitMinutes(distFromAnchorKm);
+                int outMin = PoiRoleClassifier.estimateTransitMinutes(distFromAnchorKm);
+                int earliestStart = Math.max(dw.startMin() + outMin, openWindow.openMin());
+                if (earliestStart > openWindow.lastEntryMin()) {
+                    physicallyInfeasible = true;
+                } else if (gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR && earliestStart > 13 * 60) {
+                    physicallyInfeasible = true;
+                } else if (dw.hasEndHub() && validGeo) {
                     int backToHubMin = PoiRoleClassifier.estimateTransitMinutes(
                             PoiRoleClassifier.haversineKm(lat, lng, dw.endLat(), dw.endLng()));
                     int anchorToHubMin = PoiRoleClassifier.estimateTransitMinutes(
@@ -218,14 +266,17 @@ public class CityItineraryScheduler {
                         physicallyInfeasible = true;
                     }
                 } else if (distFromAnchorKm >= 25.0) {
-                    physicallyInfeasible = remoteFootprintMin > (dw.availableMinutes() + 30);
+                    int latestFinish = Math.min(openWindow.closeMin(), dw.latestEndMin() - outMin);
+                    if (earliestStart + Math.min(duration, 180) > latestFinish || remoteFootprintMin > (dw.availableMinutes() + 30)) {
+                        physicallyInfeasible = true;
+                    }
                 }
                 blocked[d] = res.blocked() || physicallyInfeasible;
-                dayScores[d] = res.score();
+                dayScores[d] = res.score() + travelerSoftDelta;
                 if (!blocked[d]) {
                     anyAllowed = true;
-                    if (res.score() > bestAllowedScore) {
-                        bestAllowedScore = res.score();
+                    if (dayScores[d] > bestAllowedScore) {
+                        bestAllowedScore = dayScores[d];
                     }
                 }
             }
@@ -240,25 +291,26 @@ public class CityItineraryScheduler {
             String preferredSlot = roleClassifier.normalizeSlot(poi.getBestTimeSlot(), poiType);
             boolean indoor = roleClassifier.isIndoorType(poi);
 
-            // Soft daytime degradation when a short trip has NO overnight/evening window:
-            // Day-OK iconic districts (e.g. Hongyadong, The Bund) stay eligible with a mild penalty (-12),
-            // whereas strictly night-primary attractions (e.g. Datang Everbright City, night markets) take a steeper penalty (-45).
+            // Soft daytime degradation when a short trip has NO overnight/evening window
             PoiRole effectiveRole = role;
             double effectiveScore = globalScore;
             if (role == PoiRole.EVENING_NIGHT && !anyEveningCapableDay) {
                 effectiveRole = PoiRole.CORE;
-                double daytimePenalty = strictlyNight ? 45.0 : 12.0;
+                double daytimePenalty = strictlyNight ? 48.0 : 12.0;
                 effectiveScore = globalScore - daytimePenalty;
                 for (int d = 0; d < dayCount; d++) {
                     dayScores[d] -= daytimePenalty;
                 }
             }
 
-            double valueDensity = computeValueDensity(effectiveScore, remoteFootprintMin, highlighted);
+            // Pure commute-efficiency objective: penalize ONLY non-productive transit time,
+            // NEVER penalize reasonable sightseeing duration of iconic downtown landmarks (e.g. Forbidden City 240m)!
+            double commuteEfficiency = computeCommuteEfficiencyScore(effectiveScore, distFromAnchorKm, dayCount, highlighted);
 
             CandidateNode node = new CandidateNode(poi, null, effectiveRole, poiType, preferredSlot, duration,
-                    validGeo, lat, lng, distFromAnchorKm, remote, strictlyNight, indoor, false, null,
-                    dayScores, blocked, effectiveScore, valueDensity, highlighted);
+                    validGeo, lat, lng, distFromAnchorKm, remote, strictlyNight, indoor,
+                    openWindow, gravity, intensity, altitudeM,
+                    false, null, dayScores, blocked, effectiveScore, commuteEfficiency, highlighted);
 
             switch (effectiveRole) {
                 case CORE -> corePool.add(node);
@@ -269,9 +321,7 @@ public class CityItineraryScheduler {
             }
         }
 
-        // Spatial daytime coupling: if a trip has NO evening window, daytime CORE spots immediately adjacent (<= 1.5km)
-        // to a strictly-night landmark (e.g., Giant Wild Goose Pagoda right beside Datang Everbright City) receive a tiny
-        // soft morning-priority nudge (-4 pts) without ever dropping them.
+        // Spatial daytime coupling when no evening window exists
         if (!anyEveningCapableDay) {
             List<CandidateNode> nightNeighbors = corePool.stream()
                     .filter(n -> n.strictlyNight && n.validGeo)
@@ -284,14 +334,12 @@ public class CityItineraryScheduler {
                                 .anyMatch(nn -> PoiRoleClassifier.haversineKm(c.lat, c.lng, nn.lat, nn.lng) <= 1.5);
                         if (nearStrictNight) {
                             double adjScore = c.globalScore - 4.0;
-                            int footprint = c.distFromAnchorKm >= 25.0
-                                    ? (2 * PoiRoleClassifier.estimateTransitMinutes(c.distFromAnchorKm) + c.durationMin)
-                                    : (20 + c.durationMin);
-                            double adjDensity = computeValueDensity(adjScore, footprint, c.highlighted);
+                            double adjEff = computeCommuteEfficiencyScore(adjScore, c.distFromAnchorKm, dayCount, c.highlighted);
                             adjustedCore.add(new CandidateNode(c.kbEntry, c.pinnedItem, c.role, c.poiType, c.preferredSlot,
                                     c.durationMin, c.validGeo, c.lat, c.lng, c.distFromAnchorKm, c.remoteDayTrip,
-                                    c.strictlyNight, c.indoor, c.locked, c.pinnedClockMin, c.dayScores, c.blockedOnDay,
-                                    adjScore, adjDensity, c.highlighted));
+                                    c.strictlyNight, c.indoor, c.openWindow, c.gravity, c.physicalIntensity, c.altitudeM,
+                                    c.locked, c.pinnedClockMin, c.dayScores, c.blockedOnDay,
+                                    adjScore, adjEff, c.highlighted));
                             continue;
                         }
                     }
@@ -322,7 +370,8 @@ public class CityItineraryScheduler {
                     .count();
             boolean daytimeActive = dw.spotQuota() > 0 && dw.startMin() < 18 * 60;
             if (daytimeActive) {
-                int cap = Math.max(0, dw.spotQuota() - pinnedCoreCount);
+                int paceQuota = (hasSenior || hasKids) ? Math.max(1, dw.spotQuota() - 1) : dw.spotQuota();
+                int cap = Math.max(0, paceQuota - pinnedCoreCount);
                 coreCapacity[d] = cap;
                 if (cap > 0) {
                     activeDayIndices.add(d);
@@ -330,12 +379,21 @@ public class CityItineraryScheduler {
             }
         }
 
+        // Respect Full-Day Anchor budget: at most 1 FULL_DAY_ANCHOR per active day (and max 1 on 2-day trips)
+        int maxFullDayAnchors = activeDayIndices.size() <= 1 ? 1 : (activeDayIndices.size() == 2 ? 1 : Math.min(2, activeDayIndices.size() - 1));
+        int fullDaySelected = 0;
         int totalCoreNeeded = Arrays.stream(coreCapacity).sum();
         List<CandidateNode> selectedCores = new ArrayList<>();
         List<CandidateNode> reserveCores = new ArrayList<>();
         for (CandidateNode c : corePool) {
+            boolean isFullDay = c.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR;
+            if (isFullDay && fullDaySelected >= maxFullDayAnchors && !c.highlighted) {
+                reserveCores.add(c);
+                continue;
+            }
             if (selectedCores.size() < totalCoreNeeded) {
                 selectedCores.add(c);
+                if (isFullDay) fullDaySelected++;
             } else {
                 reserveCores.add(c);
             }
@@ -366,12 +424,12 @@ public class CityItineraryScheduler {
             }
         }
 
-        // Stage 3: Corridor-aware attachment (EVENING_NIGHT -> FOOD_LUNCH / FOOD_DINNER -> SATELLITE_CHECKIN)
-        attachEveningNight(dayWindows, dayNodes, eveningPool, usedKeys, anchorLat, anchorLng);
+        // Stage 3: Corridor-aware attachment with hard quality floor (no 61-pt local theater invasion!)
+        attachEveningNight(dayWindows, dayNodes, eveningPool, usedKeys, anchorLat, anchorLng, qualityFloorBase);
         attachCorridorFood(dayWindows, dayNodes, lunchPool, dinnerPool, usedKeys, anchorLat, anchorLng);
         attachCorridorSatellites(dayWindows, dayNodes, satellitePool, usedKeys, anchorLat, anchorLng);
-        // Stage 3.5: Pack leftover usable daytime capacity with nearby high-value reserve spots without overrunning curfew
-        packRemainingDaytimeCapacity(dayWindows, dayNodes, reserveCores, usedKeys, anchorLat, anchorLng);
+        // Stage 3.5: Pack leftover usable daytime capacity (including days with 0 daytime cores or >= 2.5h afternoon gaps!)
+        packRemainingDaytimeCapacity(dayWindows, dayNodes, reserveCores, usedKeys, anchorLat, anchorLng, qualityFloorBase);
 
         // Stage 4: Time-window-aware exact TSP per day + badge & risk evaluation
         List<DayScheduleResult> results = new ArrayList<>(dayCount);
@@ -379,7 +437,7 @@ public class CityItineraryScheduler {
             DayWindow dw = dayWindows.get(d);
             List<CandidateNode> rawDayNodes = dayNodes.get(d);
             List<ScheduledStop> orderedStops = orderAndTimestampDay(
-                    dw, rawDayNodes, tagSnapshot, anchorLat, anchorLng, d);
+                    dw, rawDayNodes, tagSnapshot, anchorLat, anchorLng, d, hasSenior, hasKids);
             results.add(new DayScheduleResult(dw.dayIndex(), orderedStops));
         }
         return results;
@@ -408,6 +466,10 @@ public class CityItineraryScheduler {
                 }
                 if (c.blockedOnDay[d]) continue;
                 if (dayNodes.get(d).stream().anyMatch(x -> x.normalizedKey().equals(c.normalizedKey()))) continue;
+                boolean alreadyHasFullDay = dayNodes.get(d).stream().anyMatch(x -> x.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR);
+                if (alreadyHasFullDay && (c.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR || c.durationMin > 120)) {
+                    continue;
+                }
                 List<CandidateNode> trial = new ArrayList<>(dayNodes.get(d));
                 trial.add(c);
                 int trialMin = estimateClusterMinutes(trial, anchorLat, anchorLng);
@@ -746,9 +808,9 @@ public class CityItineraryScheduler {
 
     private void attachEveningNight(List<DayWindow> dayWindows, List<List<CandidateNode>> dayNodes,
                                     List<CandidateNode> eveningPool, Set<String> usedKeys,
-                                    double anchorLat, double anchorLng) {
-        // Assign top EVENING_NIGHT anchors to the best-matching overnight day (favoring days with a nearby daytime spot <= 2.5km,
-        // e.g., Giant Wild Goose Pagoda paired with Datang Everbright City on the same day!)
+                                    double anchorLat, double anchorLng, double qualityFloorBase) {
+        // Assign top EVENING_NIGHT anchors to the best-matching overnight day (favoring days with a nearby daytime spot <= 2.5km).
+        // Enforce hard quality floor so 61-pt local theaters/cinemas NEVER invade evening slots!
         List<Integer> overnightDays = new ArrayList<>();
         for (int d = 0; d < dayWindows.size(); d++) {
             DayWindow dw = dayWindows.get(d);
@@ -758,9 +820,10 @@ public class CityItineraryScheduler {
             if (nodes.stream().anyMatch(n -> n.role == PoiRole.EVENING_NIGHT)) continue;
             overnightDays.add(d);
         }
-        // Only avoid heavy exurban days (> 55km, >= 4h) when there is at least one other lighter overnight day available
+        // Avoid exhausting Full-Day Anchor days (>= 360m theme park/mountain or >= 55km exurban) when another lighter overnight day exists
         List<Integer> lightOvernightDays = overnightDays.stream()
-                .filter(d -> dayNodes.get(d).stream().noneMatch(n -> n.distFromAnchorKm >= 55.0 && n.durationMin >= 240))
+                .filter(d -> dayNodes.get(d).stream().noneMatch(n ->
+                        n.durationMin >= 360 || (n.distFromAnchorKm >= 55.0 && n.durationMin >= 240)))
                 .toList();
         List<Integer> eligibleDays = lightOvernightDays.isEmpty() ? overnightDays : lightOvernightDays;
 
@@ -769,16 +832,39 @@ public class CityItineraryScheduler {
             if (usedKeys.contains(cand.normalizedKey())) continue;
             if (assignedDays.size() >= eligibleDays.size()) break;
 
+            // Quality floor check: reject low-score unrecommended theaters/cinemas
+            double rawBase = (cand.kbEntry != null && cand.kbEntry.getBaseScore() != null)
+                    ? cand.kbEntry.getBaseScore().doubleValue() : 60.0;
+            boolean isCurated = cand.highlighted
+                    || (cand.kbEntry != null && Boolean.TRUE.equals(cand.kbEntry.getRecommended()));
+            if (!isCurated && rawBase < qualityFloorBase) {
+                continue;
+            }
+
             int bestDay = -1;
             double bestScore = Double.NEGATIVE_INFINITY;
             for (int d : eligibleDays) {
                 if (assignedDays.contains(d) || cand.blockedOnDay[d]) continue;
                 List<CandidateNode> nodes = dayNodes.get(d);
+                // If day has a 6+ hour theme park (e.g. Disneyland 480m), don't force an extra night landmark unless no other day exists
+                boolean hasFullExhaustingDay = nodes.stream().anyMatch(n -> n.durationMin >= 420);
+                if (hasFullExhaustingDay && eligibleDays.size() > 1) continue;
+
                 double minDist = minDistToCorridor(cand, nodes, anchorLat, anchorLng);
-                boolean superIconic = cand.highlighted || cand.globalScore >= 85.0;
+                boolean superIconic = cand.highlighted || rawBase >= 85.0;
                 if (cand.validGeo && minDist > 4.5 && !superIconic) continue;
                 double couplingBonus = (cand.validGeo && minDist <= 2.5 && !nodes.isEmpty()) ? 22.0 : 0.0;
-                double sc = cand.dayScores[d] + couplingBonus - minDist * 3.5;
+                // Penalize cross-day region overlap if another day already visited <= 2.5km of this evening spot
+                double crossDayOverlapPenalty = 0.0;
+                for (int otherD = 0; otherD < dayNodes.size(); otherD++) {
+                    if (otherD == d) continue;
+                    double otherDist = minDistToCorridor(cand, dayNodes.get(otherD), anchorLat, anchorLng);
+                    if (cand.validGeo && otherDist <= 2.5 && !dayNodes.get(otherD).isEmpty()) {
+                        crossDayOverlapPenalty = 18.0;
+                        break;
+                    }
+                }
+                double sc = cand.dayScores[d] + couplingBonus - minDist * 3.5 - crossDayOverlapPenalty;
                 if (sc > bestScore) {
                     bestScore = sc;
                     bestDay = d;
@@ -794,42 +880,60 @@ public class CityItineraryScheduler {
 
     private void packRemainingDaytimeCapacity(List<DayWindow> dayWindows, List<List<CandidateNode>> dayNodes,
                                               List<CandidateNode> reserveCores, Set<String> usedKeys,
-                                              double anchorLat, double anchorLng) {
+                                              double anchorLat, double anchorLng, double qualityFloorBase) {
         if (reserveCores.isEmpty()) return;
         for (int d = 0; d < dayWindows.size(); d++) {
             DayWindow dw = dayWindows.get(d);
             if (dw.spotQuota() <= 0 || dw.startMin() >= 17 * 60) continue;
             List<CandidateNode> nodes = dayNodes.get(d);
-            // Respect pace: allow at most +1 extra stop beyond base spotQuota when significant spare daytime remains
-            long coreCount = nodes.stream().filter(n -> n.role == PoiRole.CORE).count();
-            int maxCoreWithPack = dw.spotQuota() + (dw.spotQuota() >= 3 ? 1 : 0);
-            if (coreCount >= maxCoreWithPack) continue;
-            if (nodes.stream().anyMatch(n -> n.remoteDayTrip)) continue;
+            if (nodes.stream().anyMatch(n -> n.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR)) continue;
 
-            int daytimeDeadline = dw.hasEndHub() ? dw.latestEndMin() : Math.min(dw.latestEndMin(), 19 * 60 + 30);
+            int daytimeDeadline = dw.hasEndHub() ? dw.latestEndMin() : Math.min(dw.latestEndMin(), 18 * 60 + 30);
             int availableDaytime = daytimeDeadline - dw.startMin();
-            List<CandidateNode> daytimeOnly = nodes.stream()
-                    .filter(n -> n.role != PoiRole.EVENING_NIGHT && n.role != PoiRole.FOOD_DINNER)
-                    .toList();
-            int usedDaytime = estimateClusterMinutes(daytimeOnly, anchorLat, anchorLng);
-            if (availableDaytime - usedDaytime < 135) continue;
 
-            CandidateNode bestFill = null;
-            double bestFillScore = Double.NEGATIVE_INFINITY;
-            for (CandidateNode r : reserveCores) {
-                if (usedKeys.contains(r.normalizedKey()) || r.blockedOnDay[d] || r.remoteDayTrip) continue;
-                if (r.distFromAnchorKm >= 25.0) continue;
-                int addMin = r.durationMin + 25;
-                if (usedDaytime + addMin > availableDaytime) continue;
-                double distCorridor = minDistToCorridor(r, nodes, anchorLat, anchorLng);
-                if (r.validGeo && distCorridor > 12.0) continue;
-                double sc = r.valueDensity - distCorridor * 2.0;
-                if (sc > bestFillScore) {
-                    bestFillScore = sc;
-                    bestFill = r;
+            // Allow up to 2 backfill passes when a day has 0 daytime cores or huge unused afternoon gap (>= 150m)
+            for (int pass = 0; pass < 2; pass++) {
+                long coreCount = nodes.stream().filter(n -> n.role == PoiRole.CORE).count();
+                int maxCoreWithPack = dw.spotQuota() + (dw.spotQuota() >= 3 ? 1 : 0);
+                if (coreCount >= maxCoreWithPack) break;
+
+                List<CandidateNode> daytimeOnly = nodes.stream()
+                        .filter(n -> n.role != PoiRole.EVENING_NIGHT && n.role != PoiRole.FOOD_DINNER)
+                        .toList();
+                int usedDaytime = estimateClusterMinutes(daytimeOnly, anchorLat, anchorLng);
+                if (availableDaytime - usedDaytime < 135) break;
+
+                CandidateNode bestFill = null;
+                double bestFillScore = Double.NEGATIVE_INFINITY;
+                for (CandidateNode r : reserveCores) {
+                    if (usedKeys.contains(r.normalizedKey()) || r.blockedOnDay[d]) continue;
+                    if (r.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR || r.distFromAnchorKm >= 25.0) continue;
+                    double rawBase = (r.kbEntry != null && r.kbEntry.getBaseScore() != null)
+                            ? r.kbEntry.getBaseScore().doubleValue() : 60.0;
+                    boolean isCurated = r.highlighted || (r.kbEntry != null && Boolean.TRUE.equals(r.kbEntry.getRecommended()));
+                    if (!isCurated && rawBase < qualityFloorBase) continue;
+
+                    int addMin = r.durationMin + 25;
+                    if (usedDaytime + addMin > availableDaytime) continue;
+                    double distCorridor = minDistToCorridor(r, nodes, anchorLat, anchorLng);
+                    if (r.validGeo && distCorridor > 12.0 && !daytimeOnly.isEmpty()) continue;
+
+                    // Discourage cross-day region overlap
+                    double overlapPen = 0.0;
+                    for (int otherD = 0; otherD < dayNodes.size(); otherD++) {
+                        if (otherD == d || dayNodes.get(otherD).isEmpty()) continue;
+                        if (r.validGeo && minDistToCorridor(r, dayNodes.get(otherD), anchorLat, anchorLng) <= 2.5) {
+                            overlapPen = 20.0;
+                            break;
+                        }
+                    }
+                    double sc = r.valueDensity - distCorridor * 2.0 - overlapPen;
+                    if (sc > bestFillScore) {
+                        bestFillScore = sc;
+                        bestFill = r;
+                    }
                 }
-            }
-            if (bestFill != null) {
+                if (bestFill == null) break;
                 nodes.add(bestFill);
                 usedKeys.add(bestFill.normalizedKey());
             }
@@ -916,7 +1020,9 @@ public class CityItineraryScheduler {
             PoiContextScoringEngine.TagSnapshot tagSnapshot,
             double anchorLat,
             double anchorLng,
-            int dayIdx) {
+            int dayIdx,
+            boolean hasSenior,
+            boolean hasKids) {
 
         if (nodes.isEmpty()) {
             return List.of();
@@ -930,19 +1036,25 @@ public class CityItineraryScheduler {
         }
 
         // Simulate final clock and build ScheduledStops (never drop locked items!)
-        // Always reserve realistic transit time to return to hotel (overnight) or reach departure hub!
+        // Enforces unified physical OpenWindow [openMin, lastEntryMin, closeMin], return-to-hotel/hub buffer,
+        // and senior/kids daily physical intensity budget.
         List<ScheduledStop> stops = new ArrayList<>();
         int clockMin = dw.startMin();
         double curLat = anchorLat;
         double curLng = anchorLng;
+        int dayIntensitySum = 0;
+        int hotelCeilingMin = (hasSenior || hasKids) ? Math.min(dw.latestEndMin(), 21 * 60) : dw.latestEndMin();
 
         for (CandidateNode node : bestOrder) {
             double legKm = node.validGeo ? PoiRoleClassifier.haversineKm(curLat, curLng, node.lat, node.lng) : 2.0;
             int commuteMin = PoiRoleClassifier.estimateTransitMinutes(legKm);
             int nextStart = clockMin + commuteMin;
 
-            // Anchor meal and evening/night stops to realistic opening/lighting windows
+            // Respect venue opening time & meal/night lighting windows
             if (!node.locked) {
+                if (nextStart < node.openWindow.openMin()) {
+                    nextStart = node.openWindow.openMin();
+                }
                 if (node.role == PoiRole.FOOD_LUNCH && nextStart < 11 * 60 + 30) {
                     nextStart = 11 * 60 + 30;
                 } else if (node.role == PoiRole.FOOD_DINNER && nextStart < 17 * 60 + 30) {
@@ -972,32 +1084,43 @@ public class CityItineraryScheduler {
                     returnTransitMin = Math.max(0, poiToHubMin - anchorToHubMin);
                 }
             }
-            // Ordinary daytime stops should not start after 19:00 or return past 21:00;
-            // evening/night/dinner stops may run up to dw.latestEndMin() (22:30 hotel arrival ceiling).
-            int effectiveDeadline = dw.latestEndMin();
+
+            int effectiveDeadline = dw.hasEndHub() ? dw.latestEndMin() : hotelCeilingMin;
             if (!dw.hasEndHub() && node.role != PoiRole.EVENING_NIGHT && node.role != PoiRole.FOOD_DINNER) {
-                effectiveDeadline = Math.min(dw.latestEndMin(), 21 * 60);
+                effectiveDeadline = Math.min(effectiveDeadline, 21 * 60);
             }
 
             int visitDuration = node.durationMin;
-            // When dinner is followed by an EVENING_NIGHT landmark on the same evening, keep dinner to a natural 90 min
-            // so the traveler finishes dinner ~19:00 and seamlessly catches the night view before hotel return.
             if (!node.locked && node.role == PoiRole.FOOD_DINNER && visitDuration > 90
                     && bestOrder.stream().anyMatch(other -> other.role == PoiRole.EVENING_NIGHT)) {
                 visitDuration = 90;
             }
             if (!node.locked) {
+                // Hard physical OpenWindow guard: never enter after lastEntryMin (no 16:21 Great Wall / 16:12 Museum!)
+                if (nextStart > node.openWindow.lastEntryMin()) {
+                    continue;
+                }
+                if (node.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR && nextStart > 13 * 60) {
+                    continue;
+                }
                 if (!dw.hasEndHub() && node.role != PoiRole.EVENING_NIGHT && node.role != PoiRole.FOOD_DINNER
                         && nextStart >= 19 * 60) {
                     continue;
                 }
-                int availableForVisit = effectiveDeadline - nextStart - returnTransitMin;
+                // Senior / Kids daily physical intensity budget guard (softly stops over-packing)
+                if ((hasSenior || hasKids) && !stops.isEmpty() && dayIntensitySum + node.physicalIntensity > 7
+                        && node.role == PoiRole.CORE) {
+                    continue;
+                }
+
+                int venueCloseCap = Math.min(effectiveDeadline - returnTransitMin, node.openWindow.closeMin());
+                int availableForVisit = venueCloseCap - nextStart;
                 if (visitDuration > availableForVisit) {
                     int minEnjoyable = Math.min(node.durationMin, (node.role == PoiRole.EVENING_NIGHT || node.role == PoiRole.FOOD_DINNER) ? 90 : 75);
                     if (availableForVisit >= minEnjoyable) {
                         visitDuration = Math.max(minEnjoyable, (availableForVisit / 15) * 15);
                     } else {
-                        continue; // Too late tonight — stop packing and leave time to return to hotel/hub
+                        continue; // Venue closing or too late to return to hotel/hub
                     }
                 }
             }
@@ -1006,6 +1129,14 @@ public class CityItineraryScheduler {
             List<PlanItemVO.TagBadgeVO> badges = new ArrayList<>();
             if (node.kbEntry != null) {
                 badges.addAll(scoringEngine.score(node.kbEntry, tagSnapshot, dw.dayCtx().withTimeSlot(slotCode)).badges());
+            }
+            if (hasSenior && node.physicalIntensity >= 4) {
+                badges.add(PlanItemVO.TagBadgeVO.builder()
+                        .code("SENIOR_CLIMB_HINT").label("需爬坡/可选索道").color("amber").polarity("NEGATIVE_SOFT").build());
+            }
+            if (hasSenior && node.altitudeM != null && node.altitudeM >= 3500) {
+                badges.add(PlanItemVO.TagBadgeVO.builder()
+                        .code("HIGH_ALTITUDE").label("高海拔注意").color("rose").polarity("NEGATIVE_SOFT").build());
             }
             // Risk badges for user-locked items that conflict with closed rules or long cross-city jumps
             if (node.locked && node.blockedOnDay[dayIdx]) {
@@ -1023,6 +1154,7 @@ public class CityItineraryScheduler {
                     badges.stream().limit(4).toList(), node.locked
             ));
 
+            dayIntensitySum += node.physicalIntensity;
             clockMin = nextStart + visitDuration;
             if (node.validGeo) {
                 curLat = node.lat;
@@ -1087,6 +1219,14 @@ public class CityItineraryScheduler {
             totalCost += legKm * 1.4;
             totalCost += slotMismatchPenalty(node, arrival);
 
+            // Physical OpenWindow & GravityTier ordering guidance
+            if (arrival > node.openWindow.lastEntryMin()) {
+                totalCost += 220.0 + (arrival - node.openWindow.lastEntryMin()) * 1.5;
+            }
+            if (node.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR && arrival > 12 * 60 + 30) {
+                totalCost += 120.0;
+            }
+
             // Spatial coupling: if a daytime CORE spot (e.g. Giant Wild Goose Pagoda) sits within 2.5km of a night anchor
             // (e.g. Datang Everbright City) in the same day, gently nudge it toward afternoon right before the night anchor
             // rather than visiting that district in early morning and backtracking later.
@@ -1108,6 +1248,9 @@ public class CityItineraryScheduler {
             }
 
             int end = arrival + node.durationMin;
+            if (end > node.openWindow.closeMin()) {
+                totalCost += (end - node.openWindow.closeMin()) * 2.5;
+            }
             if (end > dw.latestEndMin()) {
                 totalCost += (end - dw.latestEndMin()) * 2.0;
             }
@@ -1236,15 +1379,38 @@ public class CityItineraryScheduler {
                 ? roleClassifier.normalizeSlot(matchedKb.getBestTimeSlot(), poiType)
                 : roleClassifier.normalizeSlot(null, poiType);
 
+        PoiRoleClassifier.OpenWindow openWindow = matchedKb != null
+                ? roleClassifier.resolveOpenWindow(matchedKb)
+                : new PoiRoleClassifier.OpenWindow(8 * 60, 21 * 60, 22 * 60 + 30);
+        PoiRoleClassifier.GravityTier gravity = roleClassifier.classifyGravity(dur, distFromAnchorKm);
+        int intensity = (matchedKb != null && matchedKb.getPhysicalIntensity() != null) ? matchedKb.getPhysicalIntensity() : 2;
+        Integer altitudeM = matchedKb != null ? matchedKb.getAltitudeM() : null;
+
         return new CandidateNode(matchedKb, item, role, poiType, preferredSlot, dur,
-                validGeo, lat, lng, distFromAnchorKm, remote, strictlyNight, indoor, true, parseClockOrNull(item.getStartsAt()),
+                validGeo, lat, lng, distFromAnchorKm, remote, strictlyNight, indoor,
+                openWindow, gravity, intensity, altitudeM,
+                true, parseClockOrNull(item.getStartsAt()),
                 scores, blocked, 999.0, 999.0, true);
     }
 
-    private double computeValueDensity(double score, int timeCostMin, boolean highlighted) {
-        double netQuality = Math.max(5.0, score - 55.0);
-        double timeFactor = Math.pow(Math.max(60.0, timeCostMin) / 120.0, 0.70);
-        return (netQuality / timeFactor) + (highlighted ? 15.0 : 0.0);
+    private double computeCommuteEfficiencyScore(double score, double distFromAnchorKm, int dayCount, boolean highlighted) {
+        int roundTripMin = distFromAnchorKm >= 15.0
+                ? 2 * PoiRoleClassifier.estimateTransitMinutes(distFromAnchorKm)
+                : 15;
+        double transitWeight = (dayCount <= 1) ? 0.32 : (dayCount == 2 ? 0.22 : 0.12);
+        double excessTransit = Math.max(0.0, roundTripMin - 40.0);
+        return score - excessTransit * transitWeight + (highlighted ? 20.0 : 0.0);
+    }
+
+    private boolean hasTravelerTrait(Set<String> travelerTags, Set<String> keywords) {
+        if (travelerTags == null || travelerTags.isEmpty()) return false;
+        for (String t : travelerTags) {
+            if (t == null) continue;
+            if (keywords.contains(t.trim().toUpperCase(Locale.ROOT)) || keywords.contains(t.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private long countPinnedCores(List<CandidateNode> nodes) {
@@ -1254,6 +1420,15 @@ public class CityItineraryScheduler {
     private boolean canFitInCluster(List<CandidateNode> cluster, CandidateNode candidate,
                                     int cap, int budgetMin, double anchorLat, double anchorLng) {
         if (cluster.size() >= cap) return false;
+        // At most 1 FULL_DAY_ANCHOR per day; and a heavy full-day anchor (>= 35km or >= 360m) doesn't accept heavy co-stops
+        boolean hasFullDay = cluster.stream().anyMatch(n -> n.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR);
+        if (hasFullDay && (candidate.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR || candidate.durationMin > 120)) {
+            return false;
+        }
+        if (candidate.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR
+                && cluster.stream().anyMatch(n -> n.durationMin > 120)) {
+            return false;
+        }
         int currentEst = estimateClusterMinutes(cluster, anchorLat, anchorLng);
         int extra = candidate.durationMin + 25;
         return cluster.isEmpty() || (currentEst + extra <= budgetMin + 45);
@@ -1298,6 +1473,10 @@ public class CityItineraryScheduler {
                     }
                 }
                 cost += (pairSum / pairs) * geo.size();
+            }
+            long fullDayCount = cluster.stream().filter(n -> n.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR).count();
+            if (fullDayCount >= 2) {
+                cost += 500.0 * (fullDayCount - 1);
             }
             long remoteCount = cluster.stream().filter(n -> n.remoteDayTrip).count();
             if (remoteCount >= 2) {

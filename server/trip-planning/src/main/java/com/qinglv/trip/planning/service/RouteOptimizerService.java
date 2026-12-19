@@ -24,6 +24,7 @@ import com.qinglv.trip.planning.routing.ParetoRoutePruner;
 import com.qinglv.trip.planning.routing.RouteObjectiveStrategy;
 import com.qinglv.trip.planning.routing.SolvedMultiModalRoute;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -60,6 +61,112 @@ public class RouteOptimizerService {
     private final BookingLeadTimeGuardService bookingLeadTimeGuardService;
     private final PlanQualityGateService planQualityGateService;
     private final RouteRecommendationScorer recommendationScorer;
+    private final JdbcTemplate jdbcTemplate;
+
+    private List<String> extractTravelerTags(TravelIntent intent) {
+        if (intent == null) return List.of();
+        LinkedHashSet<String> tags = new LinkedHashSet<>();
+        if (intent.getInterests() != null) {
+            for (String raw : intent.getInterests()) {
+                if (raw == null || raw.isBlank()) continue;
+                String t = raw.trim();
+                if (t.contains("老人") || t.contains("父母") || t.contains("长辈") || "SENIOR".equalsIgnoreCase(t)) {
+                    tags.add("SENIOR");
+                }
+                if (t.contains("亲子") || t.contains("小孩") || t.contains("带娃") || t.contains("儿童") || "FAMILY_KIDS".equalsIgnoreCase(t)) {
+                    tags.add("FAMILY_KIDS");
+                }
+                if (t.contains("摄影") || t.contains("拍照") || t.contains("出片") || "PHOTO".equalsIgnoreCase(t)) {
+                    tags.add("PHOTO");
+                }
+                if (t.contains("省钱") || t.contains("穷游") || t.contains("性价比") || "BUDGET".equalsIgnoreCase(t)) {
+                    tags.add("BUDGET");
+                }
+            }
+        }
+        return new ArrayList<>(tags);
+    }
+
+    /**
+     * Pure geometric detection of dispersed multi-anchor regions (zero hardcoded city names):
+     * if >= 3 of Top-4 AUTO_PLAN POIs are route anchors >= 35km from city center with pairwise span >= 60km,
+     * decompose into sequential SCENIC_ANCHOR stops ordered from origin.
+     */
+    private List<String> tryDecomposeDispersedRegion(String cityName, int totalDays, String originName) {
+        try {
+            Optional<KbCityProfile> cityOpt = cityMasterService.findByName(cityName);
+            if (cityOpt.isEmpty() || cityOpt.get().getLatitude() == null || cityOpt.get().getLongitude() == null) {
+                return List.of();
+            }
+            KbCityProfile city = cityOpt.get();
+            List<Map<String, Object>> topRows = jdbcTemplate.queryForList("""
+                    SELECT anchor_name, title, is_route_anchor, latitude, longitude, base_score
+                    FROM kb_city_guide_entry
+                    WHERE city_id = ? AND enabled = 1 AND category <> 'HOTEL_ZONE'
+                      AND (recommend_tier = 'AUTO_PLAN' OR recommend_tier IS NULL)
+                      AND latitude IS NOT NULL AND longitude IS NOT NULL
+                    ORDER BY base_score DESC
+                    LIMIT 4
+                    """, city.getId());
+            if (topRows.size() < 3) return List.of();
+
+            List<Map<String, Object>> dispersedAnchors = new ArrayList<>();
+            for (Map<String, Object> r : topRows) {
+                Object anchorFlag = r.get("is_route_anchor");
+                boolean isAnchor = (anchorFlag instanceof Boolean b && b)
+                        || (anchorFlag instanceof Number n && n.intValue() == 1);
+                String anchorName = r.get("anchor_name") != null ? String.valueOf(r.get("anchor_name")).trim() : "";
+                if (!isAnchor || anchorName.isBlank()) continue;
+                double lat = ((Number) r.get("latitude")).doubleValue();
+                double lng = ((Number) r.get("longitude")).doubleValue();
+                double distFromCenter = haversineKm(city.getLatitude(), city.getLongitude(), lat, lng);
+                if (distFromCenter >= 35.0) {
+                    dispersedAnchors.add(r);
+                }
+            }
+            if (dispersedAnchors.size() < 3) return List.of();
+
+            double maxPairSpan = 0.0;
+            for (int i = 0; i < dispersedAnchors.size(); i++) {
+                double lat1 = ((Number) dispersedAnchors.get(i).get("latitude")).doubleValue();
+                double lng1 = ((Number) dispersedAnchors.get(i).get("longitude")).doubleValue();
+                for (int j = i + 1; j < dispersedAnchors.size(); j++) {
+                    double lat2 = ((Number) dispersedAnchors.get(j).get("latitude")).doubleValue();
+                    double lng2 = ((Number) dispersedAnchors.get(j).get("longitude")).doubleValue();
+                    maxPairSpan = Math.max(maxPairSpan, haversineKm(lat1, lng1, lat2, lng2));
+                }
+            }
+            if (maxPairSpan < 60.0) return List.of();
+
+            int targetStopCount = Math.min(dispersedAnchors.size(), Math.max(2, Math.min(3, totalDays)));
+            List<Map<String, Object>> chosen = new ArrayList<>(dispersedAnchors.subList(0, targetStopCount));
+            // Order greedily starting from origin city coordinates so loop flows sequentially without backtracking
+            Optional<KbCityProfile> origOpt = originName != null ? cityMasterService.findByName(originName) : Optional.empty();
+            double curLat = origOpt.map(KbCityProfile::getLatitude).orElse(city.getLatitude());
+            double curLng = origOpt.map(KbCityProfile::getLongitude).orElse(city.getLongitude());
+            List<String> orderedNames = new ArrayList<>();
+            while (!chosen.isEmpty()) {
+                int bestIdx = 0;
+                double bestD = Double.POSITIVE_INFINITY;
+                for (int i = 0; i < chosen.size(); i++) {
+                    double lat = ((Number) chosen.get(i).get("latitude")).doubleValue();
+                    double lng = ((Number) chosen.get(i).get("longitude")).doubleValue();
+                    double d = haversineKm(curLat, curLng, lat, lng);
+                    if (d < bestD) {
+                        bestD = d;
+                        bestIdx = i;
+                    }
+                }
+                Map<String, Object> next = chosen.remove(bestIdx);
+                orderedNames.add(String.valueOf(next.get("anchor_name")).trim());
+                curLat = ((Number) next.get("latitude")).doubleValue();
+                curLng = ((Number) next.get("longitude")).doubleValue();
+            }
+            return orderedNames;
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
 
     public List<PlanPayload> generateCandidates(TravelIntent intent, int intentVersion) {
         return generateCandidates(intent, intentVersion, null);
@@ -120,6 +227,16 @@ public class RouteOptimizerService {
                     pruneAndSort(planQualityGateService.filterAndAudit(candidates, intent)), intent);
             notifyStage(stageCallback, "BUILD_CANDIDATES", "正在组装结构化方案卡片");
             return ranked;
+        }
+
+        // 0.5 Dispersed Multi-Anchor Region Auto-Decomposition (e.g., Gannan / Chuanxi / Yili):
+        // When a single destination's Top-4 POIs are geographically dispersed (>35km from center & >60km span)
+        // and marked as is_route_anchor=1, decompose into sequential SCENIC_ANCHOR stops so each stays overnight locally.
+        if (cleanedMustVisit.size() == 1 && totalDays >= 2) {
+            List<String> decomposedAnchors = tryDecomposeDispersedRegion(cleanedMustVisit.get(0), totalDays, originName);
+            if (decomposedAnchors.size() >= 2) {
+                cleanedMustVisit = decomposedAnchors;
+            }
         }
 
         // 1. Pool A — Primary Multi-Modal Direct / Multi-City Solver (keeps all valid Flight/HSR/Train variants)
@@ -506,6 +623,7 @@ public class RouteOptimizerService {
                 .budget(budget)
                 .warnings(warnings)
                 .filterTags(solved.filterTags())
+                .travelerTags(extractTravelerTags(intent))
                 .routeTopology(routeTopology)
                 .topologyLabel(topologyLabel)
                 .themeName(theme.themeName())

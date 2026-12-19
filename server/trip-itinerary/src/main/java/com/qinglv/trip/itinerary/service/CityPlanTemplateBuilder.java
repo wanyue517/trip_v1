@@ -61,6 +61,18 @@ public class CityPlanTemplateBuilder {
                                     TransportLeg arrivalLeg, TransportLeg departureLeg,
                                     Set<String> travelerTags,
                                     Map<Integer, List<PlanItem>> pinnedByDayIndex) {
+        return buildDays(stop, highlights, kbEntries, versionId, arrival, pace,
+                arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex, "STANDARD");
+    }
+
+    public List<DayDraft> buildDays(CityStop stop, List<String> highlights, List<KbCityGuideEntry> kbEntries,
+                                    Long versionId, LocalDate arrival, String pace,
+                                    TransportLeg arrivalLeg, TransportLeg departureLeg,
+                                    Set<String> travelerTags,
+                                    Map<Integer, List<PlanItem>> pinnedByDayIndex,
+                                    String departureHabit) {
+        int habitStartMin = resolveHabitStartMinutes(departureHabit, pace);
+        String habitStartClock = formatClock(habitStartMin);
         int stayNights = stop.getStayNights() == null ? 0 : Math.max(0, stop.getStayNights());
         boolean transitStop = (stayNights == 0);
         boolean hasBothLegs = arrivalLeg != null && departureLeg != null;
@@ -132,6 +144,12 @@ public class CityPlanTemplateBuilder {
                 } else if (transitStop && arrivalLeg.getDurationMin() != null && arrivalLeg.getDurationMin() > 0) {
                     int estArr = Math.max(8 * 60 + 30, Math.min(13 * 60, 7 * 60 + 30 + arrivalLeg.getDurationMin()));
                     arrClock = formatClock(estArr);
+                } else if (!transitStop && arrivalLeg.getDurationMin() != null && arrivalLeg.getDurationMin() > 0) {
+                    // Realistic mass-travel default arrival window when user hasn't imported exact tickets yet
+                    int legDur = arrivalLeg.getDurationMin();
+                    int estArr = legDur <= 150 ? (10 * 60)
+                            : (legDur <= 300 ? (12 * 60 + 30) : (15 * 60));
+                    arrClock = formatClock(estArr);
                 } else {
                     arrClock = "08:30";
                 }
@@ -173,7 +191,7 @@ public class CityPlanTemplateBuilder {
             } else if (!transitStop) {
                 String startTitle = isLastDay ? ("退房出发 · " + anchor.name()) : ("出发 · " + anchor.name());
                 String startNotes = isLastDay ? "办理退房并寄存/携带行李" : "从固定住宿点出发，顺路游览";
-                startItems.add(hotelAnchorItem(day, seq++, startTitle, "09:00", 15, startNotes, anchor, stop));
+                startItems.add(hotelAnchorItem(day, seq++, startTitle, habitStartClock, 15, startNotes, anchor, stop));
             }
             startItemsByDay.add(startItems);
 
@@ -215,11 +233,15 @@ public class CityPlanTemplateBuilder {
             departHubDistByDay[d] = departHubDistKm;
             departStartClockByDay[d] = departStartClockMin;
 
+            // 4-band arrival adaptation on Day 1:
+            // <= 11:30 full day, 11:30-15:00 afternoon half-day, 15:00-18:30 evening only, >= 18:30 check-in only
             int daySpotQuota = (isFirstDay && arrivalLeg != null
-                    && (arrivalReadyMinutes >= 13 * 60 || (arrivalLeg.getToAccessMin() != null && arrivalLeg.getToAccessMin() >= 50)))
+                    && (arrivalReadyMinutes >= 12 * 60 + 30 || (arrivalLeg.getToAccessMin() != null && arrivalLeg.getToAccessMin() >= 50)))
                     ? Math.max(1, spotsPerDay - 1)
                     : spotsPerDay;
-            if (isFirstDay && arrivalReadyMinutes >= 17 * 60) {
+            if (isFirstDay && arrivalReadyMinutes >= 18 * 60 + 30) {
+                daySpotQuota = 0;
+            } else if (isFirstDay && arrivalReadyMinutes >= 15 * 60 + 30) {
                 daySpotQuota = 1;
             }
             if (isLastDay && departureLeg != null) {
@@ -232,7 +254,7 @@ public class CityPlanTemplateBuilder {
                 }
             }
 
-            int startMin = isFirstDay ? Math.max(8 * 60 + 45, arrivalReadyMinutes) : (9 * 60 + 15);
+            int startMin = isFirstDay ? Math.max(8 * 60 + 45, arrivalReadyMinutes) : (habitStartMin + 15);
             boolean hasEndHub = isLastDay && departureLeg != null
                     && departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null;
             double endLat = hasEndHub ? departureLeg.getFromHubLat() : anchor.latitude();
@@ -373,6 +395,17 @@ public class CityPlanTemplateBuilder {
         it.setLocked(true);
         it.setOptionalItem(Boolean.TRUE.equals(src.getOptionalItem()));
         return it;
+    }
+
+    private int resolveHabitStartMinutes(String departureHabit, String pace) {
+        if (departureHabit != null) {
+            switch (departureHabit.trim().toUpperCase()) {
+                case "EARLY": return 8 * 60;
+                case "LATE": return 10 * 60 + 30;
+                default: break;
+            }
+        }
+        return "RELAXED".equals(pace) ? (9 * 60 + 30) : (9 * 60);
     }
 
     private int parseClockMinutes(String clock, int fallbackMin) {

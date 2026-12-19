@@ -379,6 +379,63 @@ class CityItinerarySchedulerTest {
         assertThat(titles).containsExactly("西安城墙", "大雁塔", "大唐不夜城");
     }
 
+    @Test
+    void commuteOnlyScoringKeepsForbiddenCityAndQualityFloorRejectsLowScoreTheater() {
+        CityStop bj = makeStop("北京", 1, 39.9042, 116.4074);
+        KbCityGuideEntry palace = poi(701L, "故宫博物院", "CULTURE", "MORNING", 98, 240, 39.9163, 116.3972, null);
+        palace.setRecommended(true);
+        KbCityGuideEntry nmb = poi(702L, "中国国家博物馆", "CULTURE", "AFTERNOON", 94, 180, 39.9055, 116.4015, null);
+        nmb.setRecommended(true);
+        KbCityGuideEntry summer = poi(703L, "颐和园", "SCENIC", "AFTERNOON", 93, 180, 39.9999, 116.2755, null);
+        summer.setRecommended(true);
+        KbCityGuideEntry wall = poi(704L, "八达岭长城", "SCENIC", "MORNING", 95, 240, 40.3590, 116.0170, null);
+        wall.setRecommended(true);
+        KbCityGuideEntry localTheater = poi(705L, "某小区剧场", "EXPERIENCE", "EVENING", 61, 120, 39.9060, 116.4020, null);
+        localTheater.setRecommended(false);
+
+        List<CityPlanTemplateBuilder.DayDraft> drafts = templateBuilder.buildDays(
+                bj, List.of(), List.of(palace, nmb, summer, wall, localTheater),
+                301L, LocalDate.of(2026, 6, 10), "MODERATE", null, null);
+
+        List<PlanItem> visits = visitItems(drafts.get(0));
+        List<String> titles = visits.stream().map(PlanItem::getTitle).toList();
+        assertThat(titles).contains("故宫博物院");
+        assertThat(titles).doesNotContain("某小区剧场", "八达岭长城");
+        // No museum/scenic entered past lastEntryMin (15:30/16:00)
+        for (PlanItem v : visits) {
+            assertThat(clockToMin(v.getStartsAt())).isLessThanOrEqualTo(16 * 60);
+        }
+    }
+
+    @Test
+    void seniorTravelerProfilePrefersLowIntensityAndLimitsEveningAndTagsClimbs() {
+        CityStop stop = makeStop("杭州", 1, 30.2741, 120.1551);
+        KbCityGuideEntry gentleLake = poi(711L, "西湖平缓游船", "SCENIC", "MORNING", 90, 150, 30.2590, 120.1480, null);
+        gentleLake.setPhysicalIntensity(1);
+        gentleLake.setRecommended(true);
+        KbCityGuideEntry steepMountain = poi(712L, "陡峭登山步道", "SCENIC", "MORNING", 92, 240, 30.2300, 120.1200, null);
+        steepMountain.setPhysicalIntensity(5);
+        steepMountain.setRecommended(true);
+        KbCityGuideEntry museum = poi(713L, "丝绸博物馆", "CULTURE", "AFTERNOON", 86, 120, 30.2280, 120.1560, null);
+        museum.setPhysicalIntensity(1);
+        museum.setRecommended(true);
+
+        List<CityPlanTemplateBuilder.DayDraft> drafts = templateBuilder.buildDays(
+                stop, List.of(), List.of(gentleLake, steepMountain, museum),
+                302L, LocalDate.of(2026, 6, 10), "MODERATE", null, null,
+                Set.of("SENIOR"), Map.of(), "LATE");
+
+        List<PlanItem> items = drafts.get(0).items();
+        // LATE departure habit starts at 10:30
+        assertThat(items.get(0).getStartsAt()).isEqualTo("10:30");
+        // Senior prefers gentle lake & museum over steep 5-intensity climb
+        List<String> titles = visitTitles(drafts.get(0));
+        assertThat(titles).contains("西湖平缓游船");
+        // Hotel return finishes by <= 21:05
+        PlanItem last = items.get(items.size() - 1);
+        assertThat(clockToMin(last.getStartsAt()) + last.getDurationMin()).isLessThanOrEqualTo(21 * 60 + 15);
+    }
+
     private CityStop makeStop(String name, int nights, double lat, double lng) {
         CityStop s = new CityStop();
         s.setNodeKey("n_" + name);

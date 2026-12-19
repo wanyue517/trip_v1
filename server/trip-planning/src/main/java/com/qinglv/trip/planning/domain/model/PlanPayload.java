@@ -34,6 +34,7 @@ public class PlanPayload {
     private BudgetBreakdown budget;
     private List<String> warnings;
     private List<String> filterTags;
+    private List<String> travelerTags;
     private String routeTopology; // LOOP, OUT_AND_BACK, OPEN_JAW
     private String topologyLabel; // 闭环环线, 直达往返, 单程顺游
     private String themeName;

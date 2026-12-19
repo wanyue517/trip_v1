@@ -47,6 +47,7 @@ public class UserConvert {
                 .avatarUrl(user.getAvatarUrl())
                 .coverUrl(user.getCoverUrl())
                 .bio(user.getBio())
+                .departureHabit(user.getDepartureHabit() != null ? user.getDepartureHabit() : "STANDARD")
                 .preferences(toPreferenceVO(pref))
                 .build();
     }

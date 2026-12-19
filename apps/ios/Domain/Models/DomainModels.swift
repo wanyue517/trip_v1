@@ -24,6 +24,7 @@ public struct UserProfile: Codable, Identifiable {
     public var avatarUrl: String?
     public var coverUrl: String?
     public var bio: String?
+    public var departureHabit: String?
     public var preferences: UserPreference
 }
 

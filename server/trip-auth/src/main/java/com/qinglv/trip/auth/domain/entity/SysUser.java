@@ -18,6 +18,7 @@ public class SysUser {
     private String avatarUrl;
     private String coverUrl;
     private String bio;
+    private String departureHabit; // EARLY (08:00), STANDARD (09:00), LATE (10:30)
     private String status;
     private Instant createdAt;
     private Instant updatedAt;

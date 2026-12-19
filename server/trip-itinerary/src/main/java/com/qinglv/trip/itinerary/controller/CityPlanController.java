@@ -114,7 +114,7 @@ public class CityPlanController {
             @RequestBody UpdateBookingRequest request) {
         cityPlanService.updateLegBooking(
                 SecurityContextHelper.requireCurrentUserId(), tripId, legKey,
-                request.getCarrierNo(), request.getActualPrice(), request.getDepartureTime());
+                request.getCarrierNo(), request.getActualPrice(), request.getDepartureTime(), request.getArrivalTime());
         return R.ok(null);
     }
 
@@ -140,5 +140,6 @@ public class CityPlanController {
         private String carrierNo;
         private java.math.BigDecimal actualPrice;
         private String departureTime;
+        private String arrivalTime;
     }
 }

@@ -7,6 +7,7 @@ public struct ProfileEditView: View {
 
     @State private var displayName: String = ""
     @State private var bio: String = ""
+    @State private var departureHabit: String = "STANDARD"
     @State private var avatarUrl: String?
     @State private var coverUrl: String?
 
@@ -174,6 +175,18 @@ public struct ProfileEditView: View {
                                         .background(AppColor.bgSoft)
                                         .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                                 }
+
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("出发习惯")
+                                        .font(AppFont.captionBold)
+                                        .foregroundStyle(AppColor.textSecondary)
+                                    Picker("出发习惯", selection: $departureHabit) {
+                                        Text("早起 08:00").tag("EARLY")
+                                        Text("常规 09:00").tag("STANDARD")
+                                        Text("晚起 10:30").tag("LATE")
+                                    }
+                                    .pickerStyle(.segmented)
+                                }
                             }
                         }
                     }
@@ -184,6 +197,7 @@ public struct ProfileEditView: View {
         .onAppear {
             displayName = appState.currentUser.displayName
             bio = appState.currentUser.bio ?? ""
+            departureHabit = appState.currentUser.departureHabit ?? "STANDARD"
             avatarUrl = appState.currentUser.avatarUrl
             coverUrl = appState.currentUser.coverUrl
         }
@@ -271,7 +285,8 @@ public struct ProfileEditView: View {
                 displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines),
                 avatarUrl: avatarUrl,
                 coverUrl: coverUrl,
-                bio: bio.trimmingCharacters(in: .whitespacesAndNewlines)
+                bio: bio.trimmingCharacters(in: .whitespacesAndNewlines),
+                departureHabit: departureHabit
             )
             appState.currentUser = updated
             dismiss()

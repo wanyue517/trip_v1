@@ -5,6 +5,7 @@ import com.qinglv.trip.planning.automation.entity.KbChangeProposal;
 import com.qinglv.trip.planning.automation.entity.KbEntityChangeLog;
 import com.qinglv.trip.planning.automation.entity.SysJobExecutionLog;
 import com.qinglv.trip.planning.automation.entity.SysScheduledJob;
+import com.qinglv.trip.planning.automation.service.AmapPoiAuditService;
 import com.qinglv.trip.planning.automation.service.ChangeProposalReviewService;
 import com.qinglv.trip.planning.automation.service.DynamicJobSchedulerService;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class AdminAutomationController {
 
     private final DynamicJobSchedulerService schedulerService;
     private final ChangeProposalReviewService reviewService;
+    private final AmapPoiAuditService amapPoiAuditService;
 
     // --- 1. Dynamic Scheduled Job Control Center ---
 
@@ -113,6 +115,11 @@ public class AdminAutomationController {
                                                      @RequestParam(required = false) String cityName,
                                                      @RequestParam(defaultValue = "60") int limit) {
         return R.ok(reviewService.listChangeLogs(entityType, entityId, cityName, limit));
+    }
+
+    @PostMapping("/discover-city-highlights")
+    public R<AmapPoiAuditService.AuditSummary> discoverCityHighlights(@RequestParam("cityName") String cityName) {
+        return R.ok(amapPoiAuditService.discoverCityMultiCategoryHighlights(cityName));
     }
 
     @PostMapping("/change-logs/{id}/rollback")

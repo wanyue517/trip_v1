@@ -69,6 +69,82 @@ public class AmapPoiAuditService {
         return infraProps.getAmapWebKey() != null && !infraProps.getAmapWebKey().isBlank();
     }
 
+    /**
+     * Multi-category tourist highlight discovery for a specific city:
+     * queries Amap across 5 essential traveler categories (scenic spots, historic streets, famous universities,
+     * top museums, food/night markets), parses open_time_range & photos, deduplicates, and submits to Diff Review.
+     */
+    public AuditSummary discoverCityMultiCategoryHighlights(String cityName) {
+        if (!isAmapConfigured()) {
+            return new AuditSummary(0, 0, 0, 0, "未配置高德 AMAP_WEB_KEY");
+        }
+        Optional<KbCityProfile> cityOpt = cityMasterService.findByName(cityName);
+        if (cityOpt.isEmpty()) {
+            return new AuditSummary(0, 0, 0, 0, "未找到城市：" + cityName);
+        }
+        KbCityProfile city = cityOpt.get();
+        List<Map<String, Object>> localPois = jdbcTemplate.queryForList("""
+                SELECT id, title, anchor_name, amap_poi_id, latitude, longitude
+                FROM kb_city_guide_entry
+                WHERE city_id = ? AND enabled = 1
+                """, city.getId());
+
+        record CategoryQuery(String keyword, String types, String poiType, String category, String slot, int limit, double minRating) {}
+        List<CategoryQuery> queries = List.of(
+                new CategoryQuery(city.getCityName() + " 景点", "110000", "SCENIC", "SPOT", "MORNING", 8, 4.5),
+                new CategoryQuery(city.getCityName() + " 历史街区 步行街 古镇", "110200|061000|110000", "DISTRICT", "SPOT", "AFTERNOON", 6, 4.4),
+                new CategoryQuery(city.getCityName() + " 大学", "141201", "CULTURE", "SPOT", "AFTERNOON", 3, 4.7),
+                new CategoryQuery(city.getCityName() + " 博物馆 美术馆", "140100|140200", "CULTURE", "SPOT", "MORNING", 5, 4.6),
+                new CategoryQuery(city.getCityName() + " 美食街 夜市", "050000|061000", "FOOD_LANDMARK", "FOOD", "NIGHT", 4, 4.4)
+        );
+
+        int fetched = 0, created = 0, merged = 0;
+        for (CategoryQuery cq : queries) {
+            List<AmapPoiRecord> remote = queryAmapText(cq.keyword(), city.getCityName(), cq.types(), cq.limit());
+            fetched += remote.size();
+            for (AmapPoiRecord r : remote) {
+                if (r.name() == null || r.name().length() < 2) continue;
+                if (r.rating() != null && r.rating() < cq.minRating) continue;
+                if (alreadyExistsLocally(r, localPois)) continue;
+
+                Map<String, Object> after = buildCreatePayload(city, r);
+                after.put("poiType", cq.poiType());
+                after.put("category", cq.category());
+                after.put("bestTimeSlot", cq.slot());
+                after.put("recommendTier", "AUTO_PLAN");
+                after.put("baseScore", r.rating() != null && r.rating() >= 4.7 ? 88 : 82);
+
+                var outcome = reviewService.submitOrMergeProposal(
+                        "AMAP_MULTI:" + city.getId() + ":" + r.id(),
+                        "P2_NORMAL",
+                        "POI",
+                        "CREATE",
+                        null,
+                        city.getCityName(),
+                        r.name(),
+                        String.format("高德多业态精选补全（%s · 评分 %s）", cq.poiType(), r.rating() != null ? r.rating() : "高分"),
+                        Map.of(),
+                        after,
+                        Map.of("sourceName", "高德多业态精选召回",
+                                "snippet", String.format("ID=%s | 评分=%s | 地址=%s", r.id(), r.rating(), nonBlank(r.address(), "-")),
+                                "capturedAt", Instant.now().toString()),
+                        r.rating() != null && r.rating() >= 4.7 ? 88 : 80
+                );
+                if (outcome.createdNew()) created++; else merged++;
+                // Add to local list in memory so subsequent category queries in the same run don't duplicate
+                Map<String, Object> memRow = new LinkedHashMap<>();
+                memRow.put("title", r.name());
+                memRow.put("amap_poi_id", r.id());
+                memRow.put("latitude", r.lat());
+                memRow.put("longitude", r.lng());
+                localPois.add(memRow);
+            }
+        }
+        String msg = String.format("%s多业态高德召回完成：扫描 %d 条，新增待审 %d 条，合并 %d 条",
+                city.getCityName(), fetched, created, merged);
+        return new AuditSummary(fetched, created, merged, 0, msg);
+    }
+
     // ==================== Channel 1: City-by-City Missing/New POI Discovery ====================
 
     public AuditSummary discoverMissingPoisByCityRotation(int cityBatchSize) {
@@ -407,8 +483,23 @@ public class AmapPoiAuditService {
             double lng,
             Double rating,
             String cost,
-            String photoUrl
+            String photoUrl,
+            String openTimeRange
     ) {}
+
+    private List<AmapPoiRecord> queryAmapText(String keyword, String cityName, String types, int offset) {
+        StringBuilder sb = new StringBuilder(AMAP_PLACE_TEXT_URL)
+                .append("?key=").append(encode(infraProps.getAmapWebKey().trim()))
+                .append("&keywords=").append(encode(keyword))
+                .append("&types=").append(encode(types))
+                .append("&extensions=all")
+                .append("&offset=").append(offset)
+                .append("&page=1");
+        if (cityName != null && !cityName.isBlank()) {
+            sb.append("&city=").append(encode(cityName)).append("&citylimit=true");
+        }
+        return fetchAmapPoiList(sb.toString());
+    }
 
     private List<AmapPoiRecord> queryAmapCityTopScenics(String cityName, int offset) {
         String url = AMAP_PLACE_TEXT_URL
@@ -479,6 +570,12 @@ public class AmapPoiAuditService {
                 if (photos.isArray() && !photos.isEmpty()) {
                     photoUrl = photos.get(0).path("url").asText("").trim();
                 }
+                String openRange = "";
+                if (biz.path("open_time").isTextual() && !biz.path("open_time").asText("").isBlank()) {
+                    openRange = biz.path("open_time").asText("").trim();
+                } else if (biz.path("opentime2").isTextual() && !biz.path("opentime2").asText("").isBlank()) {
+                    openRange = biz.path("opentime2").asText("").trim();
+                }
                 out.add(new AmapPoiRecord(
                         n.path("id").asText("").trim(),
                         n.path("name").asText("").trim(),
@@ -490,7 +587,8 @@ public class AmapPoiAuditService {
                         lng,
                         rating,
                         cost,
-                        photoUrl
+                        photoUrl,
+                        openRange
                 ));
             }
             return out;
@@ -541,8 +639,13 @@ public class AmapPoiAuditService {
             String archived = downloadAndArchivePhoto(r.photoUrl());
             if (archived != null) m.put("imageUrl", archived);
         }
+        if (r.openTimeRange() != null && !r.openTimeRange().isBlank()) {
+            m.put("openTimeRange", truncate(r.openTimeRange(), 60));
+            m.put("openHoursStatus", truncate(r.openTimeRange(), 110));
+        } else {
+            m.put("openHoursStatus", "常规开放（以官方公告为准）");
+        }
         m.put("ticketInfo", r.cost() != null && !r.cost().isBlank() ? ("参考约¥" + r.cost()) : "以景区官方公告为准");
-        m.put("openHoursStatus", "常规开放（以官方公告为准）");
         m.put("summary", nonBlank(r.type(), "热门景区") + (r.address() != null && !r.address().isBlank() ? ("，位于" + r.address()) : ""));
         return m;
     }

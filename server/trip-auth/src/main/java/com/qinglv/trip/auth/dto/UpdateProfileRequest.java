@@ -8,4 +8,5 @@ public class UpdateProfileRequest {
     private String avatarUrl;
     private String coverUrl;
     private String bio;
+    private String departureHabit;
 }

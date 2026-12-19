@@ -12,5 +12,6 @@ public class UserProfileVO {
     private String avatarUrl;
     private String coverUrl;
     private String bio;
+    private String departureHabit;
     private UserPreferenceVO preferences;
 }

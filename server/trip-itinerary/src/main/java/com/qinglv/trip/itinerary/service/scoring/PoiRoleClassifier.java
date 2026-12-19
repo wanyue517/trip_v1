@@ -65,6 +65,138 @@ public class PoiRoleClassifier {
         return PoiRole.CORE;
     }
 
+    public record OpenWindow(int openMin, int lastEntryMin, int closeMin) {
+    }
+
+    public enum GravityTier {
+        FULL_DAY_ANCHOR, // visit >= 300m or visit + roundTripTransit >= 420m (at most 1/day, starts before noon)
+        HALF_DAY_CORE,   // 120m <= visit < 300m urban core backbone
+        CORRIDOR_MICRO   // visit <= 120m urban filler along route corridor
+    }
+
+    public boolean isAutoPlannable(KbCityGuideEntry poi) {
+        if (poi == null) return false;
+        if (poi.getRecommendTier() != null && !poi.getRecommendTier().isBlank()) {
+            return "AUTO_PLAN".equalsIgnoreCase(poi.getRecommendTier().trim());
+        }
+        // Fallback for in-memory test fixtures where recommendTier is null
+        if ("OSM_T1".equalsIgnoreCase(poi.getSource())) {
+            String lvl = poi.getScenicLevel() == null ? "" : poi.getScenicLevel().toUpperCase(Locale.ROOT);
+            return lvl.contains("5A") || lvl.contains("4A");
+        }
+        return true;
+    }
+
+    public String resolveDaytimeViability(KbCityGuideEntry poi) {
+        if (poi != null && poi.getDaytimeViability() != null && !poi.getDaytimeViability().isBlank()) {
+            return poi.getDaytimeViability().trim().toUpperCase(Locale.ROOT);
+        }
+        if (isStrictlyNightPrimary(poi)) {
+            return "NIGHT_ONLY";
+        }
+        String slot = poi != null && poi.getBestTimeSlot() != null ? poi.getBestTimeSlot().trim().toUpperCase(Locale.ROOT) : "ANY";
+        if ("NIGHT".equals(slot) || "EVENING".equals(slot)) {
+            return "NIGHT_BONUS";
+        }
+        String poiType = poi != null ? PoiType.normalize(poi.getPoiType(), poi.getCategory()) : "SCENIC";
+        if (PoiType.SCENIC.name().equals(poiType) || PoiType.CULTURE.name().equals(poiType) || PoiType.PARK.name().equals(poiType)) {
+            return "DAY_ONLY";
+        }
+        return "ALL_DAY";
+    }
+
+    /**
+     * Unified physical operating window [openMin, lastEntryMin, closeMin] for any POI:
+     * 1) Reads DB open_time_range & last_entry_time first when populated;
+     * 2) Falls back to type-level physical operating windows (zero spot-name if-else!).
+     */
+    public OpenWindow resolveOpenWindow(KbCityGuideEntry poi) {
+        String poiType = PoiType.normalize(poi.getPoiType(), poi.getCategory());
+        String viability = resolveDaytimeViability(poi);
+        int dur = poi.getDurationMin() != null && poi.getDurationMin() >= 30 ? poi.getDurationMin() : 90;
+
+        int openMin = 8 * 60 + 30;
+        int closeMin = 17 * 60 + 30;
+        int lastEntryMin = 16 * 60;
+
+        if ("NIGHT_ONLY".equals(viability) || "NIGHT_BONUS".equals(viability)) {
+            openMin = "NIGHT_ONLY".equals(viability) ? 16 * 60 : 9 * 60;
+            closeMin = 22 * 60 + 30;
+            lastEntryMin = 20 * 60 + 30;
+        } else if (PoiType.DISTRICT.name().equals(poiType) || PoiType.LANDMARK.name().equals(poiType)) {
+            openMin = 8 * 60;
+            closeMin = 22 * 60;
+            lastEntryMin = 20 * 60;
+        } else if (PoiType.FOOD_LANDMARK.name().equals(poiType)) {
+            openMin = 9 * 60;
+            closeMin = 22 * 60;
+            lastEntryMin = 20 * 60 + 30;
+        } else if (PoiType.EXPERIENCE.name().equals(poiType)) {
+            openMin = 9 * 60;
+            closeMin = dur >= 360 ? 20 * 60 + 30 : 21 * 60;
+            lastEntryMin = dur >= 360 ? 12 * 60 : 18 * 60 + 30;
+        } else if (PoiType.CULTURE.name().equals(poiType)) {
+            openMin = 9 * 60;
+            closeMin = 17 * 60 + 30;
+            lastEntryMin = 15 * 60 + 30;
+        } else {
+            // SCENIC / PARK: daylight outdoor sightseeing (mountains, grottoes, gardens)
+            openMin = 8 * 60;
+            closeMin = dur >= 240 ? 18 * 60 : 18 * 60;
+            lastEntryMin = Math.min(16 * 60, closeMin - Math.min(dur, 180));
+        }
+
+        // Override with grounded DB open_time_range (e.g. "08:30-17:00") and last_entry_time ("16:00") when present
+        if (poi.getOpenTimeRange() != null && poi.getOpenTimeRange().contains("-")) {
+            String[] parts = poi.getOpenTimeRange().replace("：", ":").split("-");
+            if (parts.length == 2) {
+                Integer parsedOpen = parseClock(parts[0]);
+                Integer parsedClose = parseClock(parts[1]);
+                if (parsedOpen != null && parsedClose != null && parsedClose > parsedOpen + 60) {
+                    openMin = parsedOpen;
+                    closeMin = parsedClose;
+                    lastEntryMin = Math.max(openMin, closeMin - 60);
+                }
+            }
+        }
+        if (poi.getLastEntryTime() != null && !poi.getLastEntryTime().isBlank()) {
+            Integer parsedLast = parseClock(poi.getLastEntryTime().replace("：", ":"));
+            if (parsedLast != null && parsedLast >= openMin && parsedLast <= closeMin) {
+                lastEntryMin = parsedLast;
+            }
+        }
+        return new OpenWindow(openMin, lastEntryMin, closeMin);
+    }
+
+    public GravityTier classifyGravity(int durationMin, double distFromAnchorKm) {
+        int roundTripTransit = distFromAnchorKm >= 20.0 ? 2 * estimateTransitMinutes(distFromAnchorKm) : 20;
+        if (durationMin >= 300 || (distFromAnchorKm >= 35.0 && durationMin >= 180) || (durationMin + roundTripTransit >= 420)) {
+            return GravityTier.FULL_DAY_ANCHOR;
+        }
+        if (durationMin > 120 || distFromAnchorKm >= 15.0) {
+            return GravityTier.HALF_DAY_CORE;
+        }
+        return GravityTier.CORRIDOR_MICRO;
+    }
+
+    private Integer parseClock(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        int colon = s.indexOf(':');
+        if (colon <= 0) return null;
+        try {
+            String hStr = s.substring(Math.max(0, colon - 2), colon).replaceAll("[^0-9]", "");
+            String mStr = s.substring(colon + 1, Math.min(s.length(), colon + 3)).replaceAll("[^0-9]", "");
+            if (hStr.isEmpty() || mStr.isEmpty()) return null;
+            int h = Integer.parseInt(hStr);
+            int m = Integer.parseInt(mStr);
+            if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+            return h * 60 + m;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     public boolean isRemoteDayTrip(KbCityGuideEntry poi, double anchorLat, double anchorLng) {
         int duration = poi.getDurationMin() != null ? poi.getDurationMin() : 90;
         if (duration >= 240) {
@@ -78,13 +210,14 @@ public class PoiRoleClassifier {
     }
 
     /**
-     * Distinguishes strictly night-primary attractions (night markets, light shows, night cruises,
-     * datang everbright city) from all-day iconic districts/waterfronts (Hongyadong, The Bund, Victoria Harbour)
-     * that are still enjoyable during daytime even though they shine brightest at night.
+     * Fallback heuristic used only when DB daytime_viability column is null (e.g. unit test fixtures).
      */
     public boolean isStrictlyNightPrimary(KbCityGuideEntry poi) {
         if (poi == null) {
             return false;
+        }
+        if (poi.getDaytimeViability() != null && !poi.getDaytimeViability().isBlank()) {
+            return "NIGHT_ONLY".equalsIgnoreCase(poi.getDaytimeViability().trim());
         }
         String poiType = PoiType.normalize(poi.getPoiType(), poi.getCategory());
         String slot = poi.getBestTimeSlot() == null ? "" : poi.getBestTimeSlot().trim().toUpperCase(Locale.ROOT);
@@ -92,9 +225,10 @@ public class PoiRoleClassifier {
                 + (poi.getSummary() == null ? "" : poi.getSummary())).toLowerCase(Locale.ROOT);
         if (text.contains("不夜城") || text.contains("夜市") || text.contains("夜游")
                 || text.contains("灯光秀") || text.contains("灯会") || text.contains("彩灯")
-                || text.contains("暗夜") || text.contains("观星") || text.contains("实景演艺")
-                || text.contains("演艺") || text.contains("大剧院") || text.contains("剧场")
-                || text.contains("戏院") || text.contains("酒吧")) {
+                || text.contains("暗夜") || text.contains("观星") || text.contains("亮灯")
+                || text.contains("实景演艺") || text.contains("演艺")
+                || text.contains("大剧院") || text.contains("剧场")
+                || text.contains("戏院") || text.contains("音乐厅") || text.contains("酒吧")) {
             return true;
         }
         return PoiType.EXPERIENCE.name().equals(poiType) && ("NIGHT".equals(slot) || "EVENING".equals(slot));

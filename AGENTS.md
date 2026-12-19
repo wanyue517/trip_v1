@@ -35,3 +35,6 @@
 ## 6. Critical Pushback & Engineering Honesty (Mandatory Iron Rule)
 - **NEVER** blindly execute a user instruction if it introduces architectural flaws, brittle patch/regex workarounds, data/logic inconsistencies, performance/cost traps, or degraded UX.
 - Even when the user gives an explicit command, proactively **challenge and push back** based on actual codebase facts and engineering judgment: clearly state the concrete risk/flaw, propose a cleaner alternative, and wait for the user's decision before proceeding.
+
+## 7. Reports & Documentation Location (Mandatory)
+- Always save all analysis reports, audit reports, benchmarks, and architecture/design documents directly under `docs/` in the repository root (not only in temporary brain/artifact folders).

@@ -30,6 +30,7 @@ import com.qinglv.trip.itinerary.vo.CityGuideVO;
 import com.qinglv.trip.itinerary.vo.DayPlanVO;
 import com.qinglv.trip.itinerary.vo.PlanItemVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +63,7 @@ public class CityPlanService {
     private final MapGateway mapGateway;
     private final CityPlanConvert convert;
     private final JsonCodec jsonCodec;
+    private final JdbcTemplate jdbcTemplate;
 
     public CityGuideVO getCityGuide(Long ownerId, Long tripId, String nodeKey) {
         TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
@@ -104,11 +106,14 @@ public class CityPlanService {
             }
         }
 
+        Set<String> travelerTags = parseTravelerTags(ctx.trip.getTravelerTagsJson());
+        String departureHabit = resolveUserDepartureHabit(ownerId);
+
         List<CityPlanTemplateBuilder.DayDraft> drafts;
         List<HotelZone> zones;
         if (!groundedEntries.isEmpty()) {
             drafts = templateBuilder.buildDays(ctx.stop, highlights, groundedEntries, ctx.version.getId(), arrival,
-                    normalizedPace, arrivalLeg, departureLeg, Set.of(), pinnedByDayIndex);
+                    normalizedPace, arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex, departureHabit);
             zones = templateBuilder.buildHotelZones(ctx.stop, groundedEntries, ctx.version.getId(), arrivalLeg);
         } else {
             Optional<CityPlanLlmBuilder.GeneratedPlan> llmPlan =
@@ -120,7 +125,7 @@ public class CityPlanService {
                         : llmPlan.get().zones();
             } else {
                 drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival,
-                        normalizedPace, arrivalLeg, departureLeg, Set.of(), pinnedByDayIndex);
+                        normalizedPace, arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex, departureHabit);
                 zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg);
             }
         }
@@ -448,7 +453,8 @@ public class CityPlanService {
 
     @Transactional
     public void updateLegBooking(Long ownerId, Long tripId, String legKey,
-                                 String carrierNo, java.math.BigDecimal actualPrice, String departureTime) {
+                                 String carrierNo, java.math.BigDecimal actualPrice,
+                                 String departureTime, String arrivalTime) {
         TripVersion ver = requireCurrentVersion(ownerId, tripId);
         TransportLeg leg = transportLegMapper.selectOne(new LambdaQueryWrapper<TransportLeg>()
                 .eq(TransportLeg::getTripVersionId, ver.getId())
@@ -457,10 +463,57 @@ public class CityPlanService {
         if (leg == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "交通分段不存在");
         }
+        boolean timeChanged = false;
         if (carrierNo != null) leg.setActualCarrierNo(carrierNo.trim());
         if (actualPrice != null) leg.setActualPrice(actualPrice);
-        if (departureTime != null) leg.setDepartureTime(departureTime.trim());
+        if (departureTime != null && !departureTime.isBlank()) {
+            leg.setDepartureTime(departureTime.trim());
+            timeChanged = true;
+        }
+        if (arrivalTime != null && !arrivalTime.isBlank()) {
+            leg.setArrivalTime(arrivalTime.trim());
+            timeChanged = true;
+        }
         transportLegMapper.updateById(leg);
+
+        // If arrival/departure times changed and the adjacent city stop already had a guide generated,
+        // automatically re-plan unlocked items to align with the real ticket window (preserving locked items).
+        if (timeChanged) {
+            for (String affectedNodeKey : List.of(leg.getFromNodeKey(), leg.getToNodeKey())) {
+                if (affectedNodeKey == null || affectedNodeKey.isBlank()) continue;
+                Long existingDayCount = dayPlanMapper.selectCount(new LambdaQueryWrapper<DayPlan>()
+                        .eq(DayPlan::getTripVersionId, ver.getId())
+                        .eq(DayPlan::getNodeKey, affectedNodeKey));
+                if (existingDayCount != null && existingDayCount > 0) {
+                    generateCityGuide(ownerId, tripId, affectedNodeKey, "MODERATE");
+                }
+            }
+        }
+    }
+
+    private Set<String> parseTravelerTags(String json) {
+        if (json == null || json.isBlank()) return Set.of();
+        try {
+            List<String> list = jsonCodec.fromJson(json, new TypeReference<>() {});
+            return list == null ? Set.of() : new java.util.HashSet<>(list);
+        } catch (Exception ignored) {
+            return Set.of();
+        }
+    }
+
+    private String resolveUserDepartureHabit(Long ownerId) {
+        if (ownerId == null) return "STANDARD";
+        try {
+            List<String> rows = jdbcTemplate.query(
+                    "SELECT departure_habit FROM sys_user WHERE id = ?",
+                    (rs, rowNum) -> rs.getString(1),
+                    ownerId);
+            if (!rows.isEmpty() && rows.get(0) != null && !rows.get(0).isBlank()) {
+                return rows.get(0).trim().toUpperCase(Locale.ROOT);
+            }
+        } catch (Exception ignored) {
+        }
+        return "STANDARD";
     }
 
     private Map<Integer, List<PlanItem>> collectLockedItemsByDayIndex(Long versionId, String nodeKey) {
