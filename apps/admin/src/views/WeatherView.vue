@@ -6,10 +6,6 @@ import {
   CloudRain,
   Sun,
   RefreshCw,
-  Pencil,
-  Check,
-  X,
-  Droplets,
   Calendar,
   History
 } from 'lucide-vue-next'
@@ -21,6 +17,7 @@ import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Select from '@/components/ui/Select.vue'
 import Pagination from '@/components/ui/Pagination.vue'
+import WeatherForecastChart from '@/components/WeatherForecastChart.vue'
 
 const REGIONS = ['华北', '东北', '华东', '华中', '华南', '西南', '西北']
 const regionOptions = [{ value: '', label: '全部大区' }, ...REGIONS.map((r) => ({ value: r, label: r }))]
@@ -41,15 +38,6 @@ const loadingCity = ref(false)
 
 const historyPage = ref(1)
 const historyPageSize = ref(10)
-
-const editingId = ref<string | null>(null)
-const editForm = ref({
-  weatherText: '',
-  tempMin: 0,
-  tempMax: 0,
-  precipitationMm: 0,
-  snowfallCm: 0
-})
 
 const filteredCities = computed(() => {
   const kw = searchKeyword.value.trim()
@@ -92,7 +80,6 @@ async function loadRealtime() {
 
 async function selectCity(cityName: string) {
   selectedCityName.value = cityName
-  editingId.value = null
   historyPage.value = 1
   await loadSelectedCityWeather(cityName)
 }
@@ -123,42 +110,6 @@ async function triggerSync() {
   } finally {
     syncing.value = false
   }
-}
-
-function startEdit(row: AdminWeatherDailyRecord) {
-  editingId.value = row.id
-  editForm.value = {
-    weatherText: row.weatherText || '',
-    tempMin: Number(row.tempMin ?? 0),
-    tempMax: Number(row.tempMax ?? 0),
-    precipitationMm: Number(row.precipitationMm ?? 0),
-    snowfallCm: Number(row.snowfallCm ?? 0)
-  }
-}
-
-async function saveEdit(id: string) {
-  await adminApi.updateWeatherDaily(id, {
-    weatherText: editForm.value.weatherText.trim(),
-    tempMin: Number(editForm.value.tempMin),
-    tempMax: Number(editForm.value.tempMax),
-    precipitationMm: Number(editForm.value.precipitationMm),
-    snowfallCm: Number(editForm.value.snowfallCm)
-  })
-  editingId.value = null
-  await loadRealtime()
-}
-
-function formatShortDate(iso: string) {
-  const parts = iso.split('-')
-  return parts.length === 3 ? `${parts[1]}/${parts[2]}` : iso
-}
-
-function isRowSnow(row: AdminWeatherDailyRecord) {
-  return (row.snowfallCm ?? 0) > 0 || (row.weatherText || '').includes('雪')
-}
-
-function isRowRain(row: AdminWeatherDailyRecord) {
-  return (row.precipitationMm ?? 0) >= 2 || (row.weatherText || '').includes('雨')
 }
 
 onMounted(loadRealtime)
@@ -277,75 +228,28 @@ onMounted(loadRealtime)
             </div>
           </div>
 
-          <!-- 7-Day Visual Forecast Cards -->
+          <!-- 7-Day Weather-App Dual-Curve Forecast Chart + Modal Edit -->
           <div class="mt-5">
-            <div class="mb-2.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Calendar class="h-3.5 w-3.5" />
-              <span>未来 7 日逐日预报（点击右上角可人工纠偏）</span>
-            </div>
-
-            <div v-if="cityForecastRows.length > 0" class="grid gap-2.5 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
-              <div
-                v-for="day in cityForecastRows"
-                :key="day.id"
-                class="relative flex flex-col justify-between rounded-xl border bg-muted/20 p-3 transition-colors hover:bg-muted/40"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="font-mono text-xs font-semibold">{{ formatShortDate(day.forecastDate) }}</span>
-                  <button
-                    v-if="editingId !== day.id"
-                    class="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
-                    title="人工纠偏"
-                    @click="startEdit(day)"
-                  >
-                    <Pencil class="h-3 w-3" />
-                  </button>
-                </div>
-
-                <!-- Inline Edit Mode -->
-                <div v-if="editingId === day.id" class="mt-2 space-y-1.5">
-                  <Input v-model="editForm.weatherText" placeholder="天气" class="h-7 px-2 text-xs" />
-                  <div class="flex items-center gap-1">
-                    <Input v-model="editForm.tempMin" type="number" class="h-7 px-1.5 text-xs" />
-                    <span class="text-[10px]">~</span>
-                    <Input v-model="editForm.tempMax" type="number" class="h-7 px-1.5 text-xs" />
-                  </div>
-                  <div class="flex items-center gap-1">
-                    <Input v-model="editForm.snowfallCm" type="number" placeholder="雪cm" class="h-7 px-1.5 text-xs" />
-                  </div>
-                  <div class="flex justify-end gap-1 pt-1">
-                    <Button size="icon" variant="ghost" class="h-6 w-6 text-emerald-600" @click="saveEdit(day.id)">
-                      <Check class="h-3.5 w-3.5" />
-                    </Button>
-                    <Button size="icon" variant="ghost" class="h-6 w-6" @click="editingId = null">
-                      <X class="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-
-                <!-- Display Mode -->
-                <div v-else class="mt-2 space-y-1.5">
-                  <div class="flex items-center gap-1.5">
-                    <Snowflake v-if="isRowSnow(day)" class="h-4 w-4 text-sky-500" />
-                    <CloudRain v-else-if="isRowRain(day)" class="h-4 w-4 text-blue-500" />
-                    <Sun v-else-if="(day.tempMax ?? 0) >= 20" class="h-4 w-4 text-amber-500" />
-                    <CloudSun v-else class="h-4 w-4 text-slate-500" />
-                    <span class="truncate text-xs font-medium">{{ day.weatherText }}</span>
-                  </div>
-                  <div class="font-mono text-sm font-semibold">
-                    {{ day.tempMin ?? '--' }}° ~ {{ day.tempMax ?? '--' }}°
-                  </div>
-                  <div class="flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <Droplets class="h-3 w-3" />
-                    <span>{{ day.precipitationMm ?? 0 }}mm</span>
-                    <span v-if="(day.snowfallCm ?? 0) > 0" class="text-sky-600">· 雪{{ day.snowfallCm }}cm</span>
-                  </div>
-                </div>
+            <div class="mb-2.5 flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <div class="flex items-center gap-1.5">
+                <Calendar class="h-3.5 w-3.5" />
+                <span>未来 7 日温度趋势预报</span>
+              </div>
+              <div class="flex items-center gap-3 text-[11px]">
+                <span class="inline-flex items-center gap-1 text-orange-600">
+                  <span class="h-2 w-2 rounded-full bg-orange-500" /> 最高温
+                </span>
+                <span class="inline-flex items-center gap-1 text-blue-600">
+                  <span class="h-2 w-2 rounded-full bg-blue-500" /> 最低温
+                </span>
               </div>
             </div>
-            <div v-else class="rounded-lg border border-dashed py-8 text-center text-xs text-muted-foreground">
-              {{ loadingCity ? '加载中…' : '该城市暂无未来 7 日预报，点击右上角「立即同步全量天气」拉取' }}
-            </div>
+
+            <WeatherForecastChart
+              :rows="cityForecastRows"
+              :loading="loadingCity"
+              @updated="loadRealtime"
+            />
           </div>
         </Card>
 

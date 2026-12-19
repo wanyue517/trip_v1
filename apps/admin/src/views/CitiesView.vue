@@ -23,6 +23,11 @@ const weatherMap = ref<Record<string, AdminCityRealtimeWeather>>({})
 const filterRegion = ref('')
 const filterProvince = ref('')
 const keyword = ref('')
+const allProvinces = ref<string[]>([])
+const provinceOptions = computed(() => [
+  { value: '', label: '全部省份' },
+  ...allProvinces.value.map((p) => ({ value: p, label: p }))
+])
 
 const showCreate = ref(false)
 const saving = ref(false)
@@ -83,6 +88,11 @@ async function load() {
         .catch(() => [] as AdminCityRealtimeWeather[])
     ])
     cities.value = cityList
+    if (allProvinces.value.length === 0 && cityList.length > 0) {
+      allProvinces.value = Array.from(new Set(cityList.map((c) => c.province).filter(Boolean))).sort((a, b) =>
+        a.localeCompare(b, 'zh-CN')
+      )
+    }
     const map: Record<string, AdminCityRealtimeWeather> = {}
     for (const w of weatherList) map[w.cityName] = w
     weatherMap.value = map
@@ -155,12 +165,14 @@ onMounted(load)
             style="width: 130px"
             placeholder="大区"
           />
-          <a-input
+          <a-select
             v-model:value="filterProvince"
-            placeholder="省份（如 山西）"
-            style="width: 150px"
+            :options="provinceOptions"
+            placeholder="全部省份"
+            show-search
             allow-clear
-            @press-enter="load"
+            style="width: 150px"
+            @change="load"
           />
           <a-input
             v-model:value="keyword"

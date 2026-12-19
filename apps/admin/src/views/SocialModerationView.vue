@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { ReloadOutlined, EyeOutlined, StopOutlined, CheckCircleOutlined } from '@ant-design/icons-vue'
-import { api } from '@/lib/api'
+import { adminApi, api, type CityProfileItem } from '@/lib/api'
 import DictTag from '@/components/DictTag.vue'
 import Tabs from '@/components/ui/Tabs.vue'
 
@@ -42,6 +42,15 @@ const posts = ref<SocialPostItem[]>([])
 const reports = ref<SocialReportItem[]>([])
 const filterCity = ref('')
 const keyword = ref('')
+const allCities = ref<CityProfileItem[]>([])
+const cityOptions = computed(() => [
+  { value: '', label: '全部城市' },
+  ...allCities.value
+    .map((c) => c.cityName)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    .map((name) => ({ value: name, label: name }))
+])
 const selectedPost = ref<SocialPostItem | null>(null)
 
 const reportColumns = [
@@ -100,7 +109,10 @@ async function updatePostStatus(row: SocialPostItem, status: 'PUBLISHED' | 'HIDD
 }
 
 watch(activeTab, load)
-onMounted(load)
+onMounted(() => {
+  adminApi.listCities().then((list) => (allCities.value = list)).catch(() => {})
+  load()
+})
 </script>
 
 <template>
@@ -124,7 +136,15 @@ onMounted(load)
 
     <a-card v-if="activeTab !== 'REPORTS'" size="small">
       <a-space wrap>
-        <a-input v-model:value="filterCity" placeholder="城市名" style="width: 150px" allow-clear @press-enter="load" />
+        <a-select
+          v-model:value="filterCity"
+          :options="cityOptions"
+          placeholder="全部城市"
+          show-search
+          allow-clear
+          style="width: 170px"
+          @change="load"
+        />
         <a-input v-model:value="keyword" placeholder="搜索正文 / 景点" style="width: 220px" allow-clear @press-enter="load" />
         <a-button type="primary" :loading="loading" @click="load">查询</a-button>
       </a-space>

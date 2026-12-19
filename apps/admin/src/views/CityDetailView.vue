@@ -43,6 +43,7 @@ import Drawer from '@/components/ui/Drawer.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Switch from '@/components/ui/Switch.vue'
 import PoiDetailDrawer, { type AnyPoiRecord } from '@/components/PoiDetailDrawer.vue'
+import WeatherForecastChart from '@/components/WeatherForecastChart.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -52,6 +53,9 @@ const data = ref<CityAggregateVO | null>(null)
 const pois = ref<AdminPoiItem[]>([])
 const realtimeWeather = ref<AdminCityRealtimeWeather | null>(null)
 const weatherRecords = ref<AdminWeatherDailyRecord[]>([])
+const forecastWeatherRows = computed(() =>
+  weatherRecords.value.filter((w) => !w.isHistory).slice(0, 7)
+)
 const classicRoutes = ref<ClassicRouteItem[]>([])
 const cityNameToId = ref<Record<string, string>>({})
 
@@ -746,6 +750,13 @@ onMounted(load)
           <Badge variant="outline">{{ dictLabel('DATA_SOURCE', realtimeWeather.source, '气象接口') }}</Badge>
           <span>{{ realtimeWeather.forecastDate || '' }}</span>
         </div>
+      </div>
+      <div class="border-b p-4">
+        <WeatherForecastChart
+          :rows="forecastWeatherRows"
+          :loading="loading"
+          @updated="load"
+        />
       </div>
       <table class="w-full text-left text-sm">
         <thead class="border-b bg-muted/50 text-xs text-muted-foreground">

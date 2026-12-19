@@ -54,6 +54,9 @@ function resolveProvince(cityName?: string | null): string {
 
 const provinceOptions = computed(() => {
   const set = new Set<string>()
+  for (const c of allCities.value) {
+    if (c.province) set.add(c.province)
+  }
   for (const p of proposals.value) {
     const prov = resolveProvince(p.cityName)
     if (prov) set.add(prov)
@@ -64,6 +67,11 @@ const provinceOptions = computed(() => {
 
 const cityOptions = computed(() => {
   const set = new Set<string>()
+  for (const c of allCities.value) {
+    if (!c.cityName) continue
+    if (provinceFilter.value && c.province !== provinceFilter.value) continue
+    set.add(c.cityName)
+  }
   for (const p of proposals.value) {
     if (!p.cityName) continue
     if (provinceFilter.value && resolveProvince(p.cityName) !== provinceFilter.value) continue

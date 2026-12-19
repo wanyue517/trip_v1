@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Upload, Search, RotateCcw } from 'lucide-vue-next'
-import { adminApi, type CityHubItem } from '@/lib/api'
+import { adminApi, type CityHubItem, type CityProfileItem } from '@/lib/api'
 import { dictLabel, dictVariant } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
-import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Select from '@/components/ui/Select.vue'
 import Drawer from '@/components/ui/Drawer.vue'
@@ -27,6 +26,15 @@ function openHub(h: CityHubItem) {
 }
 
 const hubs = ref<CityHubItem[]>([])
+const allCities = ref<CityProfileItem[]>([])
+const cityOptions = computed(() => [
+  { value: '', label: '全部城市' },
+  ...allCities.value
+    .map((c) => c.cityName)
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    .map((name) => ({ value: name, label: name }))
+])
 const loading = ref(false)
 const filterCity = ref('')
 const filterType = ref('')
@@ -141,7 +149,10 @@ async function remove(id: number | string) {
   hubs.value = hubs.value.filter((h) => h.id !== id)
 }
 
-onMounted(load)
+onMounted(() => {
+  adminApi.listCities().then((list) => (allCities.value = list)).catch(() => {})
+  load()
+})
 </script>
 
 <template>
@@ -170,7 +181,7 @@ onMounted(load)
     <a-card size="small">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <a-space wrap>
-          <Input v-model="filterCity" placeholder="城市名（如 西安）" class="w-48" @keyup.enter="load" />
+          <Select v-model="filterCity" :options="cityOptions" searchable class="w-48" @change="load" />
           <Select v-model="filterType" :options="hubTypeOptions" class="w-36" />
           <Select v-model="hubSortBy" :options="hubSortOptions" class="w-44" @change="page = 1" />
           <Button @click="load">
