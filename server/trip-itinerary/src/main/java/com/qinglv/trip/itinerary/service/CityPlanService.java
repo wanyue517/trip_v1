@@ -145,11 +145,19 @@ public class CityPlanService {
                 .eq(CityStop::getTripVersionId, ver.getId())
                 .eq(CityStop::getNodeKey, day.getNodeKey()));
 
-        // Cross-day deduplication: if user adds a spot that already exists unlocked on another day of the same city,
-        // migrate it out of the other day so the city itinerary never contains duplicate stops.
+        List<PlanItem> existing = listDayItems(day.getId());
+        String normNewTitle = normalizeItemTitle(request.getTitle());
+        boolean existsInSameDay = existing.stream()
+                .filter(it -> !"HOTEL".equalsIgnoreCase(it.getType()) && !"ANCHOR".equalsIgnoreCase(it.getPoiType()))
+                .anyMatch(it -> normNewTitle.equals(normalizeItemTitle(it.getTitle())));
+        if (existsInSameDay) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "当日行程已包含该地点，无需重复添加");
+        }
+
+        // Cross-day deduplication: block if locked on another day, otherwise migrate unlocked duplicate cleanly.
         removeDuplicateFromOtherDays(ver.getId(), day.getNodeKey(), day.getId(), request.getTitle());
 
-        List<PlanItem> existing = listDayItems(day.getId());
+        existing = listDayItems(day.getId());
         String startsAt = request.getStartsAt() != null && !request.getStartsAt().isBlank()
                 ? request.getStartsAt().trim() : "15:00";
 
@@ -477,11 +485,20 @@ public class CityPlanService {
         return result;
     }
 
+    private String normalizeItemTitle(String raw) {
+        if (raw == null) return "";
+        return raw.trim()
+                .replace("（", "(")
+                .replace("）", ")")
+                .replaceAll("\\s+", "")
+                .toLowerCase(Locale.ROOT);
+    }
+
     private void removeDuplicateFromOtherDays(Long versionId, String nodeKey, Long targetDayId, String rawTitle) {
-        if (rawTitle == null || rawTitle.isBlank()) {
+        String normTitle = normalizeItemTitle(rawTitle);
+        if (normTitle.isEmpty()) {
             return;
         }
-        String normTitle = rawTitle.trim().toLowerCase(Locale.ROOT);
         List<DayPlan> cityDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
                 .eq(DayPlan::getTripVersionId, versionId)
                 .eq(DayPlan::getNodeKey, nodeKey));
@@ -492,9 +509,11 @@ public class CityPlanService {
             List<PlanItem> otherItems = listDayItems(otherDay.getId());
             boolean removed = false;
             for (PlanItem it : otherItems) {
-                if (Boolean.TRUE.equals(it.getLocked())) continue;
                 if ("HOTEL".equalsIgnoreCase(it.getType()) || "ANCHOR".equalsIgnoreCase(it.getPoiType())) continue;
-                if (it.getTitle() != null && it.getTitle().trim().toLowerCase(Locale.ROOT).equals(normTitle)) {
+                if (normTitle.equals(normalizeItemTitle(it.getTitle()))) {
+                    if (Boolean.TRUE.equals(it.getLocked())) {
+                        throw new BizException(ErrorCode.BOOKING_LOCKED, "该地点已在第" + otherDay.getDayIndex() + "天锁定，无需重复添加");
+                    }
                     planItemMapper.deleteById(it.getId());
                     removed = true;
                 }

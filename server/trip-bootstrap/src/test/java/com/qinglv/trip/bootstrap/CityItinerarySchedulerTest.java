@@ -206,7 +206,7 @@ class CityItinerarySchedulerTest {
     }
 
     @Test
-    void chongqingOneDayPrioritizesUrbanIconsOverRemoteWulongAndRespectsDepartureCutoff() {
+    void chongqingOneNightWithArrivalAndDepartureExpandsToTwoDaysWithNightHongyadong() {
         CityStop cq = makeStop("重庆", 1, 29.5630, 106.5516);
         TransportLeg arrival = new TransportLeg();
         arrival.setMode("TRAIN");
@@ -229,26 +229,88 @@ class CityItinerarySchedulerTest {
                 poi(604L, "大足石刻宝顶山景区", "CULTURE", "MORNING", 95, 240, 29.7519, 105.7956, null),
                 poi(605L, "重庆小三峡-小小三峡", "SCENIC", "ANY", 92, 180, 31.2301, 109.8775, null),
                 poi(606L, "解放碑/山城步道与老居民楼牛油火锅", "FOOD_LANDMARK", "DINNER", 96, 150, 29.5572, 106.5772, null),
-                poi(607L, "下浩里", "SCENIC", "ANY", 78, 120, 29.5576, 106.5957, null)
+                poi(607L, "下浩里", "SCENIC", "ANY", 78, 120, 29.5576, 106.5957, null),
+                poi(608L, "半山崖线", "SCENIC", "ANY", 78, 120, 29.5453, 106.5192, null)
         );
 
         List<CityPlanTemplateBuilder.DayDraft> drafts = templateBuilder.buildDays(
                 cq, List.of(), cqPois, 201L, LocalDate.of(2026, 6, 10), "MODERATE", arrival, departure);
 
-        assertThat(drafts).hasSize(1);
-        List<PlanItem> visits = visitItems(drafts.get(0));
-        List<String> titles = visits.stream().map(PlanItem::getTitle).toList();
+        // 1-night stay with both legs spans Day 1 (check-in + night tour + sleep) and Day 2 (checkout + depart)
+        assertThat(drafts).hasSize(2);
+        List<String> allTitles = drafts.stream().flatMap(d -> visitTitles(d).stream()).toList();
+        assertThat(allTitles).contains("洪崖洞民俗风貌区与千厮门大桥", "李子坝轻轨穿楼与鹅岭二厂文创公园");
+        assertThat(allTitles).doesNotContain("武隆喀斯特旅游区(天生三桥/仙女山)", "重庆小三峡-小小三峡");
 
-        // 1. 1-day trip must pick downtown icons (Hongyadong + Liziba), NOT 122km-away Wulong Karst
-        assertThat(titles).contains("洪崖洞民俗风貌区与千厮门大桥", "李子坝轻轨穿楼与鹅岭二厂文创公园");
-        assertThat(titles).doesNotContain("武隆喀斯特旅游区(天生三桥/仙女山)", "重庆小三峡-小小三峡");
+        // Day 1 ends with returning to hotel and schedules Hongyadong at night (>= 18:30)
+        PlanItem day1Last = drafts.get(0).items().get(drafts.get(0).items().size() - 1);
+        assertThat(day1Last.getTitle()).startsWith("返回 ");
+        PlanItem hongyadong = visitItems(drafts.get(0)).stream()
+                .filter(it -> "洪崖洞民俗风貌区与千厮门大桥".equals(it.getTitle()))
+                .findFirst().orElse(null);
+        assertThat(hongyadong).isNotNull();
+        assertThat(clockToMin(hongyadong.getStartsAt())).isGreaterThanOrEqualTo(18 * 60 + 30);
 
-        // 2. All sightseeing items must finish by departure hub card (17:00)
-        PlanItem departItem = drafts.get(0).items().get(drafts.get(0).items().size() - 1);
+        // Day 2 finishes before departure hub card
+        PlanItem departItem = drafts.get(1).items().get(drafts.get(1).items().size() - 1);
         assertThat(departItem.getTitle()).startsWith("前往 重庆北站");
         int departStart = clockToMin(departItem.getStartsAt());
-        for (PlanItem v : visits) {
+        for (PlanItem v : visitItems(drafts.get(1))) {
             assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(departStart);
+        }
+    }
+
+    @Test
+    void zeroNightTransitStopSkipsHotelAndRejectsFarMountainDetour() {
+        CityStop hz = makeStop("汉中", 0, 33.0675, 107.0233);
+        hz.setSource("ai_recommended");
+
+        TransportLeg arrival = new TransportLeg();
+        arrival.setMode("RAIL");
+        arrival.setToStation("汉中站");
+        arrival.setToHubLat(33.0856);
+        arrival.setToHubLng(107.0356);
+        arrival.setToAccessMin(12);
+        arrival.setDurationMin(102);
+
+        TransportLeg departure = new TransportLeg();
+        departure.setMode("RAIL");
+        departure.setFromStation("汉中站");
+        departure.setFromHubLat(33.0856);
+        departure.setFromHubLng(107.0356);
+        departure.setFromAccessMin(12);
+        departure.setDurationMin(307);
+
+        List<KbCityGuideEntry> hzPois = List.of(
+                poi(641L, "龙头山国际旅游度假区", "SCENIC", "MORNING", 95, 300, 32.7256, 106.8256, null),
+                poi(642L, "兴汉胜境与汉中博物馆(古汉台)", "CULTURE", "AFTERNOON", 93, 240, 33.0956, 107.1056, null),
+                poi(643L, "汉中热米皮、菜豆腐与核桃馍", "FOOD_LANDMARK", "MORNING", 95, 90, 33.0719, 107.0289, null),
+                poi(644L, "勉县武侯祠、诸葛古镇与石门栈道", "CULTURE", "MORNING", 91, 210, 33.1456, 106.6456, null)
+        );
+
+        List<CityPlanTemplateBuilder.DayDraft> drafts = templateBuilder.buildDays(
+                hz, List.of("近期爆火 · 龙头山国际旅游度假区"), hzPois, 205L,
+                LocalDate.of(2026, 12, 19), "MODERATE", arrival, departure);
+
+        assertThat(drafts).hasSize(1);
+        List<PlanItem> allItems = drafts.get(0).items();
+        // 1. ZERO hotel check-in or return-to-hotel items on a 0-night transit stop
+        assertThat(allItems.stream().noneMatch(it -> "HOTEL".equalsIgnoreCase(it.getType())))
+                .as("0-night transit stop must never book a hotel: %s", allItems.stream().map(PlanItem::getTitle).toList())
+                .isTrue();
+        assertThat(templateBuilder.buildHotelZones(hz, hzPois, 205L, arrival)).isEmpty();
+
+        // 2. 44.5km remote mountain (Longtoushan, 93m each way + 300m visit) must NOT be scheduled
+        List<String> titles = visitTitles(drafts.get(0));
+        assertThat(titles).doesNotContain("龙头山国际旅游度假区");
+        assertThat(titles).contains("兴汉胜境与汉中博物馆(古汉台)");
+
+        // 3. Ends cleanly with departure hub and all visits finish before hub departure
+        PlanItem lastItem = allItems.get(allItems.size() - 1);
+        assertThat(lastItem.getTitle()).startsWith("前往 汉中站");
+        int depStart = clockToMin(lastItem.getStartsAt());
+        for (PlanItem v : visitItems(drafts.get(0))) {
+            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(depStart);
         }
     }
 

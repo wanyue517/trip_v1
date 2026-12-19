@@ -61,8 +61,17 @@ public class CityPlanTemplateBuilder {
                                     TransportLeg arrivalLeg, TransportLeg departureLeg,
                                     Set<String> travelerTags,
                                     Map<Integer, List<PlanItem>> pinnedByDayIndex) {
-        int dayCount = Math.max(1, stop.getStayNights() == null ? 1 : stop.getStayNights());
+        int stayNights = stop.getStayNights() == null ? 0 : Math.max(0, stop.getStayNights());
+        boolean transitStop = (stayNights == 0);
+        boolean hasBothLegs = arrivalLeg != null && departureLeg != null;
+        // 0-night transit stop = 1 day (hub-to-hub, NO hotel check-in).
+        // >=1-night stay with both arrival & departure legs = stayNights + 1 calendar days
+        // so arrival check-in + overnight night-tour and next-day checkout + departure never collide on Day 1.
+        int dayCount = transitStop ? 1 : (hasBothLegs ? stayNights + 1 : stayNights);
         int spotsPerDay = "RELAXED".equals(pace) ? 2 : ("INTENSIVE".equals(pace) ? 4 : 3);
+        List<String> effectiveHighlights = "ai_recommended".equalsIgnoreCase(stop.getSource())
+                ? List.of()
+                : (highlights == null ? List.of() : highlights);
 
         List<KbCityGuideEntry> visitablePois = kbEntries.stream()
                 .filter(e -> !"HOTEL_ZONE".equalsIgnoreCase(e.getCategory()))
@@ -72,7 +81,9 @@ public class CityPlanTemplateBuilder {
                 })
                 .toList();
 
-        HotelAnchor anchor = resolveHotelAnchor(stop, kbEntries, visitablePois, arrivalLeg, departureLeg);
+        HotelAnchor anchor = transitStop
+                ? resolveTransitHubAnchor(stop, arrivalLeg, departureLeg)
+                : resolveHotelAnchor(stop, kbEntries, visitablePois, arrivalLeg, departureLeg);
         PoiContextScoringEngine.TagSnapshot tagSnapshot = scoringEngine.loadTagSnapshot(visitablePois);
         Long cityId = visitablePois.stream()
                 .map(KbCityGuideEntry::getCityId)
@@ -80,9 +91,9 @@ public class CityPlanTemplateBuilder {
                 .findFirst()
                 .orElse(null);
 
-        List<String> fallbackSpots = highlights == null || highlights.isEmpty()
+        List<String> fallbackSpots = effectiveHighlights.isEmpty()
                 ? List.of(stop.getDisplayName() + "核心地标探索")
-                : highlights;
+                : effectiveHighlights;
 
         // Precompute DayPlan shells, start/end anchors, and DayWindows for multi-day spatial scheduling
         List<DayPlan> dayPlans = new ArrayList<>(dayCount);
@@ -91,6 +102,7 @@ public class CityPlanTemplateBuilder {
         int[] realDepartAccessByDay = new int[dayCount];
         int[] totalDepartBufferByDay = new int[dayCount];
         double[] departHubDistByDay = new double[dayCount];
+        int[] departStartClockByDay = new int[dayCount];
 
         for (int d = 0; d < dayCount; d++) {
             boolean isFirstDay = (d == 0);
@@ -114,28 +126,51 @@ public class CityPlanTemplateBuilder {
             if (isFirstDay && arrivalLeg != null && arrivalLeg.getToStation() != null && !arrivalLeg.getToStation().isBlank()) {
                 int accessMin = arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 30;
                 int accessCost = arrivalLeg.getToAccessCost() != null ? arrivalLeg.getToAccessCost().intValue() : 10;
-                String arrClock = (arrivalLeg.getArrivalTime() != null && !arrivalLeg.getArrivalTime().isBlank())
-                        ? arrivalLeg.getArrivalTime().trim() : "08:30";
+                String arrClock;
+                if (arrivalLeg.getArrivalTime() != null && !arrivalLeg.getArrivalTime().isBlank()) {
+                    arrClock = arrivalLeg.getArrivalTime().trim();
+                } else if (transitStop && arrivalLeg.getDurationMin() != null && arrivalLeg.getDurationMin() > 0) {
+                    int estArr = Math.max(8 * 60 + 30, Math.min(13 * 60, 7 * 60 + 30 + arrivalLeg.getDurationMin()));
+                    arrClock = formatClock(estArr);
+                } else {
+                    arrClock = "08:30";
+                }
                 String carrierTag = (arrivalLeg.getActualCarrierNo() != null && !arrivalLeg.getActualCarrierNo().isBlank())
                         ? "（" + arrivalLeg.getActualCarrierNo() + "）" : "";
-                PlanItem arriveHub = neutralItem(day, seq++, "REST",
-                        "抵达 " + arrivalLeg.getToStation() + carrierTag,
-                        arrClock, Math.max(20, accessMin), stop);
-                arriveHub.setPoiType(PoiType.ANCHOR.name());
-                arriveHub.setNotes("进城前往酒店约 " + accessMin + " 分钟，估算 ¥" + accessCost);
-                if (arrivalLeg.getToHubLat() != null && arrivalLeg.getToHubLng() != null) {
-                    arriveHub.setLatitude(arrivalLeg.getToHubLat());
-                    arriveHub.setLongitude(arrivalLeg.getToHubLng());
-                }
-                startItems.add(arriveHub);
-
                 int arrMinOfDay = parseClockMinutes(arrClock, 8 * 60 + 30);
-                int checkInMin = arrMinOfDay + Math.max(20, accessMin);
-                arrivalReadyMinutes = checkInMin + 30;
-                PlanItem checkIn = hotelAnchorItem(day, seq++, "入住 " + anchor.name(), formatClock(checkInMin), 30,
-                        "寄存行李与休整，后续每日由此往返", anchor, stop);
-                startItems.add(checkIn);
-            } else {
+
+                if (transitStop) {
+                    // 0-night transit stop: luggage storage at hub, NO hotel check-in!
+                    PlanItem arriveHub = neutralItem(day, seq++, "REST",
+                            "抵达 " + arrivalLeg.getToStation() + carrierTag,
+                            arrClock, 15, stop);
+                    arriveHub.setPoiType(PoiType.ANCHOR.name());
+                    arriveHub.setNotes("站内寄存行李后轻装游览，当日不过夜");
+                    if (arrivalLeg.getToHubLat() != null && arrivalLeg.getToHubLng() != null) {
+                        arriveHub.setLatitude(arrivalLeg.getToHubLat());
+                        arriveHub.setLongitude(arrivalLeg.getToHubLng());
+                    }
+                    startItems.add(arriveHub);
+                    arrivalReadyMinutes = arrMinOfDay + 15;
+                } else {
+                    PlanItem arriveHub = neutralItem(day, seq++, "REST",
+                            "抵达 " + arrivalLeg.getToStation() + carrierTag,
+                            arrClock, Math.max(20, accessMin), stop);
+                    arriveHub.setPoiType(PoiType.ANCHOR.name());
+                    arriveHub.setNotes("进城前往酒店约 " + accessMin + " 分钟，估算 ¥" + accessCost);
+                    if (arrivalLeg.getToHubLat() != null && arrivalLeg.getToHubLng() != null) {
+                        arriveHub.setLatitude(arrivalLeg.getToHubLat());
+                        arriveHub.setLongitude(arrivalLeg.getToHubLng());
+                    }
+                    startItems.add(arriveHub);
+
+                    int checkInMin = arrMinOfDay + Math.max(20, accessMin);
+                    arrivalReadyMinutes = checkInMin + 30;
+                    PlanItem checkIn = hotelAnchorItem(day, seq++, "入住 " + anchor.name(), formatClock(checkInMin), 30,
+                            "寄存行李与休整，后续每日由此往返", anchor, stop);
+                    startItems.add(checkIn);
+                }
+            } else if (!transitStop) {
                 String startTitle = isLastDay ? ("退房出发 · " + anchor.name()) : ("出发 · " + anchor.name());
                 String startNotes = isLastDay ? "办理退房并寄存/携带行李" : "从固定住宿点出发，顺路游览";
                 startItems.add(hotelAnchorItem(day, seq++, startTitle, "09:00", 15, startNotes, anchor, stop));
@@ -145,7 +180,8 @@ public class CityPlanTemplateBuilder {
             int realDepartAccessMin = 30;
             int totalDepartBufferMin = 60;
             double departHubDistKm = 0.0;
-            int latestSightseeingEndMin = 21 * 60;
+            int latestSightseeingEndMin = 22 * 60 + 30;
+            int departStartClockMin = 17 * 60;
             if (isLastDay && departureLeg != null) {
                 int baseAccess = departureLeg.getFromAccessMin() != null ? departureLeg.getFromAccessMin() : 30;
                 if (departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null) {
@@ -161,19 +197,23 @@ public class CityPlanTemplateBuilder {
                 totalDepartBufferMin = realDepartAccessMin + securityBuffer;
                 if (departureLeg.getDepartureTime() != null && !departureLeg.getDepartureTime().isBlank()) {
                     int depClockMin = parseClockMinutes(departureLeg.getDepartureTime(), 18 * 60);
-                    latestSightseeingEndMin = depClockMin - totalDepartBufferMin;
+                    departStartClockMin = Math.max(6 * 60, depClockMin - totalDepartBufferMin);
+                    latestSightseeingEndMin = departStartClockMin;
+                } else if (transitStop && departureLeg.getDurationMin() != null && departureLeg.getDurationMin() > 0) {
+                    // 0-night transit stop: depart early enough to reach the next city before ~21:30
+                    int estDepClock = Math.max(14 * 60 + 30, Math.min(17 * 60 + 30, 21 * 60 + 30 - departureLeg.getDurationMin()));
+                    departStartClockMin = Math.max(arrivalReadyMinutes + 90, estDepClock - totalDepartBufferMin);
+                    latestSightseeingEndMin = departStartClockMin;
                 } else {
                     // Align default departure cutoff with the default "前往枢纽站" start time (17:00 or 14:00)
-                    // so sightseeing items never collide with or run past the departure hub card.
-                    latestSightseeingEndMin = totalDepartBufferMin >= 180 ? (14 * 60) : (17 * 60);
+                    departStartClockMin = totalDepartBufferMin >= 180 ? (14 * 60) : (17 * 60);
+                    latestSightseeingEndMin = departStartClockMin;
                 }
-            } else {
-                // Overnight day: allow dynamic evening/night exploration with hotel-return ceiling up to 22:30
-                latestSightseeingEndMin = 22 * 60 + 30;
             }
             realDepartAccessByDay[d] = realDepartAccessMin;
             totalDepartBufferByDay[d] = totalDepartBufferMin;
             departHubDistByDay[d] = departHubDistKm;
+            departStartClockByDay[d] = departStartClockMin;
 
             int daySpotQuota = (isFirstDay && arrivalLeg != null
                     && (arrivalReadyMinutes >= 13 * 60 || (arrivalLeg.getToAccessMin() != null && arrivalLeg.getToAccessMin() >= 50)))
@@ -192,7 +232,7 @@ public class CityPlanTemplateBuilder {
                 }
             }
 
-            int startMin = isFirstDay ? Math.max(9 * 60, arrivalReadyMinutes) : (9 * 60 + 15);
+            int startMin = isFirstDay ? Math.max(8 * 60 + 45, arrivalReadyMinutes) : (9 * 60 + 15);
             boolean hasEndHub = isLastDay && departureLeg != null
                     && departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null;
             double endLat = hasEndHub ? departureLeg.getFromHubLat() : anchor.latitude();
@@ -211,7 +251,7 @@ public class CityPlanTemplateBuilder {
                 windows, visitablePois, tagSnapshot,
                 anchor.latitude(), anchor.longitude(),
                 cityLat, cityLng, stop.isScenicAnchor(),
-                highlights, travelerTags, pinnedByDayIndex
+                effectiveHighlights, travelerTags, pinnedByDayIndex
         );
 
         int fallbackCursor = 0;
@@ -260,20 +300,20 @@ public class CityPlanTemplateBuilder {
                 int totalDepartBufferMin = totalDepartBufferByDay[d];
                 int realDepartAccessMin = realDepartAccessByDay[d];
                 double departHubDistKm = departHubDistByDay[d];
-                String departStartClock = (departureLeg.getDepartureTime() != null && !departureLeg.getDepartureTime().isBlank())
-                        ? formatClock(Math.max(6 * 60, parseClockMinutes(departureLeg.getDepartureTime(), 18 * 60) - totalDepartBufferMin))
-                        : (totalDepartBufferMin >= 180 ? "14:00" : "17:00");
+                String departStartClock = formatClock(departStartClockByDay[d]);
                 String carrierTag = (departureLeg.getActualCarrierNo() != null && !departureLeg.getActualCarrierNo().isBlank())
                         ? "（" + departureLeg.getActualCarrierNo()
                         + (departureLeg.getDepartureTime() != null ? " " + departureLeg.getDepartureTime() + "发" : "") + "）"
                         : "";
                 PlanItem hubDepart = neutralItem(day, seq, "REST",
                         "前往 " + departureLeg.getFromStation() + carrierTag,
-                        departStartClock, Math.max(30, realDepartAccessMin), stop);
+                        departStartClock, Math.max(25, realDepartAccessMin), stop);
                 hubDepart.setPoiType(PoiType.ANCHOR.name());
                 String distNote = departHubDistKm >= 40.0
                         ? String.format("距枢纽约 %.0f 公里，需预留约 %d 分钟（含路程与候车安检）", departHubDistKm, totalDepartBufferMin)
-                        : String.format("前往枢纽出发，市内约 %d 分钟，估算 ¥%d", realDepartAccessMin, accessCost);
+                        : (transitStop
+                                ? String.format("返回枢纽取回行李出发，市内约 %d 分钟，估算 ¥%d", realDepartAccessMin, accessCost)
+                                : String.format("前往枢纽出发，市内约 %d 分钟，估算 ¥%d", realDepartAccessMin, accessCost));
                 if ("FLIGHT".equalsIgnoreCase(departureLeg.getMode()) && departHubDistKm >= 100.0) {
                     distNote += "；机场距离较远，建议前一晚入住机场所在主城";
                 }
@@ -283,7 +323,7 @@ public class CityPlanTemplateBuilder {
                     hubDepart.setLongitude(departureLeg.getFromHubLng());
                 }
                 items.add(hubDepart);
-            } else {
+            } else if (!transitStop) {
                 // Dynamically timestamp return-to-hotel right after the last scheduled activity
                 int returnStartMin = 20 * 60 + 30;
                 int returnDurationMin = 20;
@@ -351,6 +391,9 @@ public class CityPlanTemplateBuilder {
     }
 
     public List<HotelZone> buildHotelZones(CityStop stop, List<KbCityGuideEntry> kbEntries, Long versionId, TransportLeg arrivalLeg) {
+        if (stop.getStayNights() == null || stop.getStayNights() <= 0) {
+            return List.of();
+        }
         List<KbCityGuideEntry> kbZones = kbEntries.stream()
                 .filter(e -> "HOTEL_ZONE".equals(e.getCategory()))
                 .toList();
@@ -373,6 +416,20 @@ public class CityPlanTemplateBuilder {
                 zone(stop, versionId, anchor.name(), "综合景点重心与交通枢纽的最优固定住宿片区", anchor.priceRange(), anchor.transitSummary(), true),
                 zone(stop, versionId, stop.getDisplayName() + "核心商圈", "夜生活与餐饮集中，逛吃便利", "参考价待查询", "地铁/公交直达", false)
         );
+    }
+
+    private HotelAnchor resolveTransitHubAnchor(CityStop stop, TransportLeg arrivalLeg, TransportLeg departureLeg) {
+        double baseLat = stop.getLatitude() != null ? stop.getLatitude() : 34.3416;
+        double baseLng = stop.getLongitude() != null ? stop.getLongitude() : 108.9398;
+        if (arrivalLeg != null && arrivalLeg.getToHubLat() != null && arrivalLeg.getToHubLng() != null) {
+            String name = arrivalLeg.getToStation() != null ? arrivalLeg.getToStation() : stop.getDisplayName() + "交通枢纽";
+            return new HotelAnchor(name, arrivalLeg.getToHubLat(), arrivalLeg.getToHubLng(), "站内寄存行李", "不过夜");
+        }
+        if (departureLeg != null && departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null) {
+            String name = departureLeg.getFromStation() != null ? departureLeg.getFromStation() : stop.getDisplayName() + "交通枢纽";
+            return new HotelAnchor(name, departureLeg.getFromHubLat(), departureLeg.getFromHubLng(), "站内寄存行李", "不过夜");
+        }
+        return new HotelAnchor(stop.getDisplayName() + "市区", baseLat, baseLng, "不过夜经停", "不过夜");
     }
 
     /**

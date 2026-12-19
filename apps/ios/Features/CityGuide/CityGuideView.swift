@@ -231,7 +231,9 @@ public struct CityGuideView: View {
         .sheet(isPresented: $showAddSheet) {
             AddPlanItemSheet(
                 cityName: viewModel.stop.parentCityName ?? viewModel.stop.primaryTitle,
-                apiClient: appState.apiClient
+                apiClient: appState.apiClient,
+                existingDayTitles: viewModel.currentDayExistingSpotTitles,
+                otherDayTitleMap: viewModel.otherDaysExistingSpotMap
             ) { title, type, startsAt, durationMin, notes, lat, lng in
                 Task {
                     await viewModel.addItem(
@@ -779,6 +781,8 @@ private struct AddPlanItemSheet: View {
     @Environment(\.dismiss) private var dismiss
     let cityName: String
     let apiClient: APIClient
+    let existingDayTitles: Set<String>
+    let otherDayTitleMap: [String: Int]
     let onSave: (String, String, String, Int, String?, Double?, Double?) -> Void
 
     @State private var searchQuery: String = ""
@@ -796,6 +800,11 @@ private struct AddPlanItemSheet: View {
     @State private var notes: String = ""
     @State private var selectedLat: Double?
     @State private var selectedLng: Double?
+
+    private var isTitleDuplicate: Bool {
+        let norm = CityGuideViewModel.normalizeSpotTitle(title)
+        return !norm.isEmpty && existingDayTitles.contains(norm)
+    }
 
     private var displayedCandidates: [AddPlanCandidate] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -820,11 +829,11 @@ private struct AddPlanItemSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("添加") {
                         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
+                        guard !trimmed.isEmpty, !isTitleDuplicate else { return }
                         onSave(trimmed, type, startsAt, durationMin, notes.isEmpty ? nil : notes, selectedLat, selectedLng)
                         dismiss()
                     }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isTitleDuplicate)
                 }
             }
             .task {
@@ -902,6 +911,9 @@ private struct AddPlanItemSheet: View {
 
     @ViewBuilder
     private func candidateRow(_ candidate: AddPlanCandidate) -> some View {
+        let normName = CityGuideViewModel.normalizeSpotTitle(candidate.name)
+        let alreadyInDay = existingDayTitles.contains(normName)
+        let otherDayIndex = otherDayTitleMap[normName]
         let isSelected = selectedCandidateId == candidate.id
         let scene = TravelIllustrationScene.resolveForPlanItem(
             type: candidate.category,
@@ -911,20 +923,38 @@ private struct AddPlanItemSheet: View {
         let remoteURL = candidate.imageUrl.flatMap { apiClient.absoluteMediaURL($0) }
 
         Button {
+            guard !alreadyInDay else { return }
             applyCandidate(candidate)
         } label: {
             HStack(spacing: 10) {
                 TravelIllustrationView(scene: scene, remoteURL: remoteURL)
                     .frame(width: 52, height: 44)
                     .clipShape(RoundedRectangle(cornerRadius: AppRadius.sm, style: .continuous))
+                    .opacity(alreadyInDay ? 0.55 : 1.0)
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(candidate.name)
                             .font(AppFont.labelLg)
-                            .foregroundStyle(AppColor.textPrimary)
+                            .foregroundStyle(alreadyInDay ? AppColor.textTertiary : AppColor.textPrimary)
                             .lineLimit(1)
-                        if !candidate.sourceTag.isEmpty {
+                        if alreadyInDay {
+                            Text("已添加")
+                                .font(AppFont.micro)
+                                .foregroundStyle(AppColor.textSecondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(AppColor.borderSubtle.opacity(0.7))
+                                .clipShape(Capsule())
+                        } else if let dIdx = otherDayIndex {
+                            Text("第\(dIdx)天")
+                                .font(AppFont.micro)
+                                .foregroundStyle(AppColor.orange)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(AppColor.orangeContainer)
+                                .clipShape(Capsule())
+                        } else if !candidate.sourceTag.isEmpty {
                             Text(candidate.sourceTag)
                                 .font(AppFont.micro)
                                 .foregroundStyle(AppColor.onPrimaryContainer)
@@ -942,28 +972,40 @@ private struct AddPlanItemSheet: View {
                     }
                 }
                 Spacer(minLength: 4)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
+                Image(systemName: alreadyInDay ? "checkmark.circle.fill" : (isSelected ? "checkmark.circle.fill" : "plus.circle"))
                     .font(.system(size: 18))
-                    .foregroundStyle(isSelected ? AppColor.primary : AppColor.textTertiary)
+                    .foregroundStyle(alreadyInDay ? AppColor.textTertiary : (isSelected ? AppColor.primary : AppColor.textTertiary))
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(alreadyInDay)
     }
 
     @ViewBuilder
     private var detailsSection: some View {
         Section("行程项信息") {
-            TextField("地点名称", text: $title)
-                .onChange(of: title) { _, newValue in
-                    if let id = selectedCandidateId,
-                       let match = displayedCandidates.first(where: { $0.id == id }),
-                       match.name != newValue {
-                        selectedCandidateId = nil
-                        selectedLat = nil
-                        selectedLng = nil
+            HStack(spacing: 8) {
+                TextField("地点名称", text: $title)
+                    .onChange(of: title) { _, newValue in
+                        if let id = selectedCandidateId,
+                           let match = displayedCandidates.first(where: { $0.id == id }),
+                           match.name != newValue {
+                            selectedCandidateId = nil
+                            selectedLat = nil
+                            selectedLng = nil
+                        }
                     }
+                if isTitleDuplicate {
+                    Text("已添加")
+                        .font(AppFont.micro)
+                        .foregroundStyle(AppColor.error)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(AppColor.error.opacity(0.12))
+                        .clipShape(Capsule())
                 }
+            }
             Picker("类型", selection: $type) {
                 Text("景点").tag("SPOT")
                 Text("餐饮").tag("FOOD")

@@ -171,6 +171,33 @@ public final class CityGuideViewModel {
         }
     }
 
+    public static func normalizeSpotTitle(_ raw: String) -> String {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "（", with: "(")
+            .replacingOccurrences(of: "）", with: ")")
+            .components(separatedBy: .whitespacesAndNewlines)
+            .joined()
+            .lowercased()
+    }
+
+    public var currentDayExistingSpotTitles: Set<String> {
+        guard let day = currentDay else { return [] }
+        return Set(day.items
+            .filter { $0.type.uppercased() != "HOTEL" && ($0.poiType?.uppercased() != "ANCHOR") }
+            .map { Self.normalizeSpotTitle($0.title) })
+    }
+
+    public var otherDaysExistingSpotMap: [String: Int] {
+        guard let days = guide?.days else { return [:] }
+        var map: [String: Int] = [:]
+        for (idx, d) in days.enumerated() where idx != selectedDayIndex {
+            for item in d.items where item.type.uppercased() != "HOTEL" && (item.poiType?.uppercased() != "ANCHOR") {
+                map[Self.normalizeSpotTitle(item.title)] = d.dayIndex
+            }
+        }
+        return map
+    }
+
     public func addItem(
         title: String,
         type: String,
@@ -183,6 +210,10 @@ public final class CityGuideViewModel {
     ) async {
         guard var current = guide, selectedDayIndex < current.days.count else { return }
         let day = current.days[selectedDayIndex]
+        if currentDayExistingSpotTitles.contains(Self.normalizeSpotTitle(title)) {
+            errorMessage = "当日行程已包含该地点"
+            return
+        }
         errorMessage = nil
 
         if !appState.useOfflineDemoMode {
