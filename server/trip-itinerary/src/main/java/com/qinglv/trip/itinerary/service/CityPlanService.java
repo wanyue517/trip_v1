@@ -34,11 +34,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -68,6 +71,7 @@ public class CityPlanService {
     @Transactional
     public CityGuideVO generateCityGuide(Long ownerId, Long tripId, String nodeKey, String pace) {
         TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
+        Map<Integer, List<PlanItem>> pinnedByDayIndex = collectLockedItemsByDayIndex(ctx.version.getId(), ctx.stop.getNodeKey());
         clearExistingCityPlan(ctx.version.getId(), ctx.stop.getNodeKey());
 
         List<String> highlights = parseHighlights(ctx.stop.getHighlightsJson());
@@ -103,7 +107,8 @@ public class CityPlanService {
         List<CityPlanTemplateBuilder.DayDraft> drafts;
         List<HotelZone> zones;
         if (!groundedEntries.isEmpty()) {
-            drafts = templateBuilder.buildDays(ctx.stop, highlights, groundedEntries, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
+            drafts = templateBuilder.buildDays(ctx.stop, highlights, groundedEntries, ctx.version.getId(), arrival,
+                    normalizedPace, arrivalLeg, departureLeg, Set.of(), pinnedByDayIndex);
             zones = templateBuilder.buildHotelZones(ctx.stop, groundedEntries, ctx.version.getId(), arrivalLeg);
         } else {
             Optional<CityPlanLlmBuilder.GeneratedPlan> llmPlan =
@@ -114,7 +119,8 @@ public class CityPlanService {
                         ? templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg)
                         : llmPlan.get().zones();
             } else {
-                drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival, normalizedPace, arrivalLeg, departureLeg);
+                drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival,
+                        normalizedPace, arrivalLeg, departureLeg, Set.of(), pinnedByDayIndex);
                 zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg);
             }
         }
@@ -139,19 +145,30 @@ public class CityPlanService {
                 .eq(CityStop::getTripVersionId, ver.getId())
                 .eq(CityStop::getNodeKey, day.getNodeKey()));
 
+        // Cross-day deduplication: if user adds a spot that already exists unlocked on another day of the same city,
+        // migrate it out of the other day so the city itinerary never contains duplicate stops.
+        removeDuplicateFromOtherDays(ver.getId(), day.getNodeKey(), day.getId(), request.getTitle());
+
         List<PlanItem> existing = listDayItems(day.getId());
-        int nextSeq = existing.isEmpty() ? 1 : existing.get(existing.size() - 1).getSeq() + 1;
+        String startsAt = request.getStartsAt() != null && !request.getStartsAt().isBlank()
+                ? request.getStartsAt().trim() : "15:00";
+
+        // Always keep user-added items strictly INSIDE day boundary anchors:
+        // after leading hub/hotel anchors ("抵达 ...", "入住 ...", "出发 ..."),
+        // and BEFORE trailing hub/hotel anchors ("前往 ...", "返回 ...").
+        int firstEditableIdx = findLeadingAnchorEndIndex(existing);
+        int trailingAnchorStartIdx = findTrailingAnchorStartIndex(existing, firstEditableIdx);
+        int insertIdx = resolveChronologicalInsertIndex(existing, firstEditableIdx, trailingAnchorStartIdx, startsAt);
 
         PlanItem item = new PlanItem();
         item.setId(IdGenerator.nextId());
         item.setDayPlanId(day.getId());
         item.setItemKey("it_" + item.getId());
-        item.setSeq(nextSeq);
+        item.setSeq(insertIdx + 1);
         item.setType(normalizeType(request.getType()));
         item.setTitle(request.getTitle().trim());
         item.setPlaceRef(stop != null ? stop.getDisplayName() : null);
-        item.setStartsAt(request.getStartsAt() != null && !request.getStartsAt().isBlank()
-                ? request.getStartsAt().trim() : "15:00");
+        item.setStartsAt(startsAt);
         item.setEndsAt(request.getEndsAt());
         item.setDurationMin(request.getDurationMin() != null && request.getDurationMin() > 0
                 ? request.getDurationMin() : 90);
@@ -164,7 +181,18 @@ public class CityPlanService {
                 : (stop != null ? stop.getLongitude() : null));
         item.setLocked(false);
         item.setOptionalItem(false);
+
+        List<PlanItem> updatedOrder = new ArrayList<>(existing);
+        updatedOrder.add(insertIdx, item);
         planItemMapper.insert(item);
+        for (int i = 0; i < updatedOrder.size(); i++) {
+            PlanItem cur = updatedOrder.get(i);
+            int targetSeq = i + 1;
+            if (!Integer.valueOf(targetSeq).equals(cur.getSeq())) {
+                cur.setSeq(targetSeq);
+                planItemMapper.updateById(cur);
+            }
+        }
         return convert.toItemVO(item);
     }
 
@@ -211,14 +239,22 @@ public class CityPlanService {
             oldIndex.put(String.valueOf(existing.get(i).getId()), i);
         }
 
+        int leadingEnd = findLeadingAnchorEndIndex(existing);
+        int trailingStart = findTrailingAnchorStartIndex(existing, leadingEnd);
         for (int i = 0; i < request.getItemIds().size(); i++) {
             String idStr = request.getItemIds().get(i);
             PlanItem it = byId.get(idStr);
             if (it == null) {
                 throw new BizException(ErrorCode.BAD_REQUEST, "包含不属于当日的行程项：" + idStr);
             }
-            if (Boolean.TRUE.equals(it.getLocked()) && !Integer.valueOf(i).equals(oldIndex.get(idStr))) {
+            Integer prevIdx = oldIndex.get(idStr);
+            if (Boolean.TRUE.equals(it.getLocked()) && !Integer.valueOf(i).equals(prevIdx)) {
                 throw new BizException(ErrorCode.BOOKING_LOCKED, "已锁定行程项不可移动顺序：" + it.getTitle());
+            }
+            boolean wasLeading = prevIdx != null && prevIdx < leadingEnd;
+            boolean wasTrailing = prevIdx != null && prevIdx >= trailingStart;
+            if ((wasLeading || wasTrailing) && !Integer.valueOf(i).equals(prevIdx)) {
+                throw new BizException(ErrorCode.BAD_REQUEST, "枢纽站与酒店起止节点不可调换顺序");
             }
         }
 
@@ -228,6 +264,63 @@ public class CityPlanService {
             planItemMapper.updateById(it);
         }
         return convert.toDayVO(day, listDayItems(day.getId()));
+    }
+
+    private boolean isLeadingBoundaryAnchor(PlanItem item) {
+        if (item == null || item.getTitle() == null) return false;
+        String title = item.getTitle().trim();
+        if ("ANCHOR".equalsIgnoreCase(item.getPoiType()) && title.startsWith("抵达")) {
+            return true;
+        }
+        return "HOTEL".equalsIgnoreCase(item.getType())
+                && (title.startsWith("入住") || title.startsWith("出发") || title.startsWith("退房出发"));
+    }
+
+    private boolean isTrailingBoundaryAnchor(PlanItem item) {
+        if (item == null || item.getTitle() == null) return false;
+        String title = item.getTitle().trim();
+        if ("ANCHOR".equalsIgnoreCase(item.getPoiType()) && title.startsWith("前往")) {
+            return true;
+        }
+        return "HOTEL".equalsIgnoreCase(item.getType()) && title.startsWith("返回");
+    }
+
+    private int findLeadingAnchorEndIndex(List<PlanItem> existing) {
+        int idx = 0;
+        while (idx < existing.size() && isLeadingBoundaryAnchor(existing.get(idx))) {
+            idx++;
+        }
+        return idx;
+    }
+
+    private int findTrailingAnchorStartIndex(List<PlanItem> existing, int minIndex) {
+        int idx = existing.size();
+        while (idx > minIndex && isTrailingBoundaryAnchor(existing.get(idx - 1))) {
+            idx--;
+        }
+        return idx;
+    }
+
+    private int resolveChronologicalInsertIndex(List<PlanItem> existing, int firstEditableIdx,
+                                                int trailingAnchorStartIdx, String newStartsAt) {
+        int newMin = parseClockOrDefault(newStartsAt, 15 * 60);
+        for (int i = firstEditableIdx; i < trailingAnchorStartIdx; i++) {
+            int curMin = parseClockOrDefault(existing.get(i).getStartsAt(), 23 * 60 + 59);
+            if (newMin < curMin) {
+                return i;
+            }
+        }
+        return trailingAnchorStartIdx;
+    }
+
+    private int parseClockOrDefault(String clock, int fallback) {
+        if (clock == null || !clock.contains(":")) return fallback;
+        try {
+            String[] p = clock.trim().split(":");
+            return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]);
+        } catch (Exception ex) {
+            return fallback;
+        }
     }
 
     private CityGuideVO hydrateGuide(Long tripId, Long versionId, CityStop stop) {
@@ -317,11 +410,20 @@ public class CityPlanService {
             throw new BizException(ErrorCode.BAD_REQUEST, "已是该城市最后一天，无法顺延");
         }
         List<PlanItem> nextItems = listDayItems(nextDay.getId());
-        int insertSeq = Math.max(2, nextItems.size());
+        int firstEditableIdx = findLeadingAnchorEndIndex(nextItems);
+        int trailingStartIdx = findTrailingAnchorStartIndex(nextItems, firstEditableIdx);
+        String targetStart = "10:30";
+        int insertIdx = resolveChronologicalInsertIndex(nextItems, firstEditableIdx, trailingStartIdx, targetStart);
+
         item.setDayPlanId(nextDay.getId());
-        item.setSeq(insertSeq);
-        item.setStartsAt("10:30");
-        planItemMapper.updateById(item);
+        item.setStartsAt(targetStart);
+        List<PlanItem> updatedNext = new ArrayList<>(nextItems);
+        updatedNext.add(insertIdx, item);
+        for (int i = 0; i < updatedNext.size(); i++) {
+            PlanItem cur = updatedNext.get(i);
+            cur.setSeq(i + 1);
+            planItemMapper.updateById(cur);
+        }
 
         // Re-sequence source day
         List<PlanItem> remaining = listDayItems(currentDay.getId());
@@ -351,6 +453,63 @@ public class CityPlanService {
         if (actualPrice != null) leg.setActualPrice(actualPrice);
         if (departureTime != null) leg.setDepartureTime(departureTime.trim());
         transportLegMapper.updateById(leg);
+    }
+
+    private Map<Integer, List<PlanItem>> collectLockedItemsByDayIndex(Long versionId, String nodeKey) {
+        List<DayPlan> oldDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, versionId)
+                .eq(DayPlan::getNodeKey, nodeKey)
+                .orderByAsc(DayPlan::getDayIndex));
+        if (oldDays.isEmpty()) {
+            return Map.of();
+        }
+        Map<Integer, List<PlanItem>> result = new HashMap<>();
+        for (DayPlan d : oldDays) {
+            List<PlanItem> lockedItems = listDayItems(d.getId()).stream()
+                    .filter(it -> Boolean.TRUE.equals(it.getLocked()))
+                    .filter(it -> !"HOTEL".equalsIgnoreCase(it.getType()))
+                    .filter(it -> !"ANCHOR".equalsIgnoreCase(it.getPoiType()))
+                    .toList();
+            if (!lockedItems.isEmpty()) {
+                result.put(d.getDayIndex(), new ArrayList<>(lockedItems));
+            }
+        }
+        return result;
+    }
+
+    private void removeDuplicateFromOtherDays(Long versionId, String nodeKey, Long targetDayId, String rawTitle) {
+        if (rawTitle == null || rawTitle.isBlank()) {
+            return;
+        }
+        String normTitle = rawTitle.trim().toLowerCase(Locale.ROOT);
+        List<DayPlan> cityDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, versionId)
+                .eq(DayPlan::getNodeKey, nodeKey));
+        for (DayPlan otherDay : cityDays) {
+            if (otherDay.getId().equals(targetDayId)) {
+                continue;
+            }
+            List<PlanItem> otherItems = listDayItems(otherDay.getId());
+            boolean removed = false;
+            for (PlanItem it : otherItems) {
+                if (Boolean.TRUE.equals(it.getLocked())) continue;
+                if ("HOTEL".equalsIgnoreCase(it.getType()) || "ANCHOR".equalsIgnoreCase(it.getPoiType())) continue;
+                if (it.getTitle() != null && it.getTitle().trim().toLowerCase(Locale.ROOT).equals(normTitle)) {
+                    planItemMapper.deleteById(it.getId());
+                    removed = true;
+                }
+            }
+            if (removed) {
+                List<PlanItem> remaining = listDayItems(otherDay.getId());
+                for (int i = 0; i < remaining.size(); i++) {
+                    PlanItem it = remaining.get(i);
+                    if (!Integer.valueOf(i + 1).equals(it.getSeq())) {
+                        it.setSeq(i + 1);
+                        planItemMapper.updateById(it);
+                    }
+                }
+            }
+        }
     }
 
     private void clearExistingCityPlan(Long versionId, String nodeKey) {

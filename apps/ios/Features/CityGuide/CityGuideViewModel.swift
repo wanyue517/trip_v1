@@ -198,10 +198,21 @@ public final class CityGuideViewModel {
                     latitude: latitude,
                     longitude: longitude
                 )
-                current.days[selectedDayIndex].items.append(created)
-                guide = current
-                Self.guideCache[cacheKey] = current
-                OfflineTripStore.shared.saveCityGuide(current)
+                // Re-fetch guide so client matches exact boundary-safe server ordering (always between hub/hotel anchors)
+                if let refreshed = try? await appState.apiClient.getCityGuide(tripId: trip.tripId, nodeKey: stop.nodeKey) {
+                    guide = refreshed
+                    Self.guideCache[cacheKey] = refreshed
+                    OfflineTripStore.shared.saveCityGuide(refreshed)
+                } else {
+                    let insertIdx = min(max(0, created.seq - 1), current.days[selectedDayIndex].items.count)
+                    current.days[selectedDayIndex].items.insert(created, at: insertIdx)
+                    for i in current.days[selectedDayIndex].items.indices {
+                        current.days[selectedDayIndex].items[i].seq = i + 1
+                    }
+                    guide = current
+                    Self.guideCache[cacheKey] = current
+                    OfflineTripStore.shared.saveCityGuide(current)
+                }
                 return
             } catch {
                 errorMessage = error.localizedDescription
