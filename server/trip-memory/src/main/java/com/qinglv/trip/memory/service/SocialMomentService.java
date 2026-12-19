@@ -1,8 +1,10 @@
 package com.qinglv.trip.memory.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.qinglv.trip.common.error.BizException;
 import com.qinglv.trip.common.error.ErrorCode;
 import com.qinglv.trip.common.util.IdGenerator;
+import com.qinglv.trip.common.util.JsonCodec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +34,7 @@ public class SocialMomentService {
     private static final Set<String> VALID_REASONS = Set.of("SPAM_AD", "INAPPROPRIATE", "FAKE_INFO", "HARASSMENT", "OTHER");
 
     private final JdbcTemplate jdbcTemplate;
+    private final JsonCodec jsonCodec;
 
     @Transactional
     public Map<String, Object> createPost(Long authorId, String authorName, Map<String, Object> body) {
@@ -408,6 +411,59 @@ public class SocialMomentService {
         jdbcTemplate.update(
                 "UPDATE social_report SET status = ?, review_note = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?",
                 nextReportStatus, emptyToNull(reviewNote), reportId);
+    }
+
+    @Transactional
+    public Map<String, Object> adminPromotePostImage(Long postId, String target) {
+        List<Map<String, Object>> posts = jdbcTemplate.queryForList("SELECT * FROM social_post WHERE id = ? LIMIT 1", postId);
+        if (posts.isEmpty()) throw new BizException(ErrorCode.NOT_FOUND, "动态不存在");
+        Map<String, Object> post = posts.get(0);
+
+        List<Map<String, Object>> medias = jdbcTemplate.queryForList(
+                "SELECT media_url, cover_url, media_type FROM social_post_media WHERE post_id = ? ORDER BY sort_order ASC LIMIT 1", postId);
+        String imgUrl = null;
+        if (!medias.isEmpty()) {
+            Map<String, Object> m = medias.get(0);
+            imgUrl = "VIDEO".equals(m.get("media_type")) ? str(m.get("cover_url")) : str(m.get("media_url"));
+        }
+        if (imgUrl == null || imgUrl.isBlank()) imgUrl = str(post.get("cover_url"));
+        if (imgUrl.isBlank()) throw new BizException(ErrorCode.BAD_REQUEST, "该动态没有可用图片");
+
+        String cityName = str(post.get("city_name"));
+        String poiTitle = str(post.get("poi_title_snapshot"));
+        Long cityId = post.get("city_id") instanceof Number n ? n.longValue() : null;
+
+        if ("POI".equalsIgnoreCase(target) && !poiTitle.isBlank()) {
+            int updated = jdbcTemplate.update(
+                    "UPDATE kb_city_guide_entry SET image_url = ?, updated_at = CURRENT_TIMESTAMP WHERE title = ? AND (city_name = ? OR ? = '')",
+                    imgUrl, poiTitle, cityName, cityName);
+            if (updated == 0) {
+                throw new BizException(ErrorCode.NOT_FOUND, "未在景点库找到匹配景点：" + poiTitle);
+            }
+            return Map.of("promotedTo", "POI", "targetName", poiTitle, "imageUrl", imgUrl);
+        }
+
+        if (cityId == null && !cityName.isBlank()) {
+            List<Map<String, Object>> cs = jdbcTemplate.queryForList("SELECT id FROM kb_city_profile WHERE city_name = ? LIMIT 1", cityName);
+            if (!cs.isEmpty()) cityId = ((Number) cs.get(0).get("id")).longValue();
+        }
+        if (cityId == null) throw new BizException(ErrorCode.BAD_REQUEST, "该动态未关联城市");
+
+        List<Map<String, Object>> cs = jdbcTemplate.queryForList(
+                "SELECT city_name, cover_image_url, gallery_images_json FROM kb_city_profile WHERE id = ? LIMIT 1", cityId);
+        if (cs.isEmpty()) throw new BizException(ErrorCode.NOT_FOUND, "城市不存在");
+        Map<String, Object> c = cs.get(0);
+        List<String> gallery = new ArrayList<>();
+        String existingJson = str(c.get("gallery_images_json"));
+        if (!existingJson.isBlank()) {
+            try { gallery.addAll(jsonCodec.fromJson(existingJson, new TypeReference<>() {})); } catch (Exception ignored) {}
+        }
+        if (!gallery.contains(imgUrl)) gallery.add(0, imgUrl);
+        String newCover = str(c.get("cover_image_url")).isBlank() ? imgUrl : str(c.get("cover_image_url"));
+        jdbcTemplate.update(
+                "UPDATE kb_city_profile SET cover_image_url = ?, gallery_images_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                newCover, jsonCodec.toJson(gallery), cityId);
+        return Map.of("promotedTo", "CITY", "targetName", str(c.get("city_name")), "imageUrl", imgUrl, "galleryCount", gallery.size());
     }
 
     private List<Map<String, Object>> enrichPosts(List<Map<String, Object>> rows, Long viewerId) {

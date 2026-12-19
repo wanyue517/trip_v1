@@ -25,6 +25,8 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 trip:
+  media:
+    storage-dir: ${MEDIA_STORAGE_DIR:./data/media}
   auth:
     jwt-secret: ${JWT_SIGNING_KEY:qinglv-trip-local-dev-jwt-secret-key-2026-please-override}
     access-ttl-seconds: 7200

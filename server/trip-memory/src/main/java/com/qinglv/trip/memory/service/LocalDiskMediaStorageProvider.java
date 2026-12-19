@@ -1,5 +1,6 @@
 package com.qinglv.trip.memory.service;
 
+import com.qinglv.trip.common.storage.MediaArchiveGateway;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -11,9 +12,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class LocalDiskMediaStorageProvider implements MediaStorageProvider {
+public class LocalDiskMediaStorageProvider implements MediaStorageProvider, MediaArchiveGateway {
 
-    @Value("${trip.media.storage-dir:${java.io.tmpdir}/qinglv-trip-media}")
+    @Value("${trip.media.storage-dir:./data/media}")
     private String storageDir;
 
     /**
@@ -41,5 +42,10 @@ public class LocalDiskMediaStorageProvider implements MediaStorageProvider {
             return Optional.empty();
         }
         return Optional.of(Files.readAllBytes(file));
+    }
+
+    @Override
+    public String archiveImageBytes(byte[] bytes, String ext) throws IOException {
+        return store(bytes, ext).url();
     }
 }

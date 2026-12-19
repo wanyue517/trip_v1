@@ -2,11 +2,13 @@ package com.qinglv.trip.planning.automation.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qinglv.trip.common.storage.MediaArchiveGateway;
 import com.qinglv.trip.infrastructure.config.InfrastructureProperties;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.service.CityMasterService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -53,6 +55,7 @@ public class AmapPoiAuditService {
     private final ChangeProposalReviewService reviewService;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<MediaArchiveGateway> mediaArchiveProvider;
 
     private final AtomicInteger cityRotationCursor = new AtomicInteger(0);
     private final AtomicInteger diningRotationCursor = new AtomicInteger(0);
@@ -195,11 +198,14 @@ public class AmapPoiAuditService {
         int limit = Math.max(1, Math.min(batchSize, 100));
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT id, city_id, city_name, title, address, contact_phone, amap_poi_id,
-                       external_rating, open_hours_status, ticket_info, status
+                       external_rating, open_hours_status, ticket_info, image_url, status
                 FROM kb_city_guide_entry
                 WHERE enabled = 1
                   AND (is_route_anchor = 1 OR scenic_level IN ('5A', '4A') OR base_score >= 82)
-                ORDER BY (last_verified_at IS NOT NULL) ASC, last_verified_at ASC, base_score DESC
+                ORDER BY CASE WHEN (image_url IS NULL OR image_url = '') THEN 0 ELSE 1 END,
+                         CASE WHEN scenic_level = '5A' THEN 0 ELSE 1 END,
+                         (last_verified_at IS NOT NULL) ASC,
+                         base_score DESC
                 LIMIT ?
                 """, limit);
 
@@ -266,6 +272,13 @@ public class AmapPoiAuditService {
             if (remote.rating() != null) {
                 jdbcTemplate.update("UPDATE kb_city_guide_entry SET external_rating = ? WHERE id = ?", remote.rating(), poiId);
                 filledObj = true;
+            }
+            if (str(row.get("image_url")).isBlank() && remote.photoUrl() != null && !remote.photoUrl().isBlank()) {
+                String archived = downloadAndArchivePhoto(remote.photoUrl());
+                if (archived != null) {
+                    jdbcTemplate.update("UPDATE kb_city_guide_entry SET image_url = ? WHERE id = ?", archived, poiId);
+                    filledObj = true;
+                }
             }
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET last_verified_at = CURRENT_TIMESTAMP WHERE id = ?", poiId);
             if (filledObj) autoEnriched++;
@@ -393,7 +406,8 @@ public class AmapPoiAuditService {
             double lat,
             double lng,
             Double rating,
-            String cost
+            String cost,
+            String photoUrl
     ) {}
 
     private List<AmapPoiRecord> queryAmapCityTopScenics(String cityName, int offset) {
@@ -460,6 +474,11 @@ public class AmapPoiAuditService {
                 String cost = biz.path("cost").isTextual() ? biz.path("cost").asText("").trim() : "";
                 String addr = n.path("address").isTextual() ? n.path("address").asText("").trim() : "";
                 String tel = n.path("tel").isTextual() ? n.path("tel").asText("").trim() : "";
+                String photoUrl = "";
+                JsonNode photos = n.path("photos");
+                if (photos.isArray() && !photos.isEmpty()) {
+                    photoUrl = photos.get(0).path("url").asText("").trim();
+                }
                 out.add(new AmapPoiRecord(
                         n.path("id").asText("").trim(),
                         n.path("name").asText("").trim(),
@@ -470,7 +489,8 @@ public class AmapPoiAuditService {
                         lat,
                         lng,
                         rating,
-                        cost
+                        cost,
+                        photoUrl
                 ));
             }
             return out;
@@ -517,6 +537,10 @@ public class AmapPoiAuditService {
         m.put("longitude", r.lng());
         m.put("amapPoiId", r.id());
         if (r.rating() != null) m.put("externalRating", r.rating());
+        if (r.photoUrl() != null && !r.photoUrl().isBlank()) {
+            String archived = downloadAndArchivePhoto(r.photoUrl());
+            if (archived != null) m.put("imageUrl", archived);
+        }
         m.put("ticketInfo", r.cost() != null && !r.cost().isBlank() ? ("参考约¥" + r.cost()) : "以景区官方公告为准");
         m.put("openHoursStatus", "常规开放（以官方公告为准）");
         m.put("summary", nonBlank(r.type(), "热门景区") + (r.address() != null && !r.address().isBlank() ? ("，位于" + r.address()) : ""));
@@ -551,6 +575,28 @@ public class AmapPoiAuditService {
     private String str(Object o) { return o == null ? "" : String.valueOf(o).trim(); }
     private String nonBlank(String s, String def) { return (s == null || s.isBlank()) ? def : s; }
     private String truncate(String s, int max) { return (s == null || s.length() <= max) ? s : s.substring(0, max); }
+
+    private String downloadAndArchivePhoto(String remoteUrl) {
+        MediaArchiveGateway gateway = mediaArchiveProvider.getIfAvailable();
+        if (gateway == null || remoteUrl == null || remoteUrl.isBlank()) return null;
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(remoteUrl.trim()))
+                    .timeout(Duration.ofSeconds(8))
+                    .header("User-Agent", "Mozilla/5.0 QingLvTrip/1.0")
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) return null;
+            byte[] bytes = resp.body();
+            if (bytes == null || bytes.length < 2048 || bytes.length > 6 * 1024 * 1024) return null;
+            String ct = resp.headers().firstValue("Content-Type").orElse("image/jpeg").toLowerCase();
+            String ext = ct.contains("png") ? "png" : (ct.contains("webp") ? "webp" : "jpg");
+            return gateway.archiveImageBytes(bytes, ext);
+        } catch (Exception ex) {
+            log.debug("Failed to re-host Amap photo {}: {}", remoteUrl, ex.getMessage());
+            return null;
+        }
+    }
 
     private double haversineKm(double lat1, double lng1, double lat2, double lng2) {
         double dLat = Math.toRadians(lat2 - lat1);

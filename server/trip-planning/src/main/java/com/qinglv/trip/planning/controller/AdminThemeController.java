@@ -44,6 +44,7 @@ public class AdminThemeController {
         t.setPriority(req.getPriority());
         t.setIllustrationUrl(req.getIllustrationUrl());
         t.setCoverImageUrl(req.getCoverImageUrl());
+        t.setGalleryImagesJson(req.getGalleryImagesJson());
         t.setAccentColor(req.getAccentColor());
         t.setEnabled(req.getEnabled());
         return R.ok(themeResolverService.saveTheme(t, req.getCityIds()));
@@ -68,6 +69,7 @@ public class AdminThemeController {
         private Integer priority;
         private String illustrationUrl;
         private String coverImageUrl;
+        private String galleryImagesJson;
         private String accentColor;
         private Boolean enabled;
         private List<Long> cityIds;

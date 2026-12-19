@@ -139,6 +139,22 @@ async function updatePostStatus(row: SocialPostItem, status: 'PUBLISHED' | 'HIDD
 }
 
 watch(activeTab, load)
+async function promoteImage(post: SocialPostItem, target: 'POI' | 'CITY') {
+  try {
+    const res = await api<{ promotedTo: string; targetName: string }>(
+      `/api/v1/admin/social/posts/${post.id}/promote-image`,
+      { method: 'POST', body: JSON.stringify({ target }) }
+    )
+    message.success(
+      res.promotedTo === 'POI'
+        ? `已设为景点「${res.targetName}」封面图`
+        : `已加入「${res.targetName}」城市图集`
+    )
+  } catch (e: unknown) {
+    message.error(e instanceof Error ? e.message : '操作失败')
+  }
+}
+
 onMounted(() => {
   adminApi.listCities().then((list) => (allCities.value = list)).catch(() => {})
   load()
@@ -302,11 +318,21 @@ onMounted(() => {
           {{ selectedPost.content }}
         </div>
 
-        <div v-if="selectedPost.media.length > 0" class="grid grid-cols-3 gap-2">
-          <div v-for="m in selectedPost.media" :key="m.id" class="overflow-hidden rounded border">
-            <video v-if="m.mediaType === 'VIDEO'" :src="m.mediaUrl" :poster="m.coverUrl || undefined" controls class="h-32 w-full object-cover" />
-            <img v-else :src="m.mediaUrl" class="h-32 w-full object-cover" />
+        <div v-if="selectedPost.media.length > 0" class="space-y-3">
+          <div class="grid grid-cols-3 gap-2">
+            <div v-for="m in selectedPost.media" :key="m.id" class="overflow-hidden rounded border">
+              <video v-if="m.mediaType === 'VIDEO'" :src="m.mediaUrl" :poster="m.coverUrl || undefined" controls class="h-32 w-full object-cover" />
+              <img v-else :src="m.mediaUrl" class="h-32 w-full object-cover" />
+            </div>
           </div>
+          <a-space wrap>
+            <a-button v-if="selectedPost.poiTitle" size="small" type="primary" ghost @click="promoteImage(selectedPost, 'POI')">
+              设为景点「{{ selectedPost.poiTitle }}」封面图
+            </a-button>
+            <a-button v-if="selectedPost.cityName" size="small" @click="promoteImage(selectedPost, 'CITY')">
+              加入「{{ selectedPost.cityName }}」城市图集
+            </a-button>
+          </a-space>
         </div>
       </div>
     </a-drawer>

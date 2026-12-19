@@ -50,4 +50,10 @@ public class AdminSocialController {
         socialMomentService.adminHandleReport(id, action, note);
         return R.ok();
     }
+
+    @PostMapping("/posts/{id}/promote-image")
+    public R<Map<String, Object>> promotePostImage(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+        String target = body != null && body.get("target") != null ? String.valueOf(body.get("target")) : "CITY";
+        return R.ok(socialMomentService.adminPromotePostImage(id, target));
+    }
 }

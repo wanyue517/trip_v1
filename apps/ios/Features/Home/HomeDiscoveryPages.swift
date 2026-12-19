@@ -385,24 +385,68 @@ public struct DestinationDetailView: View {
     }
 
     private var heroCard: some View {
-        ZStack(alignment: .bottomLeading) {
-            if let raw = detail?.coverUrl, !raw.isEmpty {
-                AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
-                    if let img = phase.image {
-                        img.resizable().scaledToFill()
-                    } else {
-                        TravelIllustrationView(scene: .resolve(themeName: comboTitle ?? cityName, routeSummary: cityName))
+        let gallery = (detail?.galleryImages ?? []).filter { !$0.isEmpty }
+        let fallbackSingle = (detail?.coverUrl ?? "").isEmpty ? [] : [detail!.coverUrl!]
+        let slides = gallery.isEmpty ? fallbackSingle : gallery
+
+        return ZStack(alignment: .bottomLeading) {
+            if slides.isEmpty {
+                TravelIllustrationView(scene: .resolve(themeName: comboTitle ?? cityName, routeSummary: cityName))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 210)
+                    .clipped()
+            } else if slides.count == 1 {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 210)
+                    .overlay {
+                        AsyncImage(url: appState.apiClient.absoluteMediaURL(slides[0])) { phase in
+                            if let img = phase.image {
+                                img.resizable().scaledToFill()
+                            } else {
+                                TravelIllustrationView(scene: .resolve(themeName: comboTitle ?? cityName, routeSummary: cityName))
+                            }
+                        }
+                    }
+                    .clipped()
+            } else {
+                TabView {
+                    ForEach(Array(slides.enumerated()), id: \.offset) { idx, raw in
+                        Color.clear
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 210)
+                            .overlay {
+                                AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
+                                    if let img = phase.image {
+                                        img.resizable().scaledToFill()
+                                    } else {
+                                        TravelIllustrationView(scene: .resolve(themeName: comboTitle ?? cityName, routeSummary: cityName))
+                                    }
+                                }
+                            }
+                            .clipped()
+                            .overlay(alignment: .topTrailing) {
+                                Text("\(idx + 1)/\(slides.count)")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(.black.opacity(0.5))
+                                    .clipShape(Capsule())
+                                    .padding(12)
+                            }
                     }
                 }
-            } else {
-                TravelIllustrationView(scene: .resolve(themeName: comboTitle ?? cityName, routeSummary: cityName))
+                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .frame(height: 210)
             }
 
             LinearGradient(
-                colors: [.clear, Color.black.opacity(0.2), Color.black.opacity(0.7)],
+                colors: [.clear, Color.black.opacity(0.15), Color.black.opacity(0.68)],
                 startPoint: .top,
                 endPoint: .bottom
             )
+            .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(detail?.displayTitle ?? comboTitle ?? cityName)
@@ -415,9 +459,10 @@ public struct DestinationDetailView: View {
                 }
             }
             .padding(16)
+            .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 176)
+        .frame(height: 210)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.xxl, style: .continuous))
     }

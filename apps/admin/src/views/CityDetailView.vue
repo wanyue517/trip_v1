@@ -44,6 +44,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import Switch from '@/components/ui/Switch.vue'
 import PoiDetailDrawer, { type AnyPoiRecord } from '@/components/PoiDetailDrawer.vue'
 import WeatherForecastChart from '@/components/WeatherForecastChart.vue'
+import GalleryUploadField from '@/components/GalleryUploadField.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -166,6 +167,8 @@ const editCityOpen = ref(false)
 const editCitySaving = ref(false)
 const cityForm = ref({
   intro: '',
+  coverImageUrl: '',
+  galleryImagesJson: '[]',
   popularScore: 80,
   recommendedDaysMin: 2,
   recommendedDaysMax: 3,
@@ -182,6 +185,8 @@ function openEditCity() {
   const c = data.value.city
   cityForm.value = {
     intro: c.intro || '',
+    coverImageUrl: c.coverImageUrl || '',
+    galleryImagesJson: c.galleryImagesJson || (c.coverImageUrl ? JSON.stringify([c.coverImageUrl]) : '[]'),
     popularScore: c.popularScore ?? 80,
     recommendedDaysMin: c.recommendedDaysMin ?? 2,
     recommendedDaysMax: c.recommendedDaysMax ?? 3,
@@ -199,6 +204,8 @@ async function saveCity() {
     await adminApi.saveCity({
       ...data.value.city,
       intro: cityForm.value.intro,
+      coverImageUrl: cityForm.value.coverImageUrl,
+      galleryImagesJson: cityForm.value.galleryImagesJson,
       popularScore: Number(cityForm.value.popularScore),
       recommendedDaysMin: Number(cityForm.value.recommendedDaysMin),
       recommendedDaysMax: Number(cityForm.value.recommendedDaysMax),
@@ -960,8 +967,15 @@ onMounted(load)
     </Drawer>
 
     <!-- 编辑城市弹窗 -->
-    <Dialog v-model:open="editCityOpen" :title="`编辑城市 · ${data.city.cityName}`" max-width-class="max-w-lg">
+    <Dialog v-model:open="editCityOpen" :title="`编辑城市 · ${data.city.cityName}`" max-width-class="max-w-2xl">
       <div class="space-y-4 text-sm">
+        <div class="space-y-1.5">
+          <label class="text-xs font-medium text-muted-foreground">城市图集（首张自动作为封面）</label>
+          <GalleryUploadField
+            v-model="cityForm.galleryImagesJson"
+            @cover-change="(url) => (cityForm.coverImageUrl = url)"
+          />
+        </div>
         <div class="space-y-1.5">
           <label class="text-xs font-medium text-muted-foreground">城市简介</label>
           <textarea

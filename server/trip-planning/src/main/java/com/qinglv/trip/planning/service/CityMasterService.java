@@ -131,6 +131,7 @@ public class CityMasterService {
             if (city.getRecommendedDaysMin() == null) city.setRecommendedDaysMin(existing.getRecommendedDaysMin());
             if (city.getRecommendedDaysMax() == null) city.setRecommendedDaysMax(existing.getRecommendedDaysMax());
             if (city.getEnabled() == null) city.setEnabled(existing.getEnabled());
+            if (city.getGalleryImagesJson() == null) city.setGalleryImagesJson(existing.getGalleryImagesJson());
             cityProfileMapper.updateById(city);
             return city;
         }

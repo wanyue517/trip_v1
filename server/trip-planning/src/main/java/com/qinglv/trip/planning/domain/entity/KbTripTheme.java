@@ -19,6 +19,7 @@ public class KbTripTheme {
     private Integer priority;
     private String illustrationUrl;
     private String coverImageUrl;
+    private String galleryImagesJson;
     private String accentColor;
     private Boolean enabled;
     private Instant createdAt;

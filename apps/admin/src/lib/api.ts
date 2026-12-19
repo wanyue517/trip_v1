@@ -178,6 +178,7 @@ export interface CityProfileItem {
   recommendedDaysMax: number
   intro?: string
   coverImageUrl?: string
+  galleryImagesJson?: string | null
   enabled: boolean
 }
 
@@ -198,6 +199,7 @@ export interface TripThemeItem {
   priority: number
   illustrationUrl?: string
   coverImageUrl?: string
+  galleryImagesJson?: string | null
   accentColor: string
   enabled: boolean
 }

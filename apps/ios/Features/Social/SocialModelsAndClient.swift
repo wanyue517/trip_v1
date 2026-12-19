@@ -197,6 +197,7 @@ public struct DestinationDetailResponse: Codable, Sendable {
     public let province: String?
     public let intro: String?
     public let coverUrl: String?
+    public let galleryImages: [String]?
     public let distanceKm: Int?
     public let railTimeHint: String?
     public let recommendedDays: String?

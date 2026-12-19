@@ -69,6 +69,7 @@ public class AdminCityController {
         city.setRecommendedDaysMax(req.getRecommendedDaysMax());
         city.setIntro(req.getIntro());
         city.setCoverImageUrl(req.getCoverImageUrl());
+        city.setGalleryImagesJson(req.getGalleryImagesJson());
         city.setEnabled(req.getEnabled());
         return R.ok(cityMasterService.saveOrUpdate(city));
     }
@@ -128,6 +129,7 @@ public class AdminCityController {
         private Integer recommendedDaysMax;
         private String intro;
         private String coverImageUrl;
+        private String galleryImagesJson;
         private Boolean enabled;
     }
 }
