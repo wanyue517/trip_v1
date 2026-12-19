@@ -80,8 +80,7 @@ public struct AppButton: View {
 
     private var shadowColor: Color {
         switch variant {
-        case .primary, .aiGradient: return AppColor.shadowPrimary
-        case .emerald: return AppColor.shadowEmerald
+        case .primary, .emerald, .aiGradient: return AppColor.shadowPrimary
         default: return .clear
         }
     }
@@ -89,10 +88,8 @@ public struct AppButton: View {
     @ViewBuilder
     private var backgroundView: some View {
         switch variant {
-        case .primary:
+        case .primary, .emerald:
             AppColor.primaryGradient
-        case .emerald:
-            AppColor.emeraldGradient
         case .secondary:
             AppColor.primaryContainer
         case .ghost:

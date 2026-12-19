@@ -736,14 +736,36 @@ public struct IntercityMKMapView: UIViewRepresentable {
         mapView.isScrollEnabled = isInteractive
         mapView.isZoomEnabled = isInteractive
 
-        let resolvedList: [(UnifiedMapSegment, IntercityTrajectory)] = segments.compactMap { seg in
+        // Deduplicate same-mode exact reverse ground round-trips (e.g., Xi'an->Chongqing->Xi'an both TRAIN/HSR/DRIVE)
+        // so return leg never turns into a fake dashed flight arc or draws conflicting reverse arrows on top.
+        let filteredSegments: [UnifiedMapSegment] = segments.enumerated().compactMap { idx, seg in
+            let kind = IntercityTrajectoryKind.from(mode: seg.mode)
+            if seg.isReturnArc && kind != .flight && kind != .ferry {
+                if let outbound = segments.first(where: { other in
+                    other.id != seg.id
+                        && IntercityTrajectoryKind.from(mode: other.mode) == kind
+                        && abs(other.start.latitude - seg.end.latitude) < 0.05
+                        && abs(other.start.longitude - seg.end.longitude) < 0.05
+                        && abs(other.end.latitude - seg.start.latitude) < 0.05
+                        && abs(other.end.longitude - seg.start.longitude) < 0.05
+                }) {
+                    _ = outbound
+                    return nil
+                }
+            }
+            return seg
+        }
+
+        let resolvedList: [(UnifiedMapSegment, IntercityTrajectory)] = filteredSegments.compactMap { seg in
             guard isValidCoordinate(seg.start), isValidCoordinate(seg.end) else { return nil }
+            let kind = IntercityTrajectoryKind.from(mode: seg.mode)
+            let useReturnArc = seg.isReturnArc && (kind == .flight || kind == .ferry)
             let traj = trajectories[seg.id] ?? RoutePolylineCache.shared.placeholderIntercityLeg(
                 id: seg.id,
                 from: seg.start,
                 to: seg.end,
                 mode: seg.mode,
-                isReturnArc: seg.isReturnArc
+                isReturnArc: useReturnArc
             )
             return (seg, traj)
         }
@@ -797,14 +819,28 @@ public struct IntercityMKMapView: UIViewRepresentable {
                 }
             }
 
+            // Deduplicate overlapping city pins (e.g. ORIGIN and RETURN are both the same city)
+            var uniqueStops: [UnifiedMapStop] = []
             for stop in stops {
                 let coord = CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)
-                if isValidCoordinate(coord) && (stop.latitude != 0 || stop.longitude != 0) {
-                    anns.append(IntercityMapAnnotation(
-                        coordinate: coord,
-                        kind: .stop(stop)
-                    ))
+                guard isValidCoordinate(coord) && (stop.latitude != 0 || stop.longitude != 0) else { continue }
+                let normTitle = stop.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let existingIdx = uniqueStops.firstIndex(where: { existing in
+                    existing.title.trimmingCharacters(in: .whitespacesAndNewlines) == normTitle
+                        || (abs(existing.latitude - stop.latitude) < 0.01 && abs(existing.longitude - stop.longitude) < 0.01)
+                }) {
+                    if stop.isHighlighted && !uniqueStops[existingIdx].isHighlighted {
+                        uniqueStops[existingIdx] = stop
+                    }
+                } else {
+                    uniqueStops.append(stop)
                 }
+            }
+            for stop in uniqueStops {
+                anns.append(IntercityMapAnnotation(
+                    coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
+                    kind: .stop(stop)
+                ))
             }
             mapView.addAnnotations(anns)
         }
@@ -820,9 +856,6 @@ public struct IntercityMKMapView: UIViewRepresentable {
 
     private func palette(for seg: UnifiedMapSegment, kind: IntercityTrajectoryKind) -> (DirectionalRouteStyleKind, UIColor, UIColor) {
         let mode = seg.mode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if seg.isReturnArc && kind != .flight && kind != .ferry {
-            return (.cityDashed, UIColor(red: 0.06, green: 0.65, blue: 0.46, alpha: 0.90), UIColor.white)
-        }
         switch kind {
         case .flight:
             return (.flight, UIColor(red: 0.14, green: 0.60, blue: 0.94, alpha: 1.0), UIColor.white)

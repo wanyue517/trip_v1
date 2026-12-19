@@ -259,7 +259,7 @@ public struct PlanCandidateCardView: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, isConfirmed ? 15 : 18)
                         .frame(height: 36)
-                        .background(isConfirmed ? AppColor.emeraldGradient : AppColor.primaryGradient)
+                        .background(AppColor.primaryGradient)
                         .clipShape(Capsule())
                         .shadow(color: isConfirmed ? AppColor.shadowEmerald : AppColor.shadowPrimary, radius: 6, x: 0, y: 3)
                 }

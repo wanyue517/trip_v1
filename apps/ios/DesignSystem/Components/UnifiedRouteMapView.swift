@@ -159,12 +159,14 @@ public struct UnifiedRouteMapView: View {
         // Seed instant placeholders / cache hits synchronously so there is zero blank flash
         var initial: [String: IntercityTrajectory] = [:]
         for seg in segments {
+            let kind = IntercityTrajectoryKind.from(mode: seg.mode)
+            let useReturnArc = seg.isReturnArc && (kind == .flight || kind == .ferry)
             initial[seg.id] = RoutePolylineCache.shared.placeholderIntercityLeg(
                 id: seg.id,
                 from: seg.start,
                 to: seg.end,
                 mode: seg.mode,
-                isReturnArc: seg.isReturnArc
+                isReturnArc: useReturnArc
             )
         }
         trajectories = initial
@@ -172,12 +174,14 @@ public struct UnifiedRouteMapView: View {
         // Resolve real highway / rail corridors asynchronously via cached MKDirections
         for seg in segments {
             if Task.isCancelled { return }
+            let kind = IntercityTrajectoryKind.from(mode: seg.mode)
+            let useReturnArc = seg.isReturnArc && (kind == .flight || kind == .ferry)
             let resolved = await RoutePolylineCache.shared.resolveIntercityLeg(
                 id: seg.id,
                 from: seg.start,
                 to: seg.end,
                 mode: seg.mode,
-                isReturnArc: seg.isReturnArc
+                isReturnArc: useReturnArc
             )
             if !Task.isCancelled {
                 trajectories[seg.id] = resolved

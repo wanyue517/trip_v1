@@ -33,8 +33,8 @@ public struct TravelModeView: View {
     // Recap sheet
     @State private var showRecapSheet = false
 
-    private let brandDark = AppColor.secondary
-    private let brandSoft = AppColor.secondaryContainer
+    private let brandDark = AppColor.primary
+    private let brandSoft = AppColor.primaryContainer
     private let inkPrimary = AppColor.textPrimary
     private let inkMuted = AppColor.textSecondary
 

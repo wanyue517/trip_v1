@@ -4,7 +4,10 @@ import SwiftUI
 public struct FootprintsView: View {
     @Environment(AppState.self) private var appState
     @State private var summary: FootprintSummary?
-    @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var cameraPosition: MapCameraPosition = .region(MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 35.8, longitude: 104.2),
+        span: MKCoordinateSpan(latitudeDelta: 28, longitudeDelta: 36)
+    ))
     @State private var selectedMode: String = "MAP"
     @State private var showAddManualSheet = false
     @State private var dismissingId: String?
@@ -33,10 +36,10 @@ public struct FootprintsView: View {
                                 Text("补录")
                                     .font(.system(size: 12, weight: .semibold))
                             }
-                            .foregroundStyle(AppColor.secondary)
+                            .foregroundStyle(AppColor.primary)
                             .padding(.horizontal, 11)
                             .frame(height: 30)
-                            .background(AppColor.secondaryContainer)
+                            .background(AppColor.primaryContainer)
                             .clipShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -62,10 +65,10 @@ public struct FootprintsView: View {
                                     Text("补录")
                                         .font(.system(size: 13, weight: .semibold))
                                 }
-                                .foregroundStyle(AppColor.secondary)
+                                .foregroundStyle(AppColor.primary)
                                 .padding(.horizontal, 12)
                                 .frame(minHeight: 44)
-                                .background(AppColor.secondaryContainer)
+                                .background(AppColor.primaryContainer)
                                 .clipShape(Capsule())
                             }
                             .buttonStyle(.plain)
@@ -112,11 +115,14 @@ public struct FootprintsView: View {
 
     private var footprintContent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            FlowLayout(spacing: 8) {
-                modeChip(code: "MAP", title: "地图", fg: AppColor.primary, bg: AppColor.primaryContainer)
-                modeChip(code: "ALBUM", title: "相册", fg: AppColor.secondary, bg: AppColor.secondaryContainer)
-                modeChip(code: "TIMELINE", title: "时间线", fg: AppColor.orange, bg: AppColor.warningContainer)
-            }
+            AppSegmentedCapsuleBar(
+                selection: $selectedMode,
+                items: [
+                    .init(id: "MAP", title: "地图", icon: "map.fill"),
+                    .init(id: "ALBUM", title: "相册", icon: "photo.on.rectangle"),
+                    .init(id: "TIMELINE", title: "时间线", icon: "clock.fill")
+                ]
+            )
 
             let data = resolvedSummary
 
@@ -248,29 +254,32 @@ public struct FootprintsView: View {
                 .foregroundStyle(AppColor.textPrimary)
 
             if cities.isEmpty {
-                VStack(spacing: 12) {
-                    TravelIllustrationView(scene: .jiangnan)
-                        .frame(height: 112)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    Text("还没有点亮的城市足迹")
-                        .font(AppFont.titleLg)
-                        .foregroundStyle(AppColor.textPrimary)
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xD97706))
+                        .frame(width: 34, height: 34)
+                        .background(Color(hex: 0xFEF3C7))
+                        .clipShape(Circle())
+                    Text("暂未点亮城市")
+                        .font(AppFont.cardTitle)
+                        .foregroundStyle(AppColor.textSecondary)
+                    Spacer()
                 }
-                .frame(maxWidth: .infinity)
-                .padding(16)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+                .background(AppColor.surfaceCard)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AppColor.borderSubtle, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(AppColor.borderSubtle.opacity(0.75), lineWidth: 0.75)
                 )
             } else {
-                // V2.1 S15 Left-Illustration (92×75) + Right-Text City Memory Cards
                 ForEach(cities) { city in
-                    HStack(alignment: .center, spacing: 12) {
+                    HStack(alignment: .center, spacing: 11) {
                         TravelIllustrationView(scene: TravelIllustrationScene.resolveForCity(city.cityName))
-                            .frame(width: 92, height: 75)
-                            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                            .frame(width: 88, height: 70)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 6) {
@@ -286,13 +295,14 @@ public struct FootprintsView: View {
                         }
                         Spacer(minLength: 4)
                     }
-                    .padding(10)
-                    .background(Color.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .padding(8)
+                    .background(AppColor.surfaceCard)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .stroke(AppColor.borderSubtle, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(AppColor.borderSubtle.opacity(0.75), lineWidth: 0.75)
                     )
+                    .shadow(color: AppColor.shadowCard, radius: 8, x: 0, y: 2)
                 }
             }
         }
@@ -305,21 +315,25 @@ public struct FootprintsView: View {
                 .foregroundStyle(AppColor.textPrimary)
 
             if photos.isEmpty {
-                VStack(spacing: 10) {
-                    TravelIllustrationView(scene: .panda)
-                        .frame(height: 104)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    Text("还没有旅行照片")
-                        .font(AppFont.titleLg)
-                        .foregroundStyle(AppColor.textPrimary)
+                HStack(spacing: 10) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AppColor.primary)
+                        .frame(width: 34, height: 34)
+                        .background(AppColor.primaryContainer)
+                        .clipShape(Circle())
+                    Text("暂无旅行照片")
+                        .font(AppFont.cardTitle)
+                        .foregroundStyle(AppColor.textSecondary)
+                    Spacer()
                 }
-                .frame(maxWidth: .infinity)
-                .padding(16)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+                .background(AppColor.surfaceCard)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AppColor.borderSubtle, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(AppColor.borderSubtle.opacity(0.75), lineWidth: 0.75)
                 )
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -409,27 +423,127 @@ public struct FootprintsView: View {
     }
 
     private func footprintMap(cities: [FootprintCity]) -> some View {
-        Map(position: $cameraPosition) {
-            ForEach(cities) { city in
-                if let lat = city.latitude, let lon = city.longitude {
-                    Annotation(city.cityName, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.system(size: 11))
-                            Text(city.cityName)
-                                .font(.system(size: 12, weight: .bold))
+        let validCities = cities.filter { $0.latitude != nil && $0.longitude != nil }
+        return ZStack(alignment: .topLeading) {
+            Map(position: $cameraPosition) {
+                if validCities.count >= 2 {
+                    ForEach(0..<(validCities.count - 1), id: \.self) { idx in
+                        if let lat1 = validCities[idx].latitude, let lon1 = validCities[idx].longitude,
+                           let lat2 = validCities[idx + 1].latitude, let lon2 = validCities[idx + 1].longitude {
+                            let arc = RoutePolylineCache.curvedArc(
+                                from: CLLocationCoordinate2D(latitude: lat1, longitude: lon1),
+                                to: CLLocationCoordinate2D(latitude: lat2, longitude: lon2),
+                                bend: 0.14,
+                                steps: 24
+                            )
+                            MapPolyline(coordinates: arc)
+                                .stroke(
+                                    Color(hex: 0xFBBF24).opacity(0.65),
+                                    style: StrokeStyle(lineWidth: 2.0, lineCap: .round, dash: [4, 4])
+                                )
                         }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(AppColor.success)
-                        .clipShape(Capsule())
+                    }
+                }
+
+                ForEach(validCities) { city in
+                    if let lat = city.latitude, let lon = city.longitude {
+                        Annotation("", coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)) {
+                            VStack(spacing: 3) {
+                                ZStack {
+                                    // Warm golden illuminated city glow aura on night map
+                                    Circle()
+                                        .fill(
+                                            RadialGradient(
+                                                colors: [
+                                                    Color(hex: 0xFDE047).opacity(0.70),
+                                                    Color(hex: 0xF59E0B).opacity(0.28),
+                                                    Color(hex: 0xF59E0B).opacity(0.0)
+                                                ],
+                                                center: .center,
+                                                startRadius: 2,
+                                                endRadius: 22
+                                            )
+                                        )
+                                        .frame(width: 44, height: 44)
+
+                                    Circle()
+                                        .fill(Color(hex: 0xFEF08A))
+                                        .frame(width: 9, height: 9)
+                                        .overlay(Circle().stroke(Color(hex: 0xF59E0B), lineWidth: 1.5))
+                                        .shadow(color: Color(hex: 0xFBBF24), radius: 5)
+                                }
+
+                                Text(city.cityName)
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(Color(hex: 0xFEF3C7))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color(hex: 0x1E293B).opacity(0.84))
+                                    .clipShape(Capsule())
+                                    .overlay(
+                                        Capsule().stroke(Color(hex: 0xFBBF24).opacity(0.55), lineWidth: 0.75)
+                                    )
+                            }
+                        }
                     }
                 }
             }
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+            .environment(\.colorScheme, .dark)
+            .colorMultiply(Color(red: 0.88, green: 0.92, blue: 1.0))
+
+            // Subtle night-sky ambient vignette around border
+            RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
+                .stroke(Color(hex: 0x334155).opacity(0.7), lineWidth: 1)
+                .allowsHitTesting(false)
+
+            // Crisp night-mode status pill
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Color(hex: 0xFBBF24))
+                    .frame(width: 7, height: 7)
+                    .shadow(color: Color(hex: 0xFBBF24), radius: 4)
+                Text("已点亮 \(cities.count) 城")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0xF8FAFC))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color(hex: 0x0F172A).opacity(0.76))
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Color(hex: 0xFBBF24).opacity(0.45), lineWidth: 0.75))
+            .padding(10)
         }
-        .frame(height: 220)
+        .frame(height: 230)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .shadow(color: Color(hex: 0x0F172A).opacity(0.22), radius: 12, x: 0, y: 5)
+        .onChange(of: validCities.count) { _, _ in
+            updateFootprintCamera(for: validCities)
+        }
+        .onAppear {
+            updateFootprintCamera(for: validCities)
+        }
+    }
+
+    private func updateFootprintCamera(for validCities: [FootprintCity]) {
+        guard !validCities.isEmpty else {
+            cameraPosition = .region(MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 35.8, longitude: 104.2),
+                span: MKCoordinateSpan(latitudeDelta: 28, longitudeDelta: 36)
+            ))
+            return
+        }
+        let lats = validCities.compactMap(\.latitude)
+        let lngs = validCities.compactMap(\.longitude)
+        guard let minLat = lats.min(), let maxLat = lats.max(),
+              let minLng = lngs.min(), let maxLng = lngs.max() else { return }
+        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2.0, longitude: (minLng + maxLng) / 2.0)
+        let latSpan = max(6.0, (maxLat - minLat) * 1.75)
+        let lngSpan = max(8.0, (maxLng - minLng) * 1.75)
+        cameraPosition = .region(MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(latitudeDelta: min(latSpan, 40), longitudeDelta: min(lngSpan, 50))
+        ))
     }
 
     private func loadFootprints() async {

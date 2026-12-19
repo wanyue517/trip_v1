@@ -127,10 +127,10 @@ public struct DiscoveryChannelView: View {
     }
 
     private func channelItemCard(_ item: ChannelDiscoveryItem) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             Color.clear
                 .frame(maxWidth: .infinity)
-                .frame(height: 118)
+                .frame(height: 114)
                 .overlay {
                     if let raw = item.coverUrl, !raw.isEmpty {
                         AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
@@ -145,6 +145,7 @@ public struct DiscoveryChannelView: View {
                     }
                 }
                 .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     if let badge = item.badge, !badge.isEmpty {
                         Text(badge)
@@ -195,12 +196,14 @@ public struct DiscoveryChannelView: View {
                 }
                 .padding(.top, 2)
             }
-            .padding(10)
+            .padding(.horizontal, 2)
+            .padding(.bottom, 2)
         }
+        .padding(8)
         .background(AppColor.surfaceCard)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(AppColor.borderSubtle.opacity(0.75), lineWidth: 0.75)
         )
         .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)

@@ -263,7 +263,7 @@ public struct TripPrepView: View {
 
             HStack(spacing: 8) {
                 ForEach([("DOCS", "证件"), ("CLOTHES", "衣物"), ("GEAR", "数码"), ("OTHER", "其他")], id: \.0) { code, label in
-                    AppFilterPill(label, isSelected: newItemCategory == code, activeTone: AppColor.emeraldAction) {
+                    AppFilterPill(label, isSelected: newItemCategory == code, activeTone: AppColor.primary) {
                         newItemCategory = code
                     }
                 }
@@ -271,7 +271,7 @@ public struct TripPrepView: View {
 
             Spacer()
 
-            AppButton("添加到清单", variant: .emerald, fullWidth: true, isDisabled: newItemTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            AppButton("添加到清单", variant: .primary, fullWidth: true, isDisabled: newItemTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                 Task {
                     await addChecklist()
                     showAddChecklistSheet = false

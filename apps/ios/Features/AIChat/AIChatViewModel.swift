@@ -119,15 +119,27 @@ public final class AIChatViewModel {
 
     /// Called when returning to chat screen: seamlessly resumes an in-flight background generation
     /// (showing already-generated partial text + live remaining deltas) or syncs newly completed messages.
+    private var isProbingResume = false
+
     public func resumeIfGenerating() async {
-        guard !appState.useOfflineDemoMode, !isSending, let cid = conversationId else { return }
-        isSending = true
-        streamingStatusText = "思考中…"
+        guard !appState.useOfflineDemoMode, !isSending, !isProbingResume, let cid = conversationId else { return }
+        isProbingResume = true
+        defer { isProbingResume = false }
+
         let tempStreamId = "resume_\(UUID().uuidString.prefix(8))"
         var streamedText = ""
         var streamedExtraBlocks: [AgentBlockItem] = []
+        var didReceiveLiveStream = false
+
+        func ensureLiveSendingState() {
+            if !didReceiveLiveStream {
+                didReceiveLiveStream = true
+                isSending = true
+            }
+        }
 
         func upsertResumeBubble() {
+            ensureLiveSendingState()
             var liveBlocks: [AgentBlockItem] = []
             if !streamedText.isEmpty {
                 liveBlocks.append(AgentBlockItem(id: tempStreamId + "_txt", blockType: "TEXT", content: .text(streamedText)))
@@ -143,14 +155,19 @@ public final class AIChatViewModel {
         }
 
         defer {
-            streamingMessageId = nil
-            isSending = false
+            if didReceiveLiveStream {
+                streamingMessageId = nil
+                isSending = false
+            }
         }
 
         if let doneResp = try? await appState.apiClient.resumeGenerationStream(
             conversationId: cid,
             onStatus: { [weak self] status in
-                await MainActor.run { self?.streamingStatusText = status }
+                await MainActor.run {
+                    ensureLiveSendingState()
+                    self?.streamingStatusText = status
+                }
             },
             onTextDelta: { [weak self] delta in
                 await MainActor.run {
