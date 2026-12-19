@@ -27,15 +27,39 @@ function openHub(h: CityHubItem) {
 
 const hubs = ref<CityHubItem[]>([])
 const allCities = ref<CityProfileItem[]>([])
+const provinceOptions = computed(() => {
+  const set = new Set<string>()
+  for (const c of allCities.value) if (c.province) set.add(c.province)
+  return [
+    { value: '', label: '全部省份' },
+    ...Array.from(set)
+      .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      .map((p) => ({ value: p, label: p }))
+  ]
+})
+const cityToProvince = computed(() => {
+  const m: Record<string, string> = {}
+  for (const c of allCities.value) m[c.cityName] = c.province || ''
+  return m
+})
 const cityOptions = computed(() => [
   { value: '', label: '全部城市' },
   ...allCities.value
+    .filter((c) => !filterProvince.value || c.province === filterProvince.value)
     .map((c) => c.cityName)
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, 'zh-CN'))
     .map((name) => ({ value: name, label: name }))
 ])
+function onProvinceChange() {
+  if (filterCity.value && filterProvince.value && cityToProvince.value[filterCity.value] !== filterProvince.value) {
+    filterCity.value = ''
+  }
+  page.value = 1
+  load()
+}
 const loading = ref(false)
+const filterProvince = ref('')
 const filterCity = ref('')
 const filterType = ref('')
 const page = ref(1)
@@ -48,7 +72,10 @@ const hubSortOptions = [
   { value: 'DIST_ASC', label: '按距市中心由近到远' }
 ]
 const sortedHubs = computed(() => {
-  return [...hubs.value].sort((a, b) => {
+  const list = filterProvince.value
+    ? hubs.value.filter((h) => cityToProvince.value[h.cityName || ''] === filterProvince.value)
+    : hubs.value
+  return [...list].sort((a, b) => {
     switch (hubSortBy.value) {
       case 'NAME_ASC':
         return (a.hubName || '').localeCompare(b.hubName || '', 'zh-CN')
@@ -126,6 +153,7 @@ async function load() {
 }
 
 function resetFilters() {
+  filterProvince.value = ''
   filterCity.value = ''
   filterType.value = ''
   load()
@@ -181,7 +209,8 @@ onMounted(() => {
     <a-card size="small">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <a-space wrap>
-          <Select v-model="filterCity" :options="cityOptions" searchable class="w-48" @change="load" />
+          <Select v-model="filterProvince" :options="provinceOptions" searchable class="w-40" @change="onProvinceChange" />
+          <Select v-model="filterCity" :options="cityOptions" searchable class="w-44" @change="load" />
           <Select v-model="filterType" :options="hubTypeOptions" class="w-36" />
           <Select v-model="hubSortBy" :options="hubSortOptions" class="w-44" @change="page = 1" />
           <Button @click="load">

@@ -80,6 +80,7 @@ const loading = ref(false)
 const error = ref('')
 
 // Filters
+const filterProvince = ref('')
 const filterCityId = ref('')
 const filterPoiType = ref('')
 const filterPolarity = ref('')
@@ -94,9 +95,29 @@ const poiSortOptions = [
   { value: 'CITY_ASC', label: '按城市拼音 A→Z' },
   { value: 'DURATION_DESC', label: '按游玩时长从长到短' }
 ]
+const cityProvinceById = computed(() => {
+  const m: Record<string, string> = {}
+  for (const c of cities.value) m[String(c.id)] = c.province || ''
+  return m
+})
+const cityProvinceByName = computed(() => {
+  const m: Record<string, string> = {}
+  for (const c of cities.value) m[c.cityName] = c.province || ''
+  return m
+})
 const sortedPois = computed(() => {
-  if (poiSortBy.value === 'DEFAULT') return pois.value
-  return [...pois.value].sort((a, b) => {
+  let list = pois.value
+  if (filterProvince.value) {
+    list = list.filter((p) => {
+      const prov =
+        (p.cityId != null ? cityProvinceById.value[String(p.cityId)] : '') ||
+        cityProvinceByName.value[p.cityName || ''] ||
+        ''
+      return prov === filterProvince.value
+    })
+  }
+  if (poiSortBy.value === 'DEFAULT') return list
+  return [...list].sort((a, b) => {
     switch (poiSortBy.value) {
       case 'SCORE_DESC':
         return (b.baseScore ?? 0) - (a.baseScore ?? 0)
@@ -116,10 +137,20 @@ const pagedPois = computed(() => {
   return sortedPois.value.slice(start, start + pageSize.value)
 })
 function resetPoiFilters() {
+  filterProvince.value = ''
   filterCityId.value = ''
   filterPoiType.value = ''
   filterPolarity.value = ''
   keyword.value = ''
+  page.value = 1
+  loadPois()
+}
+function onProvinceChange() {
+  if (filterCityId.value && filterProvince.value) {
+    if (cityProvinceById.value[filterCityId.value] !== filterProvince.value) {
+      filterCityId.value = ''
+    }
+  }
   page.value = 1
   loadPois()
 }
@@ -488,9 +519,24 @@ function toggleSelectPoi(id: string, checked: boolean) {
   }
 }
 
+const filterProvinceOptions = computed(() => {
+  const set = new Set<string>()
+  for (const c of cities.value) {
+    if (c.province) set.add(c.province)
+  }
+  return [
+    { value: '', label: '全部省份' },
+    ...Array.from(set)
+      .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      .map((p) => ({ value: p, label: p }))
+  ]
+})
 const filterCityOptions = computed(() => [
   { value: '', label: '全部城市' },
-  ...cities.value.map((c) => ({ value: String(c.id), label: `${c.cityName} (${c.province})` }))
+  ...cities.value
+    .filter((c) => !filterProvince.value || c.province === filterProvince.value)
+    .sort((a, b) => a.cityName.localeCompare(b.cityName, 'zh-CN'))
+    .map((c) => ({ value: String(c.id), label: filterProvince.value ? c.cityName : `${c.cityName} (${c.province})` }))
 ])
 const formCityOptions = computed(() =>
   cities.value.map((c) => ({ value: String(c.id), label: c.cityName, description: c.province }))
@@ -552,7 +598,8 @@ onMounted(async () => {
 
     <Card class="p-4 space-y-3">
       <div class="flex flex-wrap items-center gap-3">
-        <Select v-model="filterCityId" :options="filterCityOptions" searchable class="w-44" @change="loadPois" />
+        <Select v-model="filterProvince" :options="filterProvinceOptions" searchable class="w-40" @change="onProvinceChange" />
+        <Select v-model="filterCityId" :options="filterCityOptions" searchable class="w-44" @change="page = 1; loadPois()" />
         <Select v-model="filterPoiType" :options="filterPoiTypeOptions" class="w-36" @change="loadPois" />
         <Select v-model="filterPolarity" :options="filterPolarityOptions" class="w-36" @change="loadPois" />
         <Select v-model="poiSortBy" :options="poiSortOptions" class="w-44" @change="page = 1" />

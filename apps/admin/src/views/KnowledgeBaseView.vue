@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Upload, Search } from 'lucide-vue-next'
-import { adminApi, type KbGuideEntry } from '@/lib/api'
+import { adminApi, type CityProfileItem, type KbGuideEntry } from '@/lib/api'
 import { dictLabel, dictVariant } from '@/lib/dict'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
-import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Select from '@/components/ui/Select.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import PoiDetailDrawer, { type AnyPoiRecord } from '@/components/PoiDetailDrawer.vue'
 
 const entries = ref<KbGuideEntry[]>([])
+const allCities = ref<CityProfileItem[]>([])
 const loading = ref(false)
+const filterProvince = ref('')
 const filterCity = ref('')
 const filterCategory = ref('')
 const page = ref(1)
@@ -23,8 +24,46 @@ const kbSortOptions = [
   { value: 'TITLE_ASC', label: '按名称拼音 A→Z' },
   { value: 'CATEGORY_ASC', label: '按分类排序' }
 ]
+const provinceOptions = computed(() => {
+  const set = new Set<string>()
+  for (const c of allCities.value) if (c.province) set.add(c.province)
+  return [
+    { value: '', label: '全部省份' },
+    ...Array.from(set)
+      .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      .map((p) => ({ value: p, label: p }))
+  ]
+})
+const cityToProvince = computed(() => {
+  const m: Record<string, string> = {}
+  for (const c of allCities.value) {
+    m[c.cityName] = c.province || ''
+    if (c.cityCode) m[c.cityCode] = c.province || ''
+  }
+  return m
+})
+const cityOptions = computed(() => [
+  { value: '', label: '全部城市' },
+  ...allCities.value
+    .filter((c) => !filterProvince.value || c.province === filterProvince.value)
+    .sort((a, b) => a.cityName.localeCompare(b.cityName, 'zh-CN'))
+    .map((c) => ({ value: c.cityCode || c.cityName, label: filterProvince.value ? c.cityName : `${c.cityName} (${c.province})` }))
+])
+function onProvinceChange() {
+  if (filterCity.value && filterProvince.value && cityToProvince.value[filterCity.value] !== filterProvince.value) {
+    filterCity.value = ''
+  }
+  page.value = 1
+  load()
+}
 const sortedEntries = computed(() => {
-  return [...entries.value].sort((a, b) => {
+  const list = filterProvince.value
+    ? entries.value.filter(
+        (e) =>
+          (cityToProvince.value[e.cityName || ''] || cityToProvince.value[e.cityCode || ''] || '') === filterProvince.value
+      )
+    : entries.value
+  return [...list].sort((a, b) => {
     switch (kbSortBy.value) {
       case 'TITLE_ASC':
         return (a.title || '').localeCompare(b.title || '', 'zh-CN')
@@ -105,7 +144,10 @@ async function remove(id: string) {
   entries.value = entries.value.filter((item) => item.entryId !== id)
 }
 
-onMounted(load)
+onMounted(() => {
+  adminApi.listCities().then((list) => (allCities.value = list)).catch(() => {})
+  load()
+})
 </script>
 
 <template>
@@ -134,7 +176,8 @@ onMounted(load)
     <a-card size="small">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <a-space wrap>
-          <Input v-model="filterCity" placeholder="城市编码（如 CN-TYN）" class="w-52" @keyup.enter="load" />
+          <Select v-model="filterProvince" :options="provinceOptions" searchable class="w-40" @change="onProvinceChange" />
+          <Select v-model="filterCity" :options="cityOptions" searchable class="w-44" @change="load" />
           <Select v-model="filterCategory" :options="categoryOptions" class="w-36" />
           <Select v-model="kbSortBy" :options="kbSortOptions" class="w-40" @change="page = 1" />
           <Button @click="load">

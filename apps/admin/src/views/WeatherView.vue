@@ -29,7 +29,23 @@ const cityHistoryRows = ref<AdminWeatherDailyRecord[]>([])
 
 const searchKeyword = ref('')
 const filterRegion = ref('')
+const filterProvince = ref('')
 const filterFlag = ref<'ALL' | 'SNOW' | 'RAIN' | 'WARM'>('ALL')
+
+const provinceOptions = computed(() => {
+  const set = new Set<string>()
+  for (const c of realtimeList.value) {
+    if (!c.province) continue
+    if (filterRegion.value && (c.region || '') !== filterRegion.value) continue
+    set.add(c.province)
+  }
+  return [
+    { value: '', label: '全部省份' },
+    ...Array.from(set)
+      .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      .map((p) => ({ value: p, label: p }))
+  ]
+})
 
 const syncing = ref(false)
 const loadingList = ref(false)
@@ -43,6 +59,7 @@ const filteredCities = computed(() => {
   const kw = searchKeyword.value.trim()
   return realtimeList.value.filter((c) => {
     if (filterRegion.value && (c.region || '') !== filterRegion.value) return false
+    if (filterProvince.value && (c.province || '') !== filterProvince.value) return false
     if (filterFlag.value === 'SNOW' && !c.isSnowing) return false
     if (filterFlag.value === 'RAIN' && !c.isRainy) return false
     if (filterFlag.value === 'WARM' && !c.isWarm) return false
@@ -147,7 +164,10 @@ onMounted(loadRealtime)
       <Card class="flex h-[calc(100vh-210px)] min-h-[520px] flex-col overflow-hidden">
         <div class="space-y-2 border-b p-3">
           <Input v-model="searchKeyword" placeholder="搜索城市 / 省份" />
-          <Select v-model="filterRegion" :options="regionOptions" class="w-full" />
+          <div class="grid grid-cols-2 gap-2">
+            <Select v-model="filterRegion" :options="regionOptions" @change="filterProvince = ''" />
+            <Select v-model="filterProvince" :options="provinceOptions" searchable />
+          </div>
         </div>
 
         <div class="flex-1 divide-y overflow-y-auto">

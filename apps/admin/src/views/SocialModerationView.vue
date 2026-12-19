@@ -40,17 +40,47 @@ const activeTab = ref('REPORTS')
 const loading = ref(false)
 const posts = ref<SocialPostItem[]>([])
 const reports = ref<SocialReportItem[]>([])
+const filterProvince = ref('')
 const filterCity = ref('')
 const keyword = ref('')
 const allCities = ref<CityProfileItem[]>([])
+const provinceOptions = computed(() => {
+  const set = new Set<string>()
+  for (const c of allCities.value) if (c.province) set.add(c.province)
+  return [
+    { value: '', label: '全部省份' },
+    ...Array.from(set)
+      .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      .map((p) => ({ value: p, label: p }))
+  ]
+})
+const cityToProvince = computed(() => {
+  const m: Record<string, string> = {}
+  for (const c of allCities.value) m[c.cityName] = c.province || ''
+  return m
+})
 const cityOptions = computed(() => [
   { value: '', label: '全部城市' },
   ...allCities.value
+    .filter((c) => !filterProvince.value || c.province === filterProvince.value)
     .map((c) => c.cityName)
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, 'zh-CN'))
     .map((name) => ({ value: name, label: name }))
 ])
+const displayedPosts = computed(() => {
+  if (!filterProvince.value) return posts.value
+  return posts.value.filter((p) => {
+    const clean = (p.cityName || '').replace(/市$/, '').trim()
+    return (cityToProvince.value[p.cityName || ''] || cityToProvince.value[clean] || '') === filterProvince.value
+  })
+})
+function onProvinceChange() {
+  if (filterCity.value && filterProvince.value && cityToProvince.value[filterCity.value] !== filterProvince.value) {
+    filterCity.value = ''
+  }
+  load()
+}
 const selectedPost = ref<SocialPostItem | null>(null)
 
 const reportColumns = [
@@ -137,6 +167,15 @@ onMounted(() => {
     <a-card v-if="activeTab !== 'REPORTS'" size="small">
       <a-space wrap>
         <a-select
+          v-model:value="filterProvince"
+          :options="provinceOptions"
+          placeholder="全部省份"
+          show-search
+          allow-clear
+          style="width: 150px"
+          @change="onProvinceChange"
+        />
+        <a-select
           v-model:value="filterCity"
           :options="cityOptions"
           placeholder="全部城市"
@@ -188,7 +227,7 @@ onMounted(() => {
       <a-table
         v-else
         :columns="postColumns"
-        :data-source="posts"
+        :data-source="displayedPosts"
         :loading="loading"
         :scroll="{ x: 960 }"
         row-key="id"
