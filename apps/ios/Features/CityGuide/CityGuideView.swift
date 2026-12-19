@@ -129,8 +129,8 @@ public struct CityGuideView: View {
                 }
             }
 
-            // Bottom-Right Floating '+' Moment Composer FAB
-            VStack {
+            // Bottom-Right Floating '+' Moment Composer FAB & Compact Pending Confirmation Overlay
+            VStack(spacing: 10) {
                 Spacer()
                 HStack {
                     Spacer()
@@ -147,9 +147,17 @@ public struct CityGuideView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 20)
-                    .padding(.bottom, 22)
+                }
+
+                if let promptCtx = viewModel.computePendingPrompt(),
+                   !viewModel.isPromptDismissed(windowKey: promptCtx.windowKey) {
+                    compactPendingOverlay(ctx: promptCtx)
+                        .padding(.horizontal, 14)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .padding(.bottom, 16)
+            .animation(.easeOut(duration: 0.22), value: viewModel.guide?.days.count)
         }
         .sheet(isPresented: $showShareGuideSheet) {
             ShareComposerSheet(
@@ -172,12 +180,17 @@ public struct CityGuideView: View {
                 availablePois: uniquePois
             ) { _ in
                 momentsRefreshToken += 1
+                Task { await viewModel.reloadFromServer(appState: appState) }
             }
             .environment(appState)
         }
         .toolbar(.hidden, for: .navigationBar)
         .task {
             await viewModel.loadIfNeeded(appState: appState)
+            syncTodayGeofences()
+        }
+        .onChange(of: viewModel.selectedDayIndex) { _, _ in
+            syncTodayGeofences()
         }
         .sheet(isPresented: Binding(
             get: { actionSheetItem != nil },
@@ -189,6 +202,11 @@ public struct CityGuideView: View {
                     isFirst: ctx.isFirst,
                     isLast: ctx.isLast,
                     canPostpone: (viewModel.guide?.days.count ?? 0) > viewModel.selectedDayIndex + 1,
+                    onUpdateStatus: { newStatus in
+                        let id = ctx.item.itemId
+                        actionSheetItem = nil
+                        Task { await viewModel.updateItemStatus(itemId: id, status: newStatus, appState: appState) }
+                    },
                     onToggleLock: {
                         let id = ctx.item.itemId
                         actionSheetItem = nil
@@ -488,6 +506,29 @@ public struct CityGuideView: View {
                 .buttonStyle(.plain)
             }
 
+            if let promptCtx = viewModel.computePendingPrompt(),
+               viewModel.isPromptDismissed(windowKey: promptCtx.windowKey) {
+                Button {
+                    viewModel.reopenPrompt(windowKey: promptCtx.windowKey)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock.badge.questionmark")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("\(promptCtx.items.count) 项待确认")
+                            .font(AppFont.captionBold)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(AppColor.primary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .background(AppColor.primaryContainer.opacity(0.65))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
             let routeItems = day.items.filter { $0.type.uppercased() != "FOOD" }
             VStack(spacing: 0) {
                 ForEach(Array(routeItems.enumerated()), id: \.element.id) { idx, item in
@@ -518,6 +559,12 @@ public struct CityGuideView: View {
     private func planItemCard(item: PlanItem, isFirst: Bool, isLast: Bool) -> some View {
         let lockedHub = isLockedTransitHub(item)
         let hotelCard = isHotelTimelineItem(item)
+        let itemStatus = item.normalizedStatus
+        let isVisited = itemStatus == "VISITED"
+        let isSkipped = itemStatus == "SKIPPED"
+        let isPostponed = itemStatus == "POSTPONED"
+        let isDoneTrace = isVisited || isSkipped || isPostponed
+        let showExactClock = lockedHub || hotelCard
         let thumbScene = TravelIllustrationScene.resolveForPlanItem(
             type: item.type,
             title: item.title,
@@ -526,15 +573,32 @@ public struct CityGuideView: View {
         return AppCard(padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 6) {
-                    Text(item.startsAt ?? "待定")
-                        .font(AppFont.monoMd)
-                        .foregroundStyle(AppColor.primary)
+                    if showExactClock {
+                        Text(item.startsAt ?? "待定")
+                            .font(AppFont.monoMd)
+                            .foregroundStyle(AppColor.primary)
+                    } else {
+                        Text(item.timePeriodLabel)
+                            .font(AppFont.captionBold)
+                            .foregroundStyle(isDoneTrace ? AppColor.textTertiary : AppColor.primary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background((isDoneTrace ? AppColor.borderSubtle : AppColor.primaryContainer).opacity(0.75))
+                            .clipShape(Capsule())
+                    }
                     AppTag(poiTypeDisplayLabel(item), tone: typeTone(item.type))
-                    if item.locked || lockedHub {
+                    if isVisited {
+                        AppTag("已去过", icon: "checkmark.circle.fill", tone: .success)
+                    } else if isSkipped {
+                        AppTag("已跳过", icon: "forward.fill", tone: .neutral)
+                    } else if isPostponed {
+                        let dst = item.postponedToDay.map { "D\($0)" } ?? "次日"
+                        AppTag("已顺延 · \(dst)", icon: "arrow.uturn.right", tone: .secondary)
+                    } else if item.locked || lockedHub {
                         AppTag("已锁定", icon: "lock.fill", tone: .warning)
                     }
                     Spacer()
-                    Text("\(item.durationMin)分钟")
+                    Text(showExactClock ? "\(item.durationMin)分钟" : item.durationLabel)
                         .font(AppFont.labelSm)
                         .foregroundStyle(AppColor.textTertiary)
                         .lineLimit(1)
@@ -556,7 +620,8 @@ public struct CityGuideView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(item.seq). \(item.title)")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(AppColor.textPrimary)
+                            .foregroundStyle(isDoneTrace ? AppColor.textSecondary : AppColor.textPrimary)
+                            .strikethrough(isVisited, color: AppColor.textTertiary)
 
                         if let notes = item.notes, !notes.isEmpty {
                             Text(notes)
@@ -649,6 +714,154 @@ public struct CityGuideView: View {
                 }
             }
         }
+        .opacity(isDoneTrace ? 0.62 : 1.0)
+    }
+
+    // MARK: - Compact Bottom Confirmation Floating Bar / Sheet
+    @ViewBuilder
+    private func compactPendingOverlay(ctx: CityGuideViewModel.PendingPromptContext) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if ctx.items.count == 1, let single = ctx.items.first {
+                HStack(spacing: 8) {
+                    HStack(spacing: 4) {
+                        Text(single.timePeriodLabel)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AppColor.primary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(AppColor.primaryContainer)
+                            .clipShape(Capsule())
+                        Text(single.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(AppColor.textPrimary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    pendingActionButtons(item: single, canPostpone: ctx.canPostpone)
+
+                    Button {
+                        viewModel.dismissPrompt(windowKey: ctx.windowKey)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(AppColor.textTertiary)
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 54)
+            } else {
+                HStack {
+                    Text("待确认 · \(ctx.items.count)项")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    Button {
+                        viewModel.dismissPrompt(windowKey: ctx.windowKey)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(AppColor.textTertiary)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+
+                Divider()
+
+                let maxVisibleRows = min(ctx.items.count, 3)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(ctx.items.enumerated()), id: \.element.id) { idx, item in
+                            HStack(spacing: 8) {
+                                Text(item.timePeriodLabel)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(AppColor.primary)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(AppColor.primaryContainer)
+                                    .clipShape(Capsule())
+                                Text(item.title)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(AppColor.textPrimary)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                pendingActionButtons(item: item, canPostpone: ctx.canPostpone)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 46)
+
+                            if idx < ctx.items.count - 1 {
+                                Divider().padding(.leading, 14)
+                            }
+                        }
+                    }
+                }
+                .frame(height: CGFloat(maxVisibleRows) * 46 + (maxVisibleRows > 1 ? CGFloat(maxVisibleRows - 1) : 0))
+                .padding(.bottom, 4)
+            }
+        }
+        .background(.ultraThinMaterial)
+        .background(AppColor.surfaceCard.opacity(0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(AppColor.borderSubtle.opacity(0.9), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 6)
+    }
+
+    @ViewBuilder
+    private func pendingActionButtons(item: PlanItem, canPostpone: Bool) -> some View {
+        HStack(spacing: 5) {
+            compactStatusPill(title: "已去", fg: AppColor.emeraldAction, bg: AppColor.emeraldAction.opacity(0.14)) {
+                Task { await viewModel.updateItemStatus(itemId: item.itemId, status: "VISITED", appState: appState) }
+            }
+            if canPostpone {
+                compactStatusPill(title: "顺延", fg: AppColor.primary, bg: AppColor.primaryContainer) {
+                    Task { await viewModel.updateItemStatus(itemId: item.itemId, status: "POSTPONED", appState: appState) }
+                }
+            }
+            compactStatusPill(title: "跳过", fg: AppColor.textSecondary, bg: AppColor.borderSubtle.opacity(0.75)) {
+                Task { await viewModel.updateItemStatus(itemId: item.itemId, status: "SKIPPED", appState: appState) }
+            }
+        }
+    }
+
+    private func compactStatusPill(title: String, fg: Color, bg: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(fg)
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(bg)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func syncTodayGeofences() {
+        guard let day = viewModel.currentDay else { return }
+        DaySpotGeofenceManager.shared.onAutoVisited = { tripId, itemId in
+            guard tripId == viewModel.trip.tripId else { return }
+            Task {
+                await viewModel.updateItemStatus(
+                    itemId: itemId,
+                    status: "VISITED",
+                    visitSource: "AUTO_GEOFENCE",
+                    appState: appState
+                )
+            }
+        }
+        DaySpotGeofenceManager.shared.syncTodaySpots(tripId: viewModel.trip.tripId, day: day)
+        DaySpotGeofenceManager.shared.checkElapsedDwells()
     }
 
     private func hotelZonesSection(zones: [HotelZone]) -> some View {
@@ -1166,6 +1379,7 @@ private struct PlanItemActionSheet: View {
     let isFirst: Bool
     let isLast: Bool
     let canPostpone: Bool
+    let onUpdateStatus: (String) -> Void
     let onToggleLock: () -> Void
     let onSwap: () -> Void
     let onPostpone: () -> Void
@@ -1197,6 +1411,27 @@ private struct PlanItemActionSheet: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
+                    if item.type != "HOTEL" {
+                        let st = item.normalizedStatus
+                        if st != "VISITED" {
+                            actionRow(icon: "checkmark.circle", title: "标记已去过", showChevron: false) {
+                                onUpdateStatus("VISITED")
+                            }
+                            Divider().padding(.leading, 52)
+                        }
+                        if st != "PENDING" {
+                            actionRow(icon: "arrow.uturn.backward.circle", title: "恢复待游玩", showChevron: false) {
+                                onUpdateStatus("PENDING")
+                            }
+                            Divider().padding(.leading, 52)
+                        }
+                        if st != "SKIPPED" {
+                            actionRow(icon: "forward.circle", title: "标记已跳过", showChevron: false) {
+                                onUpdateStatus("SKIPPED")
+                            }
+                            Divider().padding(.leading, 52)
+                        }
+                    }
                     actionRow(icon: item.locked ? "lock.open" : "lock", title: item.locked ? "解锁此行程" : "锁定此行程", showChevron: false, action: onToggleLock)
                     if item.type != "HOTEL" {
                         Divider().padding(.leading, 52)

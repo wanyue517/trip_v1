@@ -74,6 +74,7 @@ public class CityPlanService {
     public CityGuideVO generateCityGuide(Long ownerId, Long tripId, String nodeKey, String pace) {
         TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
         Map<Integer, List<PlanItem>> pinnedByDayIndex = collectLockedItemsByDayIndex(ctx.version.getId(), ctx.stop.getNodeKey());
+        Set<String> excludedSpotTitles = collectExcludedSpotTitles(ctx.version.getId(), ctx.stop.getNodeKey());
         clearExistingCityPlan(ctx.version.getId(), ctx.stop.getNodeKey());
 
         List<String> highlights = parseHighlights(ctx.stop.getHighlightsJson());
@@ -107,13 +108,14 @@ public class CityPlanService {
         }
 
         Set<String> travelerTags = parseTravelerTags(ctx.trip.getTravelerTagsJson());
-        String departureHabit = resolveUserDepartureHabit(ownerId);
+        UserDailySchedule userSchedule = resolveUserDailySchedule(ownerId);
 
         List<CityPlanTemplateBuilder.DayDraft> drafts;
         List<HotelZone> zones;
         if (!groundedEntries.isEmpty()) {
             drafts = templateBuilder.buildDays(ctx.stop, highlights, groundedEntries, ctx.version.getId(), arrival,
-                    normalizedPace, arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex, departureHabit);
+                    normalizedPace, arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex,
+                    userSchedule.preset(), userSchedule.startTime(), userSchedule.endTime(), excludedSpotTitles);
             zones = templateBuilder.buildHotelZones(ctx.stop, groundedEntries, ctx.version.getId(), arrivalLeg);
         } else {
             Optional<CityPlanLlmBuilder.GeneratedPlan> llmPlan =
@@ -125,7 +127,8 @@ public class CityPlanService {
                         : llmPlan.get().zones();
             } else {
                 drafts = templateBuilder.buildDays(ctx.stop, highlights, kbEntries, ctx.version.getId(), arrival,
-                        normalizedPace, arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex, departureHabit);
+                        normalizedPace, arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex,
+                        userSchedule.preset(), userSchedule.startTime(), userSchedule.endTime(), excludedSpotTitles);
                 zones = templateBuilder.buildHotelZones(ctx.stop, kbEntries, ctx.version.getId(), arrivalLeg);
             }
         }
@@ -411,44 +414,163 @@ public class CityPlanService {
 
     @Transactional
     public CityGuideVO postponePlanItem(Long ownerId, Long tripId, Long itemId) {
+        return updatePlanItemStatus(ownerId, tripId, itemId, "POSTPONED", "MANUAL");
+    }
+
+    @Transactional
+    public CityGuideVO updatePlanItemStatus(Long ownerId, Long tripId, Long itemId,
+                                            String rawStatus, String rawVisitSource) {
         TripVersion ver = requireCurrentVersion(ownerId, tripId);
         PlanItem item = requireOwnedItem(ver.getId(), itemId);
         DayPlan currentDay = requireDayPlan(ver.getId(), item.getDayPlanId());
-        DayPlan nextDay = dayPlanMapper.selectOne(new LambdaQueryWrapper<DayPlan>()
-                .eq(DayPlan::getTripVersionId, ver.getId())
-                .eq(DayPlan::getNodeKey, currentDay.getNodeKey())
-                .eq(DayPlan::getDayIndex, currentDay.getDayIndex() + 1)
-                .last("LIMIT 1"));
-        if (nextDay == null) {
-            throw new BizException(ErrorCode.BAD_REQUEST, "已是该城市最后一天，无法顺延");
-        }
-        List<PlanItem> nextItems = listDayItems(nextDay.getId());
-        int firstEditableIdx = findLeadingAnchorEndIndex(nextItems);
-        int trailingStartIdx = findTrailingAnchorStartIndex(nextItems, firstEditableIdx);
-        String targetStart = "10:30";
-        int insertIdx = resolveChronologicalInsertIndex(nextItems, firstEditableIdx, trailingStartIdx, targetStart);
+        String status = rawStatus == null ? "PENDING" : rawStatus.trim().toUpperCase(Locale.ROOT);
+        String source = (rawVisitSource == null || rawVisitSource.isBlank())
+                ? "MANUAL" : rawVisitSource.trim().toUpperCase(Locale.ROOT);
 
-        item.setDayPlanId(nextDay.getId());
-        item.setStartsAt(targetStart);
-        List<PlanItem> updatedNext = new ArrayList<>(nextItems);
-        updatedNext.add(insertIdx, item);
-        for (int i = 0; i < updatedNext.size(); i++) {
-            PlanItem cur = updatedNext.get(i);
-            cur.setSeq(i + 1);
-            planItemMapper.updateById(cur);
-        }
+        switch (status) {
+            case "VISITED" -> {
+                item.setStatus("VISITED");
+                item.setVisitedAt(java.time.Instant.now());
+                item.setVisitSource(source);
+                item.setPostponedToDay(null);
+                item.setLocked(true);
+                planItemMapper.updateById(item);
+            }
+            case "SKIPPED" -> {
+                item.setStatus("SKIPPED");
+                item.setVisitedAt(null);
+                item.setVisitSource(null);
+                item.setPostponedToDay(null);
+                planItemMapper.updateById(item);
+            }
+            case "PENDING" -> {
+                item.setStatus("PENDING");
+                item.setVisitedAt(null);
+                item.setVisitSource(null);
+                item.setPostponedToDay(null);
+                item.setLocked(false);
+                planItemMapper.updateById(item);
+            }
+            case "POSTPONED" -> {
+                List<DayPlan> futureDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                        .eq(DayPlan::getTripVersionId, ver.getId())
+                        .eq(DayPlan::getNodeKey, currentDay.getNodeKey())
+                        .gt(DayPlan::getDayIndex, currentDay.getDayIndex())
+                        .orderByAsc(DayPlan::getDayIndex));
+                if (futureDays.isEmpty()) {
+                    throw new BizException(ErrorCode.BAD_REQUEST, "已是该城市最后一天，无法顺延");
+                }
+                DayPlan targetDay = chooseBestFutureDayForSpot(item, futureDays);
+                // Keep original item in-place as POSTPONED trace so user sees what was deferred
+                item.setStatus("POSTPONED");
+                item.setPostponedToDay(targetDay.getDayIndex());
+                item.setVisitedAt(null);
+                item.setVisitSource(null);
+                planItemMapper.updateById(item);
 
-        // Re-sequence source day
-        List<PlanItem> remaining = listDayItems(currentDay.getId());
-        for (int i = 0; i < remaining.size(); i++) {
-            remaining.get(i).setSeq(i + 1);
-            planItemMapper.updateById(remaining.get(i));
+                // Insert a fresh PENDING copy into the geographically closest future day (if not already present)
+                List<PlanItem> targetItems = listDayItems(targetDay.getId());
+                String normTitle = normalizeItemTitle(item.getTitle());
+                boolean alreadyInTarget = targetItems.stream()
+                        .filter(it -> !"POSTPONED".equalsIgnoreCase(it.getStatus()) && !"SKIPPED".equalsIgnoreCase(it.getStatus()))
+                        .anyMatch(it -> normalizeItemTitle(it.getTitle()).equals(normTitle));
+                if (!alreadyInTarget) {
+                    int firstEditableIdx = findLeadingAnchorEndIndex(targetItems);
+                    int trailingStartIdx = findTrailingAnchorStartIndex(targetItems, firstEditableIdx);
+                    String targetStart = resolvePostponedStartClock(item.getStartsAt());
+                    int insertIdx = resolveChronologicalInsertIndex(targetItems, firstEditableIdx, trailingStartIdx, targetStart);
+
+                    PlanItem copy = new PlanItem();
+                    copy.setId(IdGenerator.nextId());
+                    copy.setDayPlanId(targetDay.getId());
+                    copy.setItemKey("it_" + copy.getId());
+                    copy.setSeq(insertIdx + 1);
+                    copy.setType(item.getType());
+                    copy.setPoiType(item.getPoiType());
+                    copy.setTitle(item.getTitle());
+                    copy.setPlaceRef(item.getPlaceRef());
+                    copy.setStartsAt(targetStart);
+                    copy.setEndsAt(item.getEndsAt());
+                    copy.setDurationMin(item.getDurationMin());
+                    copy.setTicketInfo(item.getTicketInfo());
+                    copy.setOpenHoursStatus(item.getOpenHoursStatus());
+                    copy.setNotes(item.getNotes());
+                    copy.setTagsJson(item.getTagsJson());
+                    copy.setLatitude(item.getLatitude());
+                    copy.setLongitude(item.getLongitude());
+                    copy.setLocked(true);
+                    copy.setOptionalItem(false);
+                    copy.setStatus("PENDING");
+                    planItemMapper.insert(copy);
+
+                    List<PlanItem> updatedTarget = new ArrayList<>(targetItems);
+                    updatedTarget.add(insertIdx, copy);
+                    for (int i = 0; i < updatedTarget.size(); i++) {
+                        PlanItem cur = updatedTarget.get(i);
+                        cur.setSeq(i + 1);
+                        planItemMapper.updateById(cur);
+                    }
+                }
+            }
+            default -> throw new BizException(ErrorCode.BAD_REQUEST, "不支持的行程项状态: " + status);
         }
 
         CityStop stop = cityStopMapper.selectOne(new LambdaQueryWrapper<CityStop>()
                 .eq(CityStop::getTripVersionId, ver.getId())
                 .eq(CityStop::getNodeKey, currentDay.getNodeKey()));
         return hydrateGuide(tripId, ver.getId(), stop);
+    }
+
+    private DayPlan chooseBestFutureDayForSpot(PlanItem spot, List<DayPlan> futureDays) {
+        if (futureDays.size() == 1 || spot.getLatitude() == null || spot.getLongitude() == null) {
+            return futureDays.get(0);
+        }
+        DayPlan best = futureDays.get(0);
+        double bestCost = Double.MAX_VALUE;
+        for (DayPlan d : futureDays) {
+            List<PlanItem> existingSpots = listDayItems(d.getId()).stream()
+                    .filter(it -> !"HOTEL".equalsIgnoreCase(it.getType()) && !"ANCHOR".equalsIgnoreCase(it.getPoiType()))
+                    .filter(it -> !"SKIPPED".equalsIgnoreCase(it.getStatus()) && !"POSTPONED".equalsIgnoreCase(it.getStatus()))
+                    .toList();
+            double avgDistKm = 6.0;
+            List<PlanItem> geoSpots = existingSpots.stream()
+                    .filter(it -> it.getLatitude() != null && it.getLongitude() != null)
+                    .toList();
+            if (!geoSpots.isEmpty()) {
+                double sumLat = geoSpots.stream().mapToDouble(PlanItem::getLatitude).sum() / geoSpots.size();
+                double sumLng = geoSpots.stream().mapToDouble(PlanItem::getLongitude).sum() / geoSpots.size();
+                avgDistKm = com.qinglv.trip.itinerary.service.scoring.PoiRoleClassifier.haversineKm(
+                        spot.getLatitude(), spot.getLongitude(), sumLat, sumLng);
+            }
+            // Prefer geographically close day while penalizing already-packed days (>3 spots)
+            double loadPenalty = Math.max(0, existingSpots.size() - 2) * 8.0;
+            double totalCost = avgDistKm + loadPenalty;
+            if (totalCost < bestCost) {
+                bestCost = totalCost;
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    private String resolvePostponedStartClock(String origStart) {
+        if (origStart != null && origStart.contains(":")) {
+            int mins = parseClockMinutes(origStart, 10 * 60 + 30);
+            if (mins >= 17 * 60) return "18:30";
+            if (mins >= 13 * 60) return "14:00";
+        }
+        return "10:00";
+    }
+
+    private int parseClockMinutes(String clock, int fallback) {
+        try {
+            String[] p = clock.trim().split(":");
+            if (p.length >= 2) {
+                return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]);
+            }
+        } catch (Exception ignored) {
+        }
+        return fallback;
     }
 
     @Transactional
@@ -501,19 +623,61 @@ public class CityPlanService {
         }
     }
 
-    private String resolveUserDepartureHabit(Long ownerId) {
-        if (ownerId == null) return "STANDARD";
+    private record UserDailySchedule(String preset, String startTime, String endTime) {}
+
+    private UserDailySchedule resolveUserDailySchedule(Long ownerId) {
+        if (ownerId == null) {
+            return new UserDailySchedule("STANDARD", "09:00", "21:30");
+        }
+        try {
+            List<UserDailySchedule> prefRows = jdbcTemplate.query(
+                    "SELECT schedule_preset, daily_start_time, daily_end_time FROM user_preference WHERE user_id = ?",
+                    (rs, rowNum) -> new UserDailySchedule(
+                            rs.getString(1) != null ? rs.getString(1).trim().toUpperCase(Locale.ROOT) : "STANDARD",
+                            rs.getString(2) != null ? rs.getString(2).trim() : "09:00",
+                            rs.getString(3) != null ? rs.getString(3).trim() : "21:30"),
+                    ownerId);
+            if (!prefRows.isEmpty()) {
+                return prefRows.get(0);
+            }
+        } catch (Exception ignored) {
+        }
         try {
             List<String> rows = jdbcTemplate.query(
                     "SELECT departure_habit FROM sys_user WHERE id = ?",
                     (rs, rowNum) -> rs.getString(1),
                     ownerId);
             if (!rows.isEmpty() && rows.get(0) != null && !rows.get(0).isBlank()) {
-                return rows.get(0).trim().toUpperCase(Locale.ROOT);
+                String h = rows.get(0).trim().toUpperCase(Locale.ROOT);
+                return switch (h) {
+                    case "EARLY", "EARLY_BIRD" -> new UserDailySchedule("EARLY_BIRD", "08:00", "21:00");
+                    case "LATE", "LATE_OWL" -> new UserDailySchedule("LATE_OWL", "10:30", "22:30");
+                    default -> new UserDailySchedule("STANDARD", "09:00", "21:30");
+                };
             }
         } catch (Exception ignored) {
         }
-        return "STANDARD";
+        return new UserDailySchedule("STANDARD", "09:00", "21:30");
+    }
+
+    private Set<String> collectExcludedSpotTitles(Long versionId, String nodeKey) {
+        List<DayPlan> oldDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, versionId)
+                .eq(DayPlan::getNodeKey, nodeKey));
+        if (oldDays.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> excluded = new java.util.HashSet<>();
+        for (DayPlan d : oldDays) {
+            for (PlanItem it : listDayItems(d.getId())) {
+                if ("HOTEL".equalsIgnoreCase(it.getType()) || "ANCHOR".equalsIgnoreCase(it.getPoiType())) continue;
+                String st = it.getStatus() == null ? "PENDING" : it.getStatus().toUpperCase(Locale.ROOT);
+                if ("VISITED".equals(st) || "SKIPPED".equals(st)) {
+                    excluded.add(normalizeItemTitle(it.getTitle()));
+                }
+            }
+        }
+        return excluded;
     }
 
     private Map<Integer, List<PlanItem>> collectLockedItemsByDayIndex(Long versionId, String nodeKey) {
@@ -527,7 +691,7 @@ public class CityPlanService {
         Map<Integer, List<PlanItem>> result = new HashMap<>();
         for (DayPlan d : oldDays) {
             List<PlanItem> lockedItems = listDayItems(d.getId()).stream()
-                    .filter(it -> Boolean.TRUE.equals(it.getLocked()))
+                    .filter(it -> Boolean.TRUE.equals(it.getLocked()) || "VISITED".equalsIgnoreCase(it.getStatus()))
                     .filter(it -> !"HOTEL".equalsIgnoreCase(it.getType()))
                     .filter(it -> !"ANCHOR".equalsIgnoreCase(it.getPoiType()))
                     .toList();

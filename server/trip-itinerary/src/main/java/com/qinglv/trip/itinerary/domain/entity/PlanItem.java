@@ -28,4 +28,8 @@ public class PlanItem {
     private Double longitude;
     private Boolean locked;
     private Boolean optionalItem;
+    private String status;          // PENDING, VISITED, SKIPPED, POSTPONED
+    private java.time.Instant visitedAt;
+    private String visitSource;     // MANUAL, AUTO_GEOFENCE, MOMENT, CHECKIN
+    private Integer postponedToDay;
 }

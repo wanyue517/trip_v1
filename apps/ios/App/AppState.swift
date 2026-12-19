@@ -218,11 +218,21 @@ public final class AppState {
         }
     }
 
-    public func updateUserPreferences(budgetPref: String, transportPref: String, pacePref: String) async throws {
+    public func updateUserPreferences(
+        budgetPref: String,
+        transportPref: String,
+        pacePref: String,
+        schedulePreset: String? = nil,
+        dailyStartTime: String? = nil,
+        dailyEndTime: String? = nil
+    ) async throws {
         let updated = try await apiClient.updatePreferences(
             budgetPref: budgetPref,
             transportPref: transportPref,
             pacePref: pacePref,
+            schedulePreset: schedulePreset,
+            dailyStartTime: dailyStartTime,
+            dailyEndTime: dailyEndTime,
             interests: currentUser.preferences.interests
         )
         currentUser.preferences = updated

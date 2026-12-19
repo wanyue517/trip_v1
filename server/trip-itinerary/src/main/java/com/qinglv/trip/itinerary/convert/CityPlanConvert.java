@@ -90,6 +90,10 @@ public class CityPlanConvert {
                 .longitude(item.getLongitude())
                 .locked(Boolean.TRUE.equals(item.getLocked()))
                 .optionalItem(Boolean.TRUE.equals(item.getOptionalItem()))
+                .status(item.getStatus() != null && !item.getStatus().isBlank() ? item.getStatus() : "PENDING")
+                .visitedAt(item.getVisitedAt() != null ? item.getVisitedAt().toString() : null)
+                .visitSource(item.getVisitSource())
+                .postponedToDay(item.getPostponedToDay())
                 .imageUrl(imgUrl)
                 .build();
     }

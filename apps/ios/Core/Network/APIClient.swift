@@ -220,12 +220,18 @@ public final class APIClient {
         budgetPref: String?,
         transportPref: String?,
         pacePref: String?,
+        schedulePreset: String? = nil,
+        dailyStartTime: String? = nil,
+        dailyEndTime: String? = nil,
         interests: [String]?
     ) async throws -> UserPreference {
         var body: [String: Any] = [:]
         if let budgetPref { body["budgetPref"] = budgetPref }
         if let transportPref { body["transportPref"] = transportPref }
         if let pacePref { body["pacePref"] = pacePref }
+        if let schedulePreset { body["schedulePreset"] = schedulePreset }
+        if let dailyStartTime { body["dailyStartTime"] = dailyStartTime }
+        if let dailyEndTime { body["dailyEndTime"] = dailyEndTime }
         if let interests { body["interests"] = interests }
         return try await request(path: "/api/v1/users/me/preferences", method: "PATCH", body: body)
     }
@@ -914,6 +920,19 @@ public final class APIClient {
 
     public func postponePlanItem(tripId: String, itemId: String) async throws -> CityGuide {
         try await request(path: "/api/v1/trips/\(tripId)/items/\(itemId)/postpone", method: "POST", body: [:])
+    }
+
+    public func updatePlanItemStatus(
+        tripId: String,
+        itemId: String,
+        status: String,
+        visitSource: String = "MANUAL"
+    ) async throws -> CityGuide {
+        try await request(
+            path: "/api/v1/trips/\(tripId)/items/\(itemId)/status",
+            method: "PATCH",
+            body: ["status": status, "visitSource": visitSource]
+        )
     }
 
     public func updateLegBooking(tripId: String, legKey: String, carrierNo: String?, actualPrice: Double?, departureTime: String?, arrivalTime: String? = nil) async throws {

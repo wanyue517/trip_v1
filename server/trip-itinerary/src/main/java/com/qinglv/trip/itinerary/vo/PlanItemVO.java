@@ -26,6 +26,10 @@ public class PlanItemVO {
     private Double longitude;
     private boolean locked;
     private boolean optionalItem;
+    private String status;
+    private String visitedAt;
+    private String visitSource;
+    private Integer postponedToDay;
     private String imageUrl;
 
     @Data

@@ -436,6 +436,67 @@ class CityItinerarySchedulerTest {
         assertThat(clockToMin(last.getStartsAt()) + last.getDurationMin()).isLessThanOrEqualTo(21 * 60 + 15);
     }
 
+    @Test
+    void customDailyScheduleControlsStartAndEveningReturnCeiling() {
+        CityStop xa = makeStop("西安", 1, CENTER_LAT, CENTER_LNG);
+        KbCityGuideEntry museum = poi(721L, "陕西历史博物馆", "CULTURE", "MORNING", 96, 180, 34.2241, 108.9554, null);
+        museum.setRecommended(true);
+        KbCityGuideEntry wall = poi(722L, "西安城墙", "SCENIC", "AFTERNOON", 92, 120, 34.2590, 108.9470, null);
+        wall.setRecommended(true);
+        KbCityGuideEntry nightCity = poi(723L, "大唐不夜城", "DISTRICT", "NIGHT", 97, 180, 34.2135, 108.9645, null);
+        nightCity.setDaytimeViability("NIGHT_ONLY");
+        nightCity.setRecommended(true);
+
+        // Early-return schedule (09:30 - 19:30): starts at 09:30 and avoids late-night 21:30+ finish
+        List<CityPlanTemplateBuilder.DayDraft> earlyReturn = templateBuilder.buildDays(
+                xa, List.of(), List.of(museum, wall, nightCity),
+                303L, LocalDate.of(2026, 6, 10), "MODERATE", null, null,
+                Set.of(), Map.of(), "CUSTOM", "09:30", "19:30", Set.of());
+
+        assertThat(earlyReturn.get(0).items().get(0).getStartsAt()).isEqualTo("09:30");
+        assertThat(earlyReturn.get(0).day().getAvailableTo()).isEqualTo("19:30");
+        for (PlanItem v : visitItems(earlyReturn.get(0))) {
+            assertThat(clockToMin(v.getEndsAt())).isLessThanOrEqualTo(19 * 60 + 30);
+        }
+    }
+
+    @Test
+    void visitedItemsStayLockedWithTraceAndExcludedSpotsNeverReappear() {
+        CityStop xa = makeStop("西安", 1, CENTER_LAT, CENTER_LNG);
+        KbCityGuideEntry a = poi(731L, "陕西历史博物馆", "CULTURE", "MORNING", 96, 150, 34.2241, 108.9554, null);
+        a.setRecommended(true);
+        KbCityGuideEntry b = poi(732L, "大明宫国家遗址公园", "SCENIC", "AFTERNOON", 91, 120, 34.2899, 108.9633, null);
+        b.setRecommended(true);
+        KbCityGuideEntry c = poi(733L, "西安城墙", "SCENIC", "AFTERNOON", 92, 120, 34.2590, 108.9470, null);
+        c.setRecommended(true);
+
+        PlanItem visitedA = new PlanItem();
+        visitedA.setTitle("陕西历史博物馆");
+        visitedA.setType("SPOT");
+        visitedA.setPoiType("CULTURE");
+        visitedA.setStartsAt("09:30");
+        visitedA.setDurationMin(150);
+        visitedA.setLatitude(34.2241);
+        visitedA.setLongitude(108.9554);
+        visitedA.setLocked(true);
+        visitedA.setStatus("VISITED");
+        visitedA.setVisitSource("AUTO_GEOFENCE");
+
+        List<CityPlanTemplateBuilder.DayDraft> drafts = templateBuilder.buildDays(
+                xa, List.of(), List.of(a, b, c),
+                304L, LocalDate.of(2026, 6, 10), "MODERATE", null, null,
+                Set.of(), Map.of(1, List.of(visitedA)), "STANDARD", "09:00", "21:30",
+                Set.of("陕西历史博物馆", "大明宫国家遗址公园"));
+
+        List<PlanItem> visits = visitItems(drafts.get(0));
+        List<String> titles = visits.stream().map(PlanItem::getTitle).toList();
+        assertThat(titles).contains("陕西历史博物馆", "西安城墙");
+        assertThat(titles).doesNotContain("大明宫国家遗址公园");
+        PlanItem keptA = visits.stream().filter(it -> "陕西历史博物馆".equals(it.getTitle())).findFirst().orElseThrow();
+        assertThat(keptA.getStatus()).isEqualTo("VISITED");
+        assertThat(keptA.getVisitSource()).isEqualTo("AUTO_GEOFENCE");
+    }
+
     private CityStop makeStop(String name, int nights, double lat, double lng) {
         CityStop s = new CityStop();
         s.setNodeKey("n_" + name);

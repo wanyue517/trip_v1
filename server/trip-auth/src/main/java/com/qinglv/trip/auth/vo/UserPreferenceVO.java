@@ -12,5 +12,8 @@ public class UserPreferenceVO {
     private String budgetPref;
     private String transportPref;
     private String pacePref;
+    private String schedulePreset;
+    private String dailyStartTime;
+    private String dailyEndTime;
     private List<String> interests;
 }

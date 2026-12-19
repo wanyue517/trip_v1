@@ -158,17 +158,142 @@ public final class CityGuideViewModel {
     }
 
     public func postponeItem(itemId: String, appState: AppState) async {
+        await updateItemStatus(itemId: itemId, status: "POSTPONED", visitSource: "MANUAL", appState: appState)
+    }
+
+    public func updateItemStatus(
+        itemId: String,
+        status: String,
+        visitSource: String = "MANUAL",
+        appState: AppState
+    ) async {
         if !appState.useOfflineDemoMode {
             do {
                 try await appState.ensureAuthenticated()
-                let updated = try await appState.apiClient.postponePlanItem(tripId: trip.tripId, itemId: itemId)
+                let updated = try await appState.apiClient.updatePlanItemStatus(
+                    tripId: trip.tripId,
+                    itemId: itemId,
+                    status: status,
+                    visitSource: visitSource
+                )
                 guide = updated
                 Self.guideCache[cacheKey] = updated
                 OfflineTripStore.shared.saveCityGuide(updated)
             } catch {
                 errorMessage = error.localizedDescription
             }
+            return
         }
+        // Offline demo fallback
+        if var current = guide, selectedDayIndex < current.days.count,
+           let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) {
+            current.days[selectedDayIndex].items[idx].status = status
+            if status == "VISITED" { current.days[selectedDayIndex].items[idx].locked = true }
+            guide = current
+        }
+    }
+
+    public func reloadFromServer(appState: AppState) async {
+        guard !appState.useOfflineDemoMode else { return }
+        do {
+            try await appState.ensureAuthenticated()
+            let fetched = try await appState.apiClient.getCityGuide(tripId: trip.tripId, nodeKey: stop.nodeKey)
+            if fetched.generated {
+                guide = fetched
+                Self.guideCache[cacheKey] = fetched
+                OfflineTripStore.shared.saveCityGuide(fetched)
+            }
+        } catch {
+            // Silent background refresh
+        }
+    }
+
+    // MARK: - Time-Aware Pending Spot Confirmation Window
+    public var isPromptSheetExpanded: Bool = true
+    public var dismissedPromptKeys: Set<String> = []
+
+    private static let isoDayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
+    public struct PendingPromptContext {
+        public let dayIndex: Int
+        public let windowKey: String
+        public let canPostpone: Bool
+        public let items: [PlanItem]
+    }
+
+    public func computePendingPrompt(now: Date = Date()) -> PendingPromptContext? {
+        guard let days = guide?.days, !days.isEmpty else { return nil }
+        let tripStatus = trip.state.uppercased()
+        if tripStatus == "COMPLETED" || tripStatus == "ARCHIVED" || tripStatus == "CANCELLED" {
+            return nil
+        }
+        let cal = Calendar.current
+        let todayStr = Self.isoDayFormatter.string(from: now)
+        let yesterdayStr = cal.date(byAdding: .day, value: -1, to: now).map { Self.isoDayFormatter.string(from: $0) }
+        let hour = cal.component(.hour, from: now)
+        let minute = cal.component(.minute, from: now)
+        let minsOfDay = hour * 60 + minute
+
+        let safeIdx = min(max(0, selectedDayIndex), days.count - 1)
+        let day = days[safeIdx]
+        guard let dayDate = day.localDate, !dayDate.isEmpty else { return nil }
+
+        let visitablePending = day.items.filter { item in
+            let upper = item.type.uppercased()
+            let poi = (item.poiType ?? "").uppercased()
+            guard upper != "HOTEL" && upper != "TRANSIT" && poi != "ANCHOR" else { return false }
+            let t = item.title
+            if (t.contains("站") || t.contains("机场") || t.contains("枢纽"))
+                && (t.hasPrefix("抵达") || t.hasPrefix("前往") || t.hasPrefix("离开")) {
+                return false
+            }
+            if t.contains("酒店") || t.contains("入住") || t.contains("住宿") || t.contains("退房出发") {
+                return false
+            }
+            return item.normalizedStatus == "PENDING"
+        }
+        guard !visitablePending.isEmpty else { return nil }
+
+        let canPostpone = safeIdx + 1 < days.count
+        if dayDate == todayStr {
+            if minsOfDay >= 20 * 60 + 30 {
+                let key = "\(trip.tripId)_\(stop.nodeKey)_d\(day.dayIndex)_evening"
+                return PendingPromptContext(dayIndex: day.dayIndex, windowKey: key, canPostpone: canPostpone, items: visitablePending)
+            }
+            if minsOfDay >= 14 * 60 + 30 {
+                let morningOnly = visitablePending.filter { $0.timePeriodLabel == "上午" }
+                if !morningOnly.isEmpty {
+                    let key = "\(trip.tripId)_\(stop.nodeKey)_d\(day.dayIndex)_afternoon"
+                    return PendingPromptContext(dayIndex: day.dayIndex, windowKey: key, canPostpone: canPostpone, items: morningOnly)
+                }
+            }
+        } else if let yStr = yesterdayStr, dayDate == yStr {
+            let key = "\(trip.tripId)_\(stop.nodeKey)_d\(day.dayIndex)_nextday"
+            return PendingPromptContext(dayIndex: day.dayIndex, windowKey: key, canPostpone: canPostpone, items: visitablePending)
+        }
+        return nil
+    }
+
+    public func isPromptDismissed(windowKey: String) -> Bool {
+        if dismissedPromptKeys.contains(windowKey) { return true }
+        return UserDefaults.standard.bool(forKey: "prompt_dismissed_\(windowKey)")
+    }
+
+    public func dismissPrompt(windowKey: String) {
+        dismissedPromptKeys.insert(windowKey)
+        UserDefaults.standard.set(true, forKey: "prompt_dismissed_\(windowKey)")
+        isPromptSheetExpanded = false
+    }
+
+    public func reopenPrompt(windowKey: String) {
+        dismissedPromptKeys.remove(windowKey)
+        UserDefaults.standard.removeObject(forKey: "prompt_dismissed_\(windowKey)")
+        isPromptSheetExpanded = true
     }
 
     public static func normalizeSpotTitle(_ raw: String) -> String {

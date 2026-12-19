@@ -24,6 +24,9 @@ public class UserConvert {
                     .budgetPref("MODERATE")
                     .transportPref("RAIL_FIRST")
                     .pacePref("RELAXED")
+                    .schedulePreset("STANDARD")
+                    .dailyStartTime("09:00")
+                    .dailyEndTime("21:30")
                     .interests(List.of("美食", "自然"))
                     .build();
         }
@@ -35,6 +38,9 @@ public class UserConvert {
                 .budgetPref(pref.getBudgetPref())
                 .transportPref(pref.getTransportPref())
                 .pacePref(pref.getPacePref())
+                .schedulePreset(pref.getSchedulePreset() != null ? pref.getSchedulePreset() : "STANDARD")
+                .dailyStartTime(pref.getDailyStartTime() != null ? pref.getDailyStartTime() : "09:00")
+                .dailyEndTime(pref.getDailyEndTime() != null ? pref.getDailyEndTime() : "21:30")
                 .interests(interests)
                 .build();
     }

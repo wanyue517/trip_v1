@@ -106,6 +106,29 @@ public class SocialMomentService {
                     idx++);
         }
 
+        // Auto-mark matching PENDING plan_item in this trip as VISITED when user publishes a spot-tagged moment
+        if (tripId != null && !poiTitle.isBlank()) {
+            try {
+                jdbcTemplate.update("""
+                        UPDATE plan_item
+                        SET status = 'VISITED',
+                            visited_at = CURRENT_TIMESTAMP,
+                            visit_source = 'MOMENT',
+                            locked = TRUE
+                        WHERE status = 'PENDING'
+                          AND title = ?
+                          AND day_plan_id IN (
+                              SELECT dp.id
+                              FROM day_plan dp
+                              JOIN trip t ON t.current_version_id = dp.trip_version_id
+                              WHERE t.id = ? AND t.owner_id = ?
+                          )
+                        """, poiTitle, tripId, authorId);
+            } catch (Exception ignored) {
+                // Never block moment publishing if itinerary sync fails
+            }
+        }
+
         return getPostDetail(authorId, postId);
     }
 

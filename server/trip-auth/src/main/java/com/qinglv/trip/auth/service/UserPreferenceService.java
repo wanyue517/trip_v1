@@ -56,6 +56,7 @@ public class UserPreferenceService {
         if (request.getPacePref() != null) {
             pref.setPacePref(request.getPacePref());
         }
+        applyDailySchedule(pref, request);
         if (request.getInterests() != null) {
             pref.setInterestsJson(jsonCodec.toJson(request.getInterests()));
         }
@@ -66,6 +67,64 @@ public class UserPreferenceService {
             preferenceMapper.updateById(pref);
         }
         return userConvert.toPreferenceVO(pref);
+    }
+
+    private void applyDailySchedule(UserPreference pref, UpdatePreferenceRequest request) {
+        String preset = request.getSchedulePreset() != null ? request.getSchedulePreset().trim().toUpperCase() : null;
+        if (preset != null) {
+            switch (preset) {
+                case "EARLY", "EARLY_BIRD" -> {
+                    pref.setSchedulePreset("EARLY_BIRD");
+                    pref.setDailyStartTime("08:00");
+                    pref.setDailyEndTime("21:00");
+                    return;
+                }
+                case "STANDARD" -> {
+                    pref.setSchedulePreset("STANDARD");
+                    pref.setDailyStartTime("09:00");
+                    pref.setDailyEndTime("21:30");
+                    return;
+                }
+                case "LATE", "LATE_OWL" -> {
+                    pref.setSchedulePreset("LATE_OWL");
+                    pref.setDailyStartTime("10:30");
+                    pref.setDailyEndTime("22:30");
+                    return;
+                }
+                case "RELAXED_DAY" -> {
+                    pref.setSchedulePreset("RELAXED_DAY");
+                    pref.setDailyStartTime("09:30");
+                    pref.setDailyEndTime("20:00");
+                    return;
+                }
+                case "CUSTOM" -> pref.setSchedulePreset("CUSTOM");
+                default -> {
+                    // ignore unknown preset
+                }
+            }
+        }
+        if (isValidClock(request.getDailyStartTime())) {
+            pref.setDailyStartTime(request.getDailyStartTime().trim());
+        } else if (pref.getDailyStartTime() == null) {
+            pref.setDailyStartTime("09:00");
+        }
+        if (isValidClock(request.getDailyEndTime())) {
+            pref.setDailyEndTime(request.getDailyEndTime().trim());
+        } else if (pref.getDailyEndTime() == null) {
+            pref.setDailyEndTime("21:30");
+        }
+        if (pref.getSchedulePreset() == null) {
+            pref.setSchedulePreset("STANDARD");
+        }
+    }
+
+    private boolean isValidClock(String clock) {
+        if (clock == null) return false;
+        String trimmed = clock.trim();
+        if (!trimmed.matches("^\\d{2}:\\d{2}$")) return false;
+        int hh = Integer.parseInt(trimmed.substring(0, 2));
+        int mm = Integer.parseInt(trimmed.substring(3, 5));
+        return hh >= 6 && hh <= 23 && mm >= 0 && mm < 60;
     }
 
     @Transactional

@@ -107,6 +107,19 @@ public class CityPlanController {
                 SecurityContextHelper.requireCurrentUserId(), tripId, itemId));
     }
 
+    @PatchMapping("/items/{itemId}/status")
+    public R<CityGuideVO> updatePlanItemStatus(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("itemId") Long itemId,
+            @RequestBody UpdateItemStatusRequest request) {
+        return R.ok(cityPlanService.updatePlanItemStatus(
+                SecurityContextHelper.requireCurrentUserId(),
+                tripId,
+                itemId,
+                request.getStatus(),
+                request.getVisitSource()));
+    }
+
     @PatchMapping("/legs/{legKey}/booking")
     public R<Void> updateLegBooking(
             @PathVariable("tripId") Long tripId,
@@ -141,5 +154,11 @@ public class CityPlanController {
         private java.math.BigDecimal actualPrice;
         private String departureTime;
         private String arrivalTime;
+    }
+
+    @lombok.Data
+    public static class UpdateItemStatusRequest {
+        private String status;      // PENDING, VISITED, SKIPPED, POSTPONED
+        private String visitSource; // MANUAL, AUTO_GEOFENCE, MOMENT, CHECKIN
     }
 }

@@ -71,8 +71,29 @@ public class CityPlanTemplateBuilder {
                                     Set<String> travelerTags,
                                     Map<Integer, List<PlanItem>> pinnedByDayIndex,
                                     String departureHabit) {
-        int habitStartMin = resolveHabitStartMinutes(departureHabit, pace);
+        return buildDays(stop, highlights, kbEntries, versionId, arrival, pace,
+                arrivalLeg, departureLeg, travelerTags, pinnedByDayIndex, departureHabit,
+                null, null, Set.of());
+    }
+
+    public List<DayDraft> buildDays(CityStop stop, List<String> highlights, List<KbCityGuideEntry> kbEntries,
+                                    Long versionId, LocalDate arrival, String pace,
+                                    TransportLeg arrivalLeg, TransportLeg departureLeg,
+                                    Set<String> travelerTags,
+                                    Map<Integer, List<PlanItem>> pinnedByDayIndex,
+                                    String departureHabit,
+                                    String dailyStartTime,
+                                    String dailyEndTime,
+                                    Set<String> excludedSpotTitles) {
+        int defaultHabitStart = resolveHabitStartMinutes(departureHabit, pace);
+        int habitStartMin = (dailyStartTime != null && dailyStartTime.contains(":"))
+                ? Math.max(6 * 60, Math.min(13 * 60, parseClockMinutes(dailyStartTime, defaultHabitStart)))
+                : defaultHabitStart;
+        int habitEndMin = (dailyEndTime != null && dailyEndTime.contains(":"))
+                ? Math.max(17 * 60, Math.min(23 * 60 + 30, parseClockMinutes(dailyEndTime, 21 * 60 + 30)))
+                : (21 * 60 + 30);
         String habitStartClock = formatClock(habitStartMin);
+        String habitEndClock = formatClock(habitEndMin);
         int stayNights = stop.getStayNights() == null ? 0 : Math.max(0, stop.getStayNights());
         boolean transitStop = (stayNights == 0);
         boolean hasBothLegs = arrivalLeg != null && departureLeg != null;
@@ -85,12 +106,14 @@ public class CityPlanTemplateBuilder {
                 ? List.of()
                 : (highlights == null ? List.of() : highlights);
 
+        Set<String> excludedNorm = excludedSpotTitles == null ? Set.of() : excludedSpotTitles;
         List<KbCityGuideEntry> visitablePois = kbEntries.stream()
                 .filter(e -> !"HOTEL_ZONE".equalsIgnoreCase(e.getCategory()))
                 .filter(e -> {
                     String type = PoiType.normalize(e.getPoiType(), e.getCategory());
                     return PoiType.VISITABLE_TYPES.contains(type);
                 })
+                .filter(e -> e.getTitle() == null || !excludedNorm.contains(normalizeTitle(e.getTitle())))
                 .toList();
 
         HotelAnchor anchor = transitStop
@@ -128,13 +151,13 @@ public class CityPlanTemplateBuilder {
             day.setDayIndex(d + 1);
             day.setLocalDate(arrival == null ? null : arrival.plusDays(d));
             day.setSummary(stop.getDisplayName() + " 第" + (d + 1) + "天");
-            day.setAvailableFrom("RELAXED".equals(pace) ? "09:30" : "08:30");
-            day.setAvailableTo("21:00");
+            day.setAvailableFrom(habitStartClock);
+            day.setAvailableTo(habitEndClock);
             dayPlans.add(day);
 
             List<PlanItem> startItems = new ArrayList<>();
             int seq = 1;
-            int arrivalReadyMinutes = 9 * 60;
+            int arrivalReadyMinutes = habitStartMin;
             if (isFirstDay && arrivalLeg != null && arrivalLeg.getToStation() != null && !arrivalLeg.getToStation().isBlank()) {
                 int accessMin = arrivalLeg.getToAccessMin() != null ? arrivalLeg.getToAccessMin() : 30;
                 int accessCost = arrivalLeg.getToAccessCost() != null ? arrivalLeg.getToAccessCost().intValue() : 10;
@@ -198,7 +221,7 @@ public class CityPlanTemplateBuilder {
             int realDepartAccessMin = 30;
             int totalDepartBufferMin = 60;
             double departHubDistKm = 0.0;
-            int latestSightseeingEndMin = 22 * 60 + 30;
+            int latestSightseeingEndMin = habitEndMin;
             int departStartClockMin = 17 * 60;
             if (isLastDay && departureLeg != null) {
                 int baseAccess = departureLeg.getFromAccessMin() != null ? departureLeg.getFromAccessMin() : 30;
@@ -254,7 +277,12 @@ public class CityPlanTemplateBuilder {
                 }
             }
 
-            int startMin = isFirstDay ? Math.max(8 * 60 + 45, arrivalReadyMinutes) : (habitStartMin + 15);
+            int startMin = (isFirstDay && arrivalLeg != null)
+                    ? Math.max(8 * 60, arrivalReadyMinutes)
+                    : (habitStartMin + 10);
+            if (isLastDay && departureLeg != null) {
+                latestSightseeingEndMin = Math.min(habitEndMin, latestSightseeingEndMin);
+            }
             boolean hasEndHub = isLastDay && departureLeg != null
                     && departureLeg.getFromHubLat() != null && departureLeg.getFromHubLng() != null;
             double endLat = hasEndHub ? departureLeg.getFromHubLat() : anchor.latitude();
@@ -289,14 +317,14 @@ public class CityPlanTemplateBuilder {
             if (!stops.isEmpty()) {
                 for (CityItineraryScheduler.ScheduledStop st : stops) {
                     PlanItem poiItem;
-                    if (st.kbEntry() != null) {
+                    if (st.pinnedItem() != null) {
+                        poiItem = clonePinnedItem(day, seq++, st.pinnedItem(), formatClock(st.startMin()),
+                                formatClock(st.endMin()), st.badges(), stop);
+                    } else if (st.kbEntry() != null) {
                         poiItem = fromKbEntry(day, seq++, st.kbEntry(), formatClock(st.startMin()), stop, st.badges());
                         poiItem.setDurationMin(st.durationMin());
                         poiItem.setEndsAt(formatClock(st.endMin()));
                         poiItem.setLocked(st.locked());
-                    } else if (st.pinnedItem() != null) {
-                        poiItem = clonePinnedItem(day, seq++, st.pinnedItem(), formatClock(st.startMin()),
-                                formatClock(st.endMin()), st.badges(), stop);
                     } else {
                         continue;
                     }
@@ -394,7 +422,16 @@ public class CityPlanTemplateBuilder {
         it.setLongitude(src.getLongitude() != null ? src.getLongitude() : stop.getLongitude());
         it.setLocked(true);
         it.setOptionalItem(Boolean.TRUE.equals(src.getOptionalItem()));
+        it.setStatus(src.getStatus() != null && !src.getStatus().isBlank() ? src.getStatus() : "PENDING");
+        it.setVisitedAt(src.getVisitedAt());
+        it.setVisitSource(src.getVisitSource());
+        it.setPostponedToDay(src.getPostponedToDay());
         return it;
+    }
+
+    private String normalizeTitle(String raw) {
+        if (raw == null) return "";
+        return raw.trim().replace("（", "(").replace("）", ")").replaceAll("\\s+", "").toLowerCase();
     }
 
     private int resolveHabitStartMinutes(String departureHabit, String pace) {

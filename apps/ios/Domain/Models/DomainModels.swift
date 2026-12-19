@@ -33,6 +33,9 @@ public struct UserPreference: Codable {
     public var budgetPref: String?
     public var transportPref: String?
     public var pacePref: String?
+    public var schedulePreset: String?
+    public var dailyStartTime: String?
+    public var dailyEndTime: String?
     public var interests: [String]?
 }
 
@@ -922,7 +925,41 @@ public struct PlanItem: Codable, Identifiable {
     public let longitude: Double?
     public var locked: Bool
     public let optionalItem: Bool
+    public var status: String?
+    public var visitedAt: String?
+    public var visitSource: String?
+    public var postponedToDay: Int?
     public let imageUrl: String?
+
+    public var normalizedStatus: String {
+        let raw = (status ?? "PENDING").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return raw.isEmpty ? "PENDING" : raw
+    }
+
+    public var startMinutesOfDay: Int? {
+        guard let s = startsAt, s.contains(":") else { return nil }
+        let parts = s.split(separator: ":")
+        guard parts.count >= 2, let hh = Int(parts[0]), let mm = Int(parts[1]) else { return nil }
+        return hh * 60 + mm
+    }
+
+    public var timePeriodLabel: String {
+        guard let mins = startMinutesOfDay else { return "全天" }
+        if mins < 12 * 60 + 30 { return "上午" }
+        if mins < 17 * 60 + 30 { return "下午" }
+        return "晚间"
+    }
+
+    public var durationLabel: String {
+        if durationMin >= 60 {
+            let hours = Double(durationMin) / 60.0
+            if abs(hours - hours.rounded()) < 0.1 {
+                return "约 \(Int(hours.rounded())) 小时"
+            }
+            return String(format: "约 %.1f 小时", hours)
+        }
+        return "\(max(15, durationMin)) 分钟"
+    }
 
     public init(
         itemId: String,
@@ -943,6 +980,10 @@ public struct PlanItem: Codable, Identifiable {
         longitude: Double? = nil,
         locked: Bool,
         optionalItem: Bool,
+        status: String? = "PENDING",
+        visitedAt: String? = nil,
+        visitSource: String? = nil,
+        postponedToDay: Int? = nil,
         imageUrl: String? = nil
     ) {
         self.itemId = itemId
@@ -963,6 +1004,10 @@ public struct PlanItem: Codable, Identifiable {
         self.longitude = longitude
         self.locked = locked
         self.optionalItem = optionalItem
+        self.status = status
+        self.visitedAt = visitedAt
+        self.visitSource = visitSource
+        self.postponedToDay = postponedToDay
         self.imageUrl = imageUrl
     }
 }
