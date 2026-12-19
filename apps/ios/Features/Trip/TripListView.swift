@@ -776,6 +776,15 @@ public struct TripDetailView: View {
                     } label: {
                         Label("暂停行程", systemImage: "pause.circle")
                     }
+                    Button {
+                        Task {
+                            if let updated = try? await appState.finishTrip(tripId: savedTrip.tripId) {
+                                trip = updated
+                            }
+                        }
+                    } label: {
+                        Label("结束行程", systemImage: "flag.checkered")
+                    }
                 }
                 Button(role: .destructive) {
                     showDeleteConfirm = true
@@ -817,84 +826,75 @@ public struct TripDetailView: View {
         }
     }
 
-    // MARK: - Bottom Fixed Action Bar
+    // MARK: - Bottom Fixed Action Bar (Hidden Once Ongoing; Hub Navigation Lives Inline on Timeline)
 
     @ViewBuilder
     private var bottomActionBar: some View {
-        VStack(spacing: 0) {
+        let shouldShowBar: Bool = {
             if let savedTrip = trip {
-                if savedTrip.state == "COMPLETED" {
-                    AppButton("旅程回顾", icon: "photo.on.rectangle", variant: .primary, fullWidth: true) {
-                        showRecapSheet = true
-                    }
-                } else if savedTrip.isOngoing {
-                    NavigationLink {
-                        TravelModeView(trip: savedTrip)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "location.north.line.fill")
-                                .font(AppFont.labelLg)
-                            Text("进入旅行导航")
-                                .font(AppFont.labelLg)
+                return !savedTrip.isOngoing
+            }
+            return previewPlan != nil
+        }()
+
+        if shouldShowBar {
+            VStack(spacing: 0) {
+                if let savedTrip = trip {
+                    if savedTrip.state == "COMPLETED" {
+                        AppButton("旅程回顾", icon: "photo.on.rectangle", variant: .primary, fullWidth: true) {
+                            showRecapSheet = true
                         }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(AppColor.primaryGradient)
-                        .clipShape(Capsule())
-                        .shadow(color: AppColor.shadowPrimary, radius: 12, x: 0, y: 5)
+                    } else {
+                        AppButton(
+                            savedTrip.state == "PAUSED" ? "恢复旅行" : "开始行程",
+                            icon: "play.fill",
+                            variant: .primary,
+                            fullWidth: true,
+                            isLoading: isStartingTrip
+                        ) {
+                            Task { await handleStartTripTap() }
+                        }
                     }
-                    .buttonStyle(.plain)
-                } else {
-                    AppButton(
-                        savedTrip.state == "PAUSED" ? "恢复旅行" : "开始行程",
-                        icon: "play.fill",
-                        variant: .primary,
-                        fullWidth: true,
-                        isLoading: isStartingTrip
-                    ) {
-                        Task { await handleStartTripTap() }
-                    }
-                }
-            } else if let plan = previewPlan {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("参考预算")
-                            .font(AppFont.caption)
-                            .foregroundStyle(AppColor.textSecondary)
-                        Text("¥\(Int(plan.payload.budget.totalMin).formatted())–\(Int(plan.payload.budget.totalMax).formatted())")
-                            .font(AppFont.monoMd)
-                            .foregroundStyle(AppColor.orange)
-                            .lineLimit(1)
-                    }
+                } else if let plan = previewPlan {
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("参考预算")
+                                .font(AppFont.caption)
+                                .foregroundStyle(AppColor.textSecondary)
+                            Text("¥\(Int(plan.payload.budget.totalMin).formatted())–\(Int(plan.payload.budget.totalMax).formatted())")
+                                .font(AppFont.monoMd)
+                                .foregroundStyle(AppColor.orange)
+                                .lineLimit(1)
+                        }
 
-                    Spacer(minLength: 4)
+                        Spacer(minLength: 4)
 
-                    AppButton(
-                        "开始行程",
-                        icon: "play.fill",
-                        variant: .primary,
-                        isLoading: isStartingTrip
-                    ) {
-                        Task { await handleStartTripTap() }
+                        AppButton(
+                            "开始行程",
+                            icon: "play.fill",
+                            variant: .primary,
+                            isLoading: isStartingTrip
+                        ) {
+                            Task { await handleStartTripTap() }
+                        }
+                        .disabled(isSavingPreview)
                     }
-                    .disabled(isSavingPreview)
                 }
             }
+            .padding(.horizontal, AppSpacing.pageMargin)
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .background(
+                AppColor.surfaceCard
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(AppColor.borderSubtle.opacity(0.85))
+                            .frame(height: 0.75)
+                    }
+                    .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: -3)
+                    .ignoresSafeArea(edges: .bottom)
+            )
         }
-        .padding(.horizontal, AppSpacing.pageMargin)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
-        .background(
-            AppColor.surfaceCard
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(AppColor.borderSubtle.opacity(0.85))
-                        .frame(height: 0.75)
-                }
-                .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: -3)
-                .ignoresSafeArea(edges: .bottom)
-        )
     }
 
     // MARK: - Hero Banner
@@ -1154,19 +1154,33 @@ public struct TripDetailView: View {
         RouteTimelineRow(style: nodeStyle, isFirst: isFirst, isLast: isLast, dashedBelow: nextLeg != nil) {
             VStack(alignment: .leading, spacing: 10) {
                 if stop.role == "ORIGIN" || stop.role == "RETURN" {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(stop.displayName)
-                                .font(AppFont.titleLg)
-                                .foregroundStyle(AppColor.textPrimary)
-                            Text(stop.role == "ORIGIN" ? "· 出发地" : "· 返程")
-                                .font(AppFont.bodyMd)
+                    let hubMode = nextLeg?.mode ?? savedTrip.legs.last?.mode ?? "HSR"
+                    let hubName = nextLeg?.fromStation ?? navTarget.name
+                    let isHubTransit = !["DRIVE", "CAR", "CHARTER", "CARPOOL"].contains(hubMode.uppercased())
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(stop.displayName)
+                                    .font(AppFont.titleLg)
+                                    .foregroundStyle(AppColor.textPrimary)
+                                Text(stop.role == "ORIGIN" ? "· 出发地" : "· 返程")
+                                    .font(AppFont.bodyMd)
+                                    .foregroundStyle(AppColor.textSecondary)
+                            }
+                            Label(hubName, systemImage: TransportModeVisual.from(hubMode).symbol)
+                                .font(AppFont.bodySm)
                                 .foregroundStyle(AppColor.textSecondary)
+                                .lineLimit(1)
                         }
-                        let hubMode = nextLeg?.mode ?? savedTrip.legs.last?.mode ?? "HSR"
-                        Label(nextLeg?.fromStation ?? navTarget.name, systemImage: TransportModeVisual.from(hubMode).symbol)
-                            .font(AppFont.bodySm)
-                            .foregroundStyle(AppColor.textSecondary)
+                        Spacer(minLength: 4)
+                        if isHubTransit, (navTarget.latitude != 0 || navTarget.longitude != 0) {
+                            hubNavCapsule(
+                                name: hubName,
+                                subtitle: navTarget.subtitle ?? stop.displayName,
+                                lat: navTarget.latitude,
+                                lng: navTarget.longitude
+                            )
+                        }
                     }
                     .padding(.vertical, 2)
                 } else {
@@ -1187,13 +1201,21 @@ public struct TripDetailView: View {
                 }
 
                 if let leg = nextLeg, !isLast {
+                    let departureHubNav: (name: String, subtitle: String, lat: Double, lng: Double)? = {
+                        guard stop.role != "ORIGIN",
+                              let hub = leg.fromStation, !hub.isEmpty,
+                              let lat = leg.fromHubLat, let lng = leg.fromHubLng,
+                              (lat != 0 || lng != 0) else { return nil }
+                        return (hub, "\(leg.fromName) · 乘车枢纽", lat, lng)
+                    }()
                     intercityLegCard(
                         mode: leg.mode,
                         fromLabel: leg.fromStation ?? leg.fromName,
                         toLabel: leg.toStation ?? leg.toName,
                         durationMin: leg.durationMin,
                         priceMin: leg.priceMin,
-                        priceMax: leg.priceMax
+                        priceMax: leg.priceMax,
+                        hubNav: departureHubNav
                     )
                 }
             }
@@ -1335,13 +1357,37 @@ public struct TripDetailView: View {
         }
     }
 
+    private func hubNavCapsule(name: String, subtitle: String, lat: Double, lng: Double) -> some View {
+        NavigationLink {
+            InAppNavigationView(
+                destinationName: name,
+                destinationCoordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
+                subtitle: subtitle
+            )
+        } label: {
+            HStack(spacing: 3.5) {
+                Image(systemName: "location.north.line.fill")
+                    .font(.system(size: 10, weight: .bold))
+                Text("导航")
+                    .font(.system(size: 11.5, weight: .semibold))
+            }
+            .foregroundStyle(AppColor.primary)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(AppColor.primaryContainer)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func intercityLegCard(
         mode: String,
         fromLabel: String,
         toLabel: String,
         durationMin: Int?,
         priceMin: Double?,
-        priceMax: Double?
+        priceMax: Double?,
+        hubNav: (name: String, subtitle: String, lat: Double, lng: Double)? = nil
     ) -> some View {
         let visual = TransportModeVisual.from(mode)
         return AppCard(padding: 12, cornerRadius: AppRadius.lg, style: .standard) {
@@ -1368,12 +1414,22 @@ public struct TripDetailView: View {
 
                 Spacer(minLength: 4)
 
-                if let minP = priceMin {
-                    let maxP = priceMax ?? minP
-                    Text(maxP > minP ? "¥\(Int(minP))–\(Int(maxP))" : "¥\(Int(minP)) 起")
-                        .font(AppFont.priceMd)
-                        .foregroundStyle(AppColor.orange)
-                        .lineLimit(1)
+                VStack(alignment: .trailing, spacing: 5) {
+                    if let minP = priceMin {
+                        let maxP = priceMax ?? minP
+                        Text(maxP > minP ? "¥\(Int(minP))–\(Int(maxP))" : "¥\(Int(minP)) 起")
+                            .font(AppFont.priceMd)
+                            .foregroundStyle(AppColor.orange)
+                            .lineLimit(1)
+                    }
+                    if let hubNav {
+                        hubNavCapsule(
+                            name: hubNav.name,
+                            subtitle: hubNav.subtitle,
+                            lat: hubNav.lat,
+                            lng: hubNav.lng
+                        )
+                    }
                 }
             }
         }

@@ -559,6 +559,33 @@ public final class APIClient {
         try await request(path: "/api/v1/planning/jobs/\(jobId)/plans", method: "GET")
     }
 
+    public func generateManualPlans(
+        origin: String,
+        destinations: [String],
+        startDate: String? = nil,
+        endDate: String? = nil,
+        days: Int? = nil,
+        returnMode: String = "ROUND_TRIP",
+        travelers: Int = 1,
+        budgetMax: Int? = nil,
+        pace: String = "MODERATE",
+        preferredModes: [String] = []
+    ) async throws -> [PlanCandidate] {
+        var body: [String: Any] = [
+            "origin": origin,
+            "destinations": destinations,
+            "returnMode": returnMode,
+            "travelers": travelers,
+            "pace": pace
+        ]
+        if let startDate, !startDate.isEmpty { body["startDate"] = startDate }
+        if let endDate, !endDate.isEmpty { body["endDate"] = endDate }
+        if let days, days > 0 { body["days"] = days }
+        if let budgetMax, budgetMax > 0 { body["budgetMax"] = budgetMax }
+        if !preferredModes.isEmpty { body["preferredModes"] = preferredModes }
+        return try await request(path: "/api/v1/planning/manual-generate", method: "POST", body: body)
+    }
+
     public func removeRecommendedNode(planId: String, nodeKey: String) async throws -> PlanCandidate {
         try await request(path: "/api/v1/plans/\(planId)/remove-node", method: "POST", body: ["nodeKey": nodeKey])
     }

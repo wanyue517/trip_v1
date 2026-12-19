@@ -29,6 +29,7 @@ let package = Package(
             ],
             resources: [
                 .process("Resources/Assets.xcassets"),
+                .process("Resources/china_provinces.json"),
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v5),

@@ -7,6 +7,7 @@ import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.common.util.JsonCodec;
 import com.qinglv.trip.infrastructure.sse.SseEventBroker;
 import com.qinglv.trip.planning.convert.PlanningConvert;
+import com.qinglv.trip.planning.dto.ManualPlanGenerateRequest;
 import com.qinglv.trip.planning.domain.entity.IntentSnapshot;
 import com.qinglv.trip.planning.domain.entity.PlanCandidate;
 import com.qinglv.trip.planning.domain.entity.PlanningEvent;
@@ -28,6 +29,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,6 +45,7 @@ public class PlanningJobService {
     private final IntentSnapshotMapper intentMapper;
     private final PlanningWorkerService workerService;
     private final RouteOptimizerService optimizerService;
+    private final PlaceConsolidationService placeConsolidationService;
     private final PlanningConvert planningConvert;
     private final SseEventBroker sseEventBroker;
     private final JsonCodec jsonCodec;
@@ -87,6 +92,116 @@ public class PlanningJobService {
         }
 
         return planningConvert.toJobVO(job, List.of());
+    }
+
+    /**
+     * Direct deterministic route planning for the "手动新建" (Manual Trip Creation) flow.
+     * Bypasses LLM chat completely, consolidates DB-grounded stops via PlaceConsolidationService,
+     * invokes RouteOptimizerService, persists PlanningJob + PlanCandidates, and returns verified candidates.
+     */
+    @Transactional
+    public List<PlanCandidateVO> generateManualPlans(Long ownerId, ManualPlanGenerateRequest request) {
+        String origin = request.getOrigin().trim();
+        List<String> rawDestinations = request.getDestinations().stream()
+                .filter(s -> s != null && !s.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (rawDestinations.isEmpty()) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "请至少选择一个目的地");
+        }
+
+        Integer resolvedDays = request.getDays();
+        String startDate = (request.getStartDate() != null && !request.getStartDate().isBlank())
+                ? request.getStartDate().trim() : null;
+        String endDate = (request.getEndDate() != null && !request.getEndDate().isBlank())
+                ? request.getEndDate().trim() : null;
+        if (startDate != null && endDate != null) {
+            try {
+                LocalDate s = LocalDate.parse(startDate);
+                LocalDate e = LocalDate.parse(endDate);
+                if (!e.isBefore(s)) {
+                    resolvedDays = (int) ChronoUnit.DAYS.between(s, e) + 1;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (resolvedDays == null || resolvedDays < 1) {
+            resolvedDays = Math.max(2, rawDestinations.size() * 2);
+        }
+        resolvedDays = Math.min(21, resolvedDays);
+
+        String returnMode = "OPEN_JAW".equalsIgnoreCase(request.getReturnMode()) ? "OPEN_JAW" : "ROUND_TRIP";
+        String pace = (request.getPace() != null && !request.getPace().isBlank())
+                ? request.getPace().trim().toUpperCase() : "MODERATE";
+        int travelers = (request.getTravelers() != null && request.getTravelers() > 0)
+                ? Math.min(20, request.getTravelers()) : 1;
+
+        List<String> preferredModes = request.getPreferredModes() == null
+                ? new ArrayList<>()
+                : new ArrayList<>(request.getPreferredModes().stream()
+                .filter(m -> m != null && !m.isBlank())
+                .map(m -> m.trim().toUpperCase())
+                .distinct()
+                .toList());
+
+        TravelIntent intent = TravelIntent.builder()
+                .origin(origin)
+                .rawPlaces(new ArrayList<>(rawDestinations))
+                .mustVisit(new ArrayList<>(rawDestinations))
+                .startDate(startDate)
+                .endDate(endDate)
+                .days(resolvedDays)
+                .returnMode(returnMode)
+                .travelers(travelers)
+                .travelersAssumed(false)
+                .budgetMax(request.getBudgetMax())
+                .pace(pace)
+                .preferredModes(preferredModes)
+                .build();
+
+        placeConsolidationService.consolidate(intent);
+        if (intent.getMustVisit() == null || intent.getMustVisit().isEmpty()) {
+            intent.setMustVisit(new ArrayList<>(rawDestinations));
+        }
+
+        List<PlanPayload> payloads = optimizerService.generateCandidates(intent, 1, null);
+        if (payloads == null || payloads.isEmpty()) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "当前条件下暂无可用路线方案，请调整天数、预算或交通偏好后重试");
+        }
+
+        Instant now = Instant.now();
+        PlanningJob job = new PlanningJob();
+        job.setId(IdGenerator.nextId());
+        job.setOwnerId(ownerId);
+        job.setConversationId(null);
+        job.setKind("MANUAL_PLAN");
+        job.setIntentId(0L);
+        job.setState("DONE");
+        job.setStage("DONE");
+        job.setLastSeq(1);
+        job.setCancelRequested(false);
+        job.setIdempotencyKey("manual_" + UUID.randomUUID());
+        job.setCreatedAt(now);
+        job.setUpdatedAt(now);
+        jobMapper.insert(job);
+
+        List<PlanCandidateVO> results = new ArrayList<>();
+        for (PlanPayload payload : payloads) {
+            PlanCandidate candidate = new PlanCandidate();
+            candidate.setId(IdGenerator.nextId());
+            candidate.setJobId(job.getId());
+            candidate.setOwnerId(ownerId);
+            candidate.setStrategy(payload.getStrategy());
+            candidate.setValidationState("VERIFIED");
+            candidate.setState("CANDIDATE");
+            candidate.setPayloadJson(jsonCodec.toJson(payload));
+            candidate.setScoreJson("{\"score\":" + payload.getScore() + "}");
+            candidate.setCreatedAt(now);
+            candidateMapper.insert(candidate);
+            results.add(planningConvert.toPlanVO(candidate));
+        }
+        return results;
     }
 
     public PlanningJobVO getJob(Long ownerId, Long jobId) {

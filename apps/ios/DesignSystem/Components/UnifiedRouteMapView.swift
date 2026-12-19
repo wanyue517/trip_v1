@@ -84,7 +84,8 @@ public struct UnifiedRouteMapView: View {
     public let fullScreenTitle: String
 
     @State private var expanded = false
-    @State private var trajectories: [String: IntercityTrajectory] = [:]
+    @State private var trajectories: [String: IntercityTrajectory]
+    @State private var isResolvingRoutes = false
 
     private var segmentTaskKey: String {
         segments.map {
@@ -112,6 +113,7 @@ public struct UnifiedRouteMapView: View {
         self.interactive = interactive
         self.allowExpand = allowExpand
         self.fullScreenTitle = fullScreenTitle
+        self._trajectories = State(initialValue: [:])
     }
 
     public var body: some View {
@@ -122,6 +124,20 @@ public struct UnifiedRouteMapView: View {
                 RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
                     .stroke(AppColor.borderSubtle.opacity(0.65), lineWidth: 1)
             )
+            .overlay(alignment: .bottomLeading) {
+                if isResolvingRoutes {
+                    HStack(spacing: 5) {
+                        ProgressView().scaleEffect(0.65)
+                        Text("加载路线")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(AppColor.textSecondary)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(10)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if allowExpand {
                     Button { expanded = true } label: {
@@ -156,37 +172,62 @@ public struct UnifiedRouteMapView: View {
     }
 
     private func resolveTrajectories() async {
-        // Seed instant placeholders / cache hits synchronously so there is zero blank flash
-        var initial: [String: IntercityTrajectory] = [:]
+        // 1. Check synchronous cache hits first — if all legs are cached, render immediately in 1 shot (zero jumps!)
+        var batch: [String: IntercityTrajectory] = [:]
+        var missing: [UnifiedMapSegment] = []
         for seg in segments {
             let kind = IntercityTrajectoryKind.from(mode: seg.mode)
             let useReturnArc = seg.isReturnArc && (kind == .flight || kind == .ferry)
-            initial[seg.id] = RoutePolylineCache.shared.placeholderIntercityLeg(
+            if let hit = RoutePolylineCache.shared.cachedIntercityLeg(
                 id: seg.id,
                 from: seg.start,
                 to: seg.end,
                 mode: seg.mode,
                 isReturnArc: useReturnArc
-            )
-        }
-        trajectories = initial
-
-        // Resolve real highway / rail corridors asynchronously via cached MKDirections
-        for seg in segments {
-            if Task.isCancelled { return }
-            let kind = IntercityTrajectoryKind.from(mode: seg.mode)
-            let useReturnArc = seg.isReturnArc && (kind == .flight || kind == .ferry)
-            let resolved = await RoutePolylineCache.shared.resolveIntercityLeg(
-                id: seg.id,
-                from: seg.start,
-                to: seg.end,
-                mode: seg.mode,
-                isReturnArc: useReturnArc
-            )
-            if !Task.isCancelled {
-                trajectories[seg.id] = resolved
+            ) {
+                batch[seg.id] = hit
+            } else {
+                missing.append(seg)
             }
         }
+
+        if missing.isEmpty {
+            isResolvingRoutes = false
+            trajectories = batch
+            return
+        }
+
+        // 2. Resolve all uncached legs concurrently and commit ONCE atomically (zero multi-step route jumping!)
+        isResolvingRoutes = true
+        defer { isResolvingRoutes = false }
+
+        let fetched: [(String, IntercityTrajectory)] = await withTaskGroup(of: (String, IntercityTrajectory).self) { group in
+            for seg in missing {
+                let kind = IntercityTrajectoryKind.from(mode: seg.mode)
+                let useReturnArc = seg.isReturnArc && (kind == .flight || kind == .ferry)
+                group.addTask {
+                    let res = await RoutePolylineCache.shared.resolveIntercityLeg(
+                        id: seg.id,
+                        from: seg.start,
+                        to: seg.end,
+                        mode: seg.mode,
+                        isReturnArc: useReturnArc
+                    )
+                    return (seg.id, res)
+                }
+            }
+            var out: [(String, IntercityTrajectory)] = []
+            for await pair in group {
+                out.append(pair)
+            }
+            return out
+        }
+
+        guard !Task.isCancelled else { return }
+        for (id, traj) in fetched {
+            batch[id] = traj
+        }
+        trajectories = batch
     }
 
     private func mapCanvas(isInteractive: Bool) -> some View {

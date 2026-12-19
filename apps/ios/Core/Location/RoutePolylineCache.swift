@@ -249,6 +249,37 @@ public final class RoutePolylineCache {
 
     // MARK: - Intercity Trajectories (Flight Arc / Ferry Arc / Real Highway & Rail Corridor)
 
+    /// Synchronously returns an already-cached trajectory (or immediate final arc for flight/ferry).
+    /// Returns nil for uncached ground legs so callers can batch-resolve without placeholder jumping.
+    public func cachedIntercityLeg(
+        id: String,
+        from: CLLocationCoordinate2D,
+        to: CLLocationCoordinate2D,
+        mode: String,
+        isReturnArc: Bool = false
+    ) -> IntercityTrajectory? {
+        let kind = IntercityTrajectoryKind.from(mode: mode)
+        let key = intercityKey(from: from, to: to, kind: kind, isReturnArc: isReturnArc)
+        if let hit = intercityCache[key] {
+            return IntercityTrajectory(
+                id: id,
+                kind: hit.kind,
+                coordinates: hit.coordinates,
+                midpoint: hit.midpoint,
+                midBearingDegrees: hit.midBearingDegrees,
+                directionArrows: reindexArrows(hit.directionArrows, idPrefix: id),
+                isRoadSnapped: hit.isRoadSnapped
+            )
+        }
+        if kind == .flight || kind == .ferry {
+            let bend: Double = (kind == .flight ? 0.18 : 0.14) * (isReturnArc ? -1.0 : 1.0)
+            let arc = buildArcTrajectory(id: id, kind: kind, from: from, to: to, bend: bend)
+            intercityCache[key] = arc
+            return arc
+        }
+        return nil
+    }
+
     /// Returns an immediate smooth curved trajectory (final for flight/ferry/return-arc, instant placeholder for road/rail).
     public func placeholderIntercityLeg(
         id: String,

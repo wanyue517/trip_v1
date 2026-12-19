@@ -19,6 +19,21 @@ public struct RouteOverlayStyle {
     public let styleKind: DirectionalRouteStyleKind
     public let ribbonColor: UIColor
     public let casingColor: UIColor
+    /// Screen-space perpendicular lane offset (points, right-hand side of travel direction).
+    /// Non-zero for round-trip corridors so outbound & return render as crisp parallel twin lanes without overlapping.
+    public let laneOffsetPts: CGFloat
+
+    public init(
+        styleKind: DirectionalRouteStyleKind,
+        ribbonColor: UIColor,
+        casingColor: UIColor,
+        laneOffsetPts: CGFloat = 0
+    ) {
+        self.styleKind = styleKind
+        self.ribbonColor = ribbonColor
+        self.casingColor = casingColor
+        self.laneOffsetPts = laneOffsetPts
+    }
 }
 
 private func isValidCoordinate(_ c: CLLocationCoordinate2D) -> Bool {
@@ -52,6 +67,7 @@ private func sanitizeRegion(_ region: MKCoordinateRegion) -> MKCoordinateRegion?
 public final class ChevronRouteOverlayRenderer: MKOverlayRenderer {
     private let routePolyline: MKPolyline?
     private let routeStyle: DirectionalRouteStyleKind
+    private let laneOffsetPts: CGFloat
     private let ribbonCGColor: CGColor
     private let casingCGColor: CGColor
     private let flightGlowCGColor: CGColor
@@ -62,6 +78,7 @@ public final class ChevronRouteOverlayRenderer: MKOverlayRenderer {
     public init(polyline: MKPolyline, style: RouteOverlayStyle) {
         self.routePolyline = polyline
         self.routeStyle = style.styleKind
+        self.laneOffsetPts = style.laneOffsetPts
         self.ribbonCGColor = style.ribbonColor.cgColor
         self.casingCGColor = style.casingColor.cgColor
         self.flightGlowCGColor = style.ribbonColor.withAlphaComponent(0.18).cgColor
@@ -76,6 +93,7 @@ public final class ChevronRouteOverlayRenderer: MKOverlayRenderer {
         let fallbackCasing = UIColor(red: 0.02, green: 0.48, blue: 0.34, alpha: 1.0)
         self.routePolyline = overlay as? MKPolyline
         self.routeStyle = .cityRoad
+        self.laneOffsetPts = 0
         self.ribbonCGColor = fallbackRibbon.cgColor
         self.casingCGColor = fallbackCasing.cgColor
         self.flightGlowCGColor = fallbackRibbon.withAlphaComponent(0.18).cgColor
@@ -94,15 +112,19 @@ public final class ChevronRouteOverlayRenderer: MKOverlayRenderer {
         guard invScale.isFinite else { return }
 
         let rawPoints = polyline.points()
-        var cgPoints: [CGPoint] = []
-        cgPoints.reserveCapacity(count)
+        var basePoints: [CGPoint] = []
+        basePoints.reserveCapacity(count)
         for i in 0..<count {
             let pt = self.point(for: rawPoints[i])
             if pt.x.isFinite && pt.y.isFinite {
-                cgPoints.append(pt)
+                basePoints.append(pt)
             }
         }
-        guard cgPoints.count >= 2 else { return }
+        guard basePoints.count >= 2 else { return }
+
+        let cgPoints: [CGPoint] = (laneOffsetPts != 0)
+            ? applyTwinLaneOffset(to: basePoints, offset: laneOffsetPts * invScale)
+            : basePoints
 
         let mainPath = CGMutablePath()
         mainPath.move(to: cgPoints[0])
@@ -114,8 +136,9 @@ public final class ChevronRouteOverlayRenderer: MKOverlayRenderer {
 
         switch routeStyle {
         case .cityRoad, .highway, .rail:
-            let outerW: CGFloat = (routeStyle == .cityRoad ? 11.0 : 9.4) * invScale
-            let innerW: CGFloat = (routeStyle == .cityRoad ? 7.8 : 6.6) * invScale
+            let isTwinLane = laneOffsetPts != 0
+            let outerW: CGFloat = (routeStyle == .cityRoad ? 11.0 : (isTwinLane ? 7.6 : 9.4)) * invScale
+            let innerW: CGFloat = (routeStyle == .cityRoad ? 7.8 : (isTwinLane ? 5.4 : 6.6)) * invScale
 
             // 1. Contrasting outer border casing
             context.setLineCap(.round)
@@ -274,57 +297,155 @@ public final class ChevronRouteOverlayRenderer: MKOverlayRenderer {
         context.addPath(chevronPath)
         context.strokePath()
     }
+
+    /// Shifts polyline vertices smoothly onto a parallel right-hand lane (`+offset`) with tapered entry/exit
+    /// so overlapping outbound & return corridors render cleanly side-by-side without covering each other.
+    private func applyTwinLaneOffset(to pts: [CGPoint], offset: CGFloat) -> [CGPoint] {
+        let n = pts.count
+        guard n >= 2, offset.isFinite else { return pts }
+
+        var cumDist: [CGFloat] = Array(repeating: 0, count: n)
+        for i in 1..<n {
+            cumDist[i] = cumDist[i - 1] + hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+        }
+        let total = cumDist[n - 1]
+        guard total > 1e-4 else { return pts }
+
+        let taperDist = total * 0.12
+        var result: [CGPoint] = []
+        result.reserveCapacity(n)
+
+        for i in 0..<n {
+            if i == 0 || i == n - 1 {
+                result.append(pts[i])
+                continue
+            }
+            let d = cumDist[i]
+            let rampIn = taperDist > 0 ? min(1.0, d / taperDist) : 1.0
+            let rampOut = taperDist > 0 ? min(1.0, (total - d) / taperDist) : 1.0
+            let taper = sin(min(rampIn, rampOut) * (.pi / 2.0))
+
+            let prev = pts[i - 1]
+            let curr = pts[i]
+            let next = pts[i + 1]
+            let dx1 = curr.x - prev.x
+            let dy1 = curr.y - prev.y
+            let len1 = hypot(dx1, dy1)
+            let dx2 = next.x - curr.x
+            let dy2 = next.y - curr.y
+            let len2 = hypot(dx2, dy2)
+
+            var nx: CGFloat = 0
+            var ny: CGFloat = 0
+            if len1 > 1e-4 && len2 > 1e-4 {
+                // Right-hand normal of each segment in screen space (Y-down): (-dy, dx)
+                let n1x = -dy1 / len1
+                let n1y = dx1 / len1
+                let n2x = -dy2 / len2
+                let n2y = dx2 / len2
+                let avgX = n1x + n2x
+                let avgY = n1y + n2y
+                let avgLen = hypot(avgX, avgY)
+                if avgLen > 1e-3 {
+                    nx = avgX / avgLen
+                    ny = avgY / avgLen
+                } else {
+                    nx = n1x
+                    ny = n1y
+                }
+            } else if len1 > 1e-4 {
+                nx = -dy1 / len1
+                ny = dx1 / len1
+            } else if len2 > 1e-4 {
+                nx = -dy2 / len2
+                ny = dx2 / len2
+            }
+
+            let shift = offset * taper
+            result.append(CGPoint(x: curr.x + nx * shift, y: curr.y + ny * shift))
+        }
+        return result
+    }
 }
 
 // MARK: - Crisp Retina Image-Based Pin Factory (Zero Auto Layout Inside MKMapView)
 
 enum RoutePinImageFactory {
+    /// Renders an opaque white floating city callout pill ABOVE the colored coordinate dot,
+    /// cleanly masking any underlying Apple Maps basemap city label so names never double-overlap.
     static func renderCityDotImage(
         title: String,
         subtitle: String?,
         dotColor: UIColor,
         isHighlighted: Bool
     ) -> UIImage {
-        let dotSize: CGFloat = isHighlighted ? 14 : 12
+        let dotSize: CGFloat = isHighlighted ? 12 : 11
         let titleFont = UIFont.systemFont(ofSize: 11.5, weight: .bold)
-        let subFont = UIFont.systemFont(ofSize: 9.5, weight: .semibold)
-        let titleColor = UIColor(red: 0.10, green: 0.14, blue: 0.20, alpha: 1)
-        let subColor = UIColor(red: 0.35, green: 0.42, blue: 0.50, alpha: 1)
+        let subFont = UIFont.systemFont(ofSize: 9.0, weight: .medium)
+        let titleColor = UIColor(red: 0.10, green: 0.14, blue: 0.22, alpha: 1)
+        let subColor = UIColor(red: 0.42, green: 0.48, blue: 0.56, alpha: 1)
 
-        let titleStr = title as NSString
-        let titleSize = titleStr.size(withAttributes: [.font: titleFont])
+        let titleSize = (title as NSString).size(withAttributes: [.font: titleFont])
         let subText = (subtitle ?? "").isEmpty ? nil : subtitle
         let subSize = (subText as NSString?)?.size(withAttributes: [.font: subFont]) ?? .zero
 
-        let pad: CGFloat = 6
-        let width = max(dotSize + pad * 2, min(124, max(titleSize.width, subSize.width) + pad * 2))
-        let height = pad + dotSize + 3 + titleSize.height + (subText != nil ? (1 + subSize.height) : 0) + pad
+        let pillPadH: CGFloat = 9
+        let pillPadV: CGFloat = 4
+        let textBlockW = min(108, max(titleSize.width, subSize.width))
+        let pillW = textBlockW + pillPadH * 2
+        let pillH = titleSize.height + (subText != nil ? (1 + subSize.height) : 0) + pillPadV * 2
+        let gap: CGFloat = 4
+        let shadowPad: CGFloat = 5
+        let width = max(dotSize + shadowPad * 2, pillW + shadowPad * 2)
+        let height = shadowPad + pillH + gap + dotSize + shadowPad
 
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: ceil(width), height: ceil(height)))
         return renderer.image { ctx in
             let cg = ctx.cgContext
 
-            // Dot with white ring & soft drop shadow
-            let dotRect = CGRect(x: (width - dotSize) / 2, y: pad, width: dotSize, height: dotSize)
+            // 1. Opaque crisp white pill floating above the dot (completely masks basemap text underneath)
+            let pillRect = CGRect(x: (width - pillW) / 2, y: shadowPad, width: pillW, height: pillH)
             cg.saveGState()
-            cg.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 3, color: UIColor.black.withAlphaComponent(0.25).cgColor)
+            cg.setShadow(offset: CGSize(width: 0, height: 2), blur: 5, color: UIColor.black.withAlphaComponent(0.16).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(roundedRect: pillRect, cornerRadius: pillH / 2).fill()
+            cg.restoreGState()
+
+            dotColor.withAlphaComponent(0.28).setStroke()
+            let pillBorder = UIBezierPath(roundedRect: pillRect, cornerRadius: pillH / 2)
+            pillBorder.lineWidth = 1.0
+            pillBorder.stroke()
+
+            let para = NSMutableParagraphStyle()
+            para.alignment = .center
+            para.lineBreakMode = .byTruncatingTail
+
+            let tRect = CGRect(x: pillRect.minX + pillPadH, y: pillRect.minY + pillPadV, width: textBlockW, height: titleSize.height)
+            (title as NSString).draw(in: tRect, withAttributes: [
+                .font: titleFont,
+                .foregroundColor: titleColor,
+                .paragraphStyle: para
+            ])
+
+            if let subText {
+                let sRect = CGRect(x: pillRect.minX + pillPadH, y: tRect.maxY + 1, width: textBlockW, height: subSize.height)
+                (subText as NSString).draw(in: sRect, withAttributes: [
+                    .font: subFont,
+                    .foregroundColor: subColor,
+                    .paragraphStyle: para
+                ])
+            }
+
+            // 2. Coordinate anchor dot at bottom center
+            let dotRect = CGRect(x: (width - dotSize) / 2, y: pillRect.maxY + gap, width: dotSize, height: dotSize)
+            cg.saveGState()
+            cg.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 3, color: UIColor.black.withAlphaComponent(0.26).cgColor)
             UIColor.white.setFill()
             UIBezierPath(ovalIn: dotRect).fill()
             cg.restoreGState()
 
             dotColor.setFill()
-            UIBezierPath(ovalIn: dotRect.insetBy(dx: 2.2, dy: 2.2)).fill()
-
-            // Title with crisp white halo
-            let tW = min(width - 4, titleSize.width)
-            let tRect = CGRect(x: (width - tW) / 2, y: dotRect.maxY + 3, width: tW, height: titleSize.height)
-            drawHaloText(title, in: tRect, font: titleFont, color: titleColor)
-
-            if let subText {
-                let sW = min(width - 4, subSize.width)
-                let sRect = CGRect(x: (width - sW) / 2, y: tRect.maxY + 1, width: sW, height: subSize.height)
-                drawHaloText(subText, in: sRect, font: subFont, color: subColor)
-            }
+            UIBezierPath(ovalIn: dotRect.insetBy(dx: 2.1, dy: 2.1)).fill()
         }
     }
 
@@ -726,7 +847,7 @@ public struct IntercityMKMapView: UIViewRepresentable {
         mapView.isZoomEnabled = isInteractive
         mapView.isRotateEnabled = false
         mapView.isPitchEnabled = false
-        let config = MKStandardMapConfiguration(elevationStyle: .flat)
+        let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         config.pointOfInterestFilter = .excludingAll
         mapView.preferredConfiguration = config
         return mapView
@@ -736,90 +857,16 @@ public struct IntercityMKMapView: UIViewRepresentable {
         mapView.isScrollEnabled = isInteractive
         mapView.isZoomEnabled = isInteractive
 
-        // Deduplicate same-mode exact reverse ground round-trips (e.g., Xi'an->Chongqing->Xi'an both TRAIN/HSR/DRIVE)
-        // so return leg never turns into a fake dashed flight arc or draws conflicting reverse arrows on top.
-        let filteredSegments: [UnifiedMapSegment] = segments.enumerated().compactMap { idx, seg in
-            let kind = IntercityTrajectoryKind.from(mode: seg.mode)
-            if seg.isReturnArc && kind != .flight && kind != .ferry {
-                if let outbound = segments.first(where: { other in
-                    other.id != seg.id
-                        && IntercityTrajectoryKind.from(mode: other.mode) == kind
-                        && abs(other.start.latitude - seg.end.latitude) < 0.05
-                        && abs(other.start.longitude - seg.end.longitude) < 0.05
-                        && abs(other.end.latitude - seg.start.latitude) < 0.05
-                        && abs(other.end.longitude - seg.start.longitude) < 0.05
-                }) {
-                    _ = outbound
-                    return nil
-                }
+        // 1. Mount deduplicated city stop pins ONCE per stop set (never flicker when polylines finish resolving!)
+        let stopsKey = stops.map { "\($0.id):\($0.title):\($0.latitude),\($0.longitude)" }.joined(separator: "|")
+        if context.coordinator.lastStopsSignature != stopsKey {
+            context.coordinator.lastStopsSignature = stopsKey
+            let existingStops = mapView.annotations.compactMap { $0 as? IntercityMapAnnotation }.filter {
+                if case .stop = $0.kind { return true }
+                return false
             }
-            return seg
-        }
+            mapView.removeAnnotations(existingStops)
 
-        let resolvedList: [(UnifiedMapSegment, IntercityTrajectory)] = filteredSegments.compactMap { seg in
-            guard isValidCoordinate(seg.start), isValidCoordinate(seg.end) else { return nil }
-            let kind = IntercityTrajectoryKind.from(mode: seg.mode)
-            let useReturnArc = seg.isReturnArc && (kind == .flight || kind == .ferry)
-            let traj = trajectories[seg.id] ?? RoutePolylineCache.shared.placeholderIntercityLeg(
-                id: seg.id,
-                from: seg.start,
-                to: seg.end,
-                mode: seg.mode,
-                isReturnArc: useReturnArc
-            )
-            return (seg, traj)
-        }
-
-        let polySig = resolvedList.map { "\($0.0.id):\($0.1.coordinates.count):\($0.1.isRoadSnapped):\($0.0.mode):\($0.0.isReturnArc)" }.joined(separator: "|")
-        if context.coordinator.lastPolylineSignature != polySig {
-            context.coordinator.lastPolylineSignature = polySig
-            mapView.removeOverlays(mapView.overlays)
-            context.coordinator.overlayStyles.removeAll()
-
-            for (seg, traj) in resolvedList {
-                var validCoords = traj.coordinates.filter(isValidCoordinate)
-                guard validCoords.count >= 2 else { continue }
-                let (styleKind, ribbon, casing) = palette(for: seg, kind: traj.kind)
-                let poly = MKPolyline(coordinates: &validCoords, count: validCoords.count)
-                context.coordinator.overlayStyles[ObjectIdentifier(poly)] = RouteOverlayStyle(
-                    styleKind: styleKind,
-                    ribbonColor: ribbon,
-                    casingColor: casing
-                )
-                mapView.addOverlay(poly, level: .aboveRoads)
-            }
-        }
-
-        let annSig = stops.map { "\($0.id):\($0.latitude),\($0.longitude)" }.joined(separator: ";") + "||" + polySig
-        if context.coordinator.lastAnnotationSignature != annSig {
-            context.coordinator.lastAnnotationSignature = annSig
-            mapView.removeAnnotations(mapView.annotations)
-
-            var anns: [IntercityMapAnnotation] = []
-            for (seg, traj) in resolvedList {
-                guard isValidCoordinate(traj.midpoint) else { continue }
-                let (_, ribbon, _) = palette(for: seg, kind: traj.kind)
-                switch traj.kind {
-                case .flight:
-                    anns.append(IntercityMapAnnotation(
-                        coordinate: traj.midpoint,
-                        kind: .modeBadge(symbol: "airplane", color: ribbon, rotationDegrees: traj.midBearingDegrees - 90, size: 26)
-                    ))
-                case .ferry:
-                    anns.append(IntercityMapAnnotation(
-                        coordinate: traj.midpoint,
-                        kind: .modeBadge(symbol: "ferry.fill", color: ribbon, rotationDegrees: 0, size: 24)
-                    ))
-                default:
-                    let visual = TransportModeVisual.from(seg.mode)
-                    anns.append(IntercityMapAnnotation(
-                        coordinate: traj.midpoint,
-                        kind: .modeBadge(symbol: visual.symbol, color: ribbon, rotationDegrees: 0, size: 22)
-                    ))
-                }
-            }
-
-            // Deduplicate overlapping city pins (e.g. ORIGIN and RETURN are both the same city)
             var uniqueStops: [UnifiedMapStop] = []
             for stop in stops {
                 let coord = CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)
@@ -836,25 +883,103 @@ public struct IntercityMKMapView: UIViewRepresentable {
                     uniqueStops.append(stop)
                 }
             }
-            for stop in uniqueStops {
-                anns.append(IntercityMapAnnotation(
+            let stopAnns = uniqueStops.map { stop in
+                IntercityMapAnnotation(
                     coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
                     kind: .stop(stop)
-                ))
+                )
             }
-            mapView.addAnnotations(anns)
-        }
+            mapView.addAnnotations(stopAnns)
 
-        let stopsKey = stops.map { "\($0.id):\($0.latitude),\($0.longitude)" }.joined(separator: "|")
-        if context.coordinator.lastFittedStopsKey != stopsKey {
-            context.coordinator.lastFittedStopsKey = stopsKey
-            if let region = Self.fittedRegion(for: stops), let safe = sanitizeRegion(region) {
+            if let region = Self.fittedRegion(for: uniqueStops), let safe = sanitizeRegion(region) {
                 mapView.setRegion(safe, animated: false)
             }
         }
+
+        // 2. Render ONLY resolved trajectories atomically (zero placeholder->real road jumping!)
+        let resolvedList: [(UnifiedMapSegment, IntercityTrajectory)] = segments.compactMap { seg in
+            guard isValidCoordinate(seg.start), isValidCoordinate(seg.end),
+                  let traj = trajectories[seg.id] else { return nil }
+            return (seg, traj)
+        }
+
+        let polySig = resolvedList.map { "\($0.0.id):\($0.1.coordinates.count):\($0.1.isRoadSnapped):\($0.0.mode):\($0.0.isReturnArc)" }.joined(separator: "|")
+        if context.coordinator.lastPolylineSignature != polySig {
+            context.coordinator.lastPolylineSignature = polySig
+            mapView.removeOverlays(mapView.overlays)
+            context.coordinator.overlayStyles.removeAll()
+
+            let existingBadges = mapView.annotations.compactMap { $0 as? IntercityMapAnnotation }.filter {
+                if case .modeBadge = $0.kind { return true }
+                return false
+            }
+            mapView.removeAnnotations(existingBadges)
+
+            var badgeAnns: [IntercityMapAnnotation] = []
+            for (idx, pair) in resolvedList.enumerated() {
+                let (seg, traj) = pair
+                var validCoords = traj.coordinates.filter(isValidCoordinate)
+                guard validCoords.count >= 2 else { continue }
+
+                // Detect opposing ground leg pair (A->B and B->A) so BOTH render cleanly as side-by-side parallel twin lanes!
+                let isGround = (traj.kind != .flight && traj.kind != .ferry)
+                let hasOppositeGroundLeg = isGround && resolvedList.contains { otherSeg, otherTraj in
+                    otherSeg.id != seg.id
+                        && otherTraj.kind != .flight && otherTraj.kind != .ferry
+                        && abs(otherSeg.start.latitude - seg.end.latitude) < 0.05
+                        && abs(otherSeg.start.longitude - seg.end.longitude) < 0.05
+                        && abs(otherSeg.end.latitude - seg.start.latitude) < 0.05
+                        && abs(otherSeg.end.longitude - seg.start.longitude) < 0.05
+                }
+                let isSecondOfPair = hasOppositeGroundLeg && (seg.isReturnArc || idx > 0)
+                let (styleKind, ribbon, casing) = palette(for: seg, kind: traj.kind, isReturnTwinLane: isSecondOfPair)
+                let laneOffset: CGFloat = hasOppositeGroundLeg ? 4.2 : 0.0
+
+                let poly = MKPolyline(coordinates: &validCoords, count: validCoords.count)
+                context.coordinator.overlayStyles[ObjectIdentifier(poly)] = RouteOverlayStyle(
+                    styleKind: styleKind,
+                    ribbonColor: ribbon,
+                    casingColor: casing,
+                    laneOffsetPts: laneOffset
+                )
+                mapView.addOverlay(poly, level: .aboveRoads)
+
+                // Stagger mode badge positions on twin lanes (38% vs 62%) so outbound & return badges never overlap
+                let badgeCoord: CLLocationCoordinate2D = {
+                    if hasOppositeGroundLeg && validCoords.count >= 4 {
+                        let frac = isSecondOfPair ? 0.62 : 0.38
+                        let targetIdx = min(validCoords.count - 1, max(0, Int(Double(validCoords.count - 1) * frac)))
+                        return validCoords[targetIdx]
+                    }
+                    return traj.midpoint
+                }()
+
+                if isValidCoordinate(badgeCoord) {
+                    switch traj.kind {
+                    case .flight:
+                        badgeAnns.append(IntercityMapAnnotation(
+                            coordinate: badgeCoord,
+                            kind: .modeBadge(symbol: "airplane", color: ribbon, rotationDegrees: traj.midBearingDegrees - 90, size: 26)
+                        ))
+                    case .ferry:
+                        badgeAnns.append(IntercityMapAnnotation(
+                            coordinate: badgeCoord,
+                            kind: .modeBadge(symbol: "ferry.fill", color: ribbon, rotationDegrees: 0, size: 24)
+                        ))
+                    default:
+                        let visual = TransportModeVisual.from(seg.mode)
+                        badgeAnns.append(IntercityMapAnnotation(
+                            coordinate: badgeCoord,
+                            kind: .modeBadge(symbol: visual.symbol, color: ribbon, rotationDegrees: 0, size: 21)
+                        ))
+                    }
+                }
+            }
+            mapView.addAnnotations(badgeAnns)
+        }
     }
 
-    private func palette(for seg: UnifiedMapSegment, kind: IntercityTrajectoryKind) -> (DirectionalRouteStyleKind, UIColor, UIColor) {
+    private func palette(for seg: UnifiedMapSegment, kind: IntercityTrajectoryKind, isReturnTwinLane: Bool = false) -> (DirectionalRouteStyleKind, UIColor, UIColor) {
         let mode = seg.mode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         switch kind {
         case .flight:
@@ -862,12 +987,21 @@ public struct IntercityMKMapView: UIViewRepresentable {
         case .ferry:
             return (.ferry, UIColor(red: 0.05, green: 0.65, blue: 0.91, alpha: 1.0), UIColor.white)
         case .drive:
+            if isReturnTwinLane {
+                return (.highway, UIColor(red: 0.05, green: 0.58, blue: 0.62, alpha: 1.0), UIColor(red: 0.02, green: 0.36, blue: 0.40, alpha: 1.0))
+            }
             return (.highway, UIColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1.0), UIColor(red: 0.02, green: 0.48, blue: 0.34, alpha: 1.0))
         case .bus:
             return (.highway, UIColor(red: 0.96, green: 0.51, blue: 0.14, alpha: 1.0), UIColor(red: 0.72, green: 0.34, blue: 0.06, alpha: 1.0))
         case .rail:
             if mode == "TRAIN" || mode == "SLEEPER" {
-                return (.rail, UIColor(red: 0.85, green: 0.55, blue: 0.10, alpha: 1.0), UIColor(red: 0.58, green: 0.35, blue: 0.04, alpha: 1.0))
+                if isReturnTwinLane {
+                    return (.rail, UIColor(red: 0.93, green: 0.66, blue: 0.16, alpha: 1.0), UIColor(red: 0.62, green: 0.40, blue: 0.06, alpha: 1.0))
+                }
+                return (.rail, UIColor(red: 0.85, green: 0.52, blue: 0.08, alpha: 1.0), UIColor(red: 0.56, green: 0.32, blue: 0.04, alpha: 1.0))
+            }
+            if isReturnTwinLane {
+                return (.rail, UIColor(red: 0.14, green: 0.64, blue: 0.92, alpha: 1.0), UIColor(red: 0.07, green: 0.40, blue: 0.64, alpha: 1.0))
             }
             return (.rail, UIColor(red: 0.18, green: 0.46, blue: 0.92, alpha: 1.0), UIColor(red: 0.10, green: 0.28, blue: 0.64, alpha: 1.0))
         }
@@ -903,8 +1037,7 @@ public struct IntercityMKMapView: UIViewRepresentable {
     public final class Coordinator: NSObject, MKMapViewDelegate {
         var overlayStyles: [ObjectIdentifier: RouteOverlayStyle] = [:]
         var lastPolylineSignature = ""
-        var lastAnnotationSignature = ""
-        var lastFittedStopsKey = ""
+        var lastStopsSignature = ""
 
         public override init() {
             super.init()
@@ -938,7 +1071,8 @@ public struct IntercityMKMapView: UIViewRepresentable {
                     isHighlighted: stop.isHighlighted
                 )
                 view.image = img
-                view.centerOffset = CGPoint(x: 0, y: img.size.height * 0.25)
+                // Anchor coordinate dead-on the bottom dot so the opaque white pill floats cleanly ABOVE basemap city labels
+                view.centerOffset = CGPoint(x: 0, y: -(img.size.height / 2.0 - 11.0))
                 view.zPriority = .max
                 view.displayPriority = .required
 

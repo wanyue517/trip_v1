@@ -3,6 +3,7 @@ package com.qinglv.trip.planning.controller;
 import com.qinglv.trip.common.api.R;
 import com.qinglv.trip.common.security.SecurityContextHelper;
 import com.qinglv.trip.planning.dto.CreatePlanningJobRequest;
+import com.qinglv.trip.planning.dto.ManualPlanGenerateRequest;
 import com.qinglv.trip.planning.dto.RemoveNodeRequest;
 import com.qinglv.trip.planning.service.PlanningJobService;
 import com.qinglv.trip.planning.vo.PlanCandidateVO;
@@ -30,6 +31,13 @@ import java.util.List;
 public class PlanningJobController {
 
     private final PlanningJobService planningJobService;
+
+    @PostMapping("/planning/manual-generate")
+    public R<List<PlanCandidateVO>> generateManualPlans(@Valid @RequestBody ManualPlanGenerateRequest request) {
+        return R.ok(planningJobService.generateManualPlans(
+                SecurityContextHelper.requireCurrentUserId(),
+                request));
+    }
 
     @PostMapping("/planning/jobs")
     @ResponseStatus(HttpStatus.ACCEPTED)

@@ -6,6 +6,7 @@ public enum AppRoute: Hashable {
     case allPlans([PlanCandidate])
     case routeDetail(PlanCandidate)
     case tripDetail(TripDetail)
+    case manualTripCreate
 }
 
 public struct MainTabView: View {
@@ -74,7 +75,7 @@ public struct MainTabView: View {
                         tripsPath.append(AppRoute.tripDetail(trip))
                     },
                     onStartNewAIPlan: {
-                        appState.selectedTab = .chat
+                        tripsPath.append(AppRoute.manualTripCreate)
                     }
                 )
                 .toolbar(.hidden, for: .navigationBar)
@@ -134,6 +135,15 @@ public struct MainTabView: View {
                 TripDetailView(previewPlan: plan)
             case .tripDetail(let trip):
                 TripDetailView(trip: trip)
+            case .manualTripCreate:
+                ManualTripCreateView(
+                    onOpenPlanDetail: { plan in
+                        path.wrappedValue.append(AppRoute.routeDetail(plan))
+                    },
+                    onTripCreated: { trip in
+                        path.wrappedValue.append(AppRoute.tripDetail(trip))
+                    }
+                )
             }
         }
         .toolbar(.hidden, for: .tabBar)

@@ -4,10 +4,6 @@ import SwiftUI
 public struct FootprintsView: View {
     @Environment(AppState.self) private var appState
     @State private var summary: FootprintSummary?
-    @State private var cameraPosition: MapCameraPosition = .region(MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 35.8, longitude: 104.2),
-        span: MKCoordinateSpan(latitudeDelta: 28, longitudeDelta: 36)
-    ))
     @State private var selectedMode: String = "MAP"
     @State private var showAddManualSheet = false
     @State private var dismissingId: String?
@@ -423,127 +419,7 @@ public struct FootprintsView: View {
     }
 
     private func footprintMap(cities: [FootprintCity]) -> some View {
-        let validCities = cities.filter { $0.latitude != nil && $0.longitude != nil }
-        return ZStack(alignment: .topLeading) {
-            Map(position: $cameraPosition) {
-                if validCities.count >= 2 {
-                    ForEach(0..<(validCities.count - 1), id: \.self) { idx in
-                        if let lat1 = validCities[idx].latitude, let lon1 = validCities[idx].longitude,
-                           let lat2 = validCities[idx + 1].latitude, let lon2 = validCities[idx + 1].longitude {
-                            let arc = RoutePolylineCache.curvedArc(
-                                from: CLLocationCoordinate2D(latitude: lat1, longitude: lon1),
-                                to: CLLocationCoordinate2D(latitude: lat2, longitude: lon2),
-                                bend: 0.14,
-                                steps: 24
-                            )
-                            MapPolyline(coordinates: arc)
-                                .stroke(
-                                    Color(hex: 0xFBBF24).opacity(0.65),
-                                    style: StrokeStyle(lineWidth: 2.0, lineCap: .round, dash: [4, 4])
-                                )
-                        }
-                    }
-                }
-
-                ForEach(validCities) { city in
-                    if let lat = city.latitude, let lon = city.longitude {
-                        Annotation("", coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)) {
-                            VStack(spacing: 3) {
-                                ZStack {
-                                    // Warm golden illuminated city glow aura on night map
-                                    Circle()
-                                        .fill(
-                                            RadialGradient(
-                                                colors: [
-                                                    Color(hex: 0xFDE047).opacity(0.70),
-                                                    Color(hex: 0xF59E0B).opacity(0.28),
-                                                    Color(hex: 0xF59E0B).opacity(0.0)
-                                                ],
-                                                center: .center,
-                                                startRadius: 2,
-                                                endRadius: 22
-                                            )
-                                        )
-                                        .frame(width: 44, height: 44)
-
-                                    Circle()
-                                        .fill(Color(hex: 0xFEF08A))
-                                        .frame(width: 9, height: 9)
-                                        .overlay(Circle().stroke(Color(hex: 0xF59E0B), lineWidth: 1.5))
-                                        .shadow(color: Color(hex: 0xFBBF24), radius: 5)
-                                }
-
-                                Text(city.cityName)
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(Color(hex: 0xFEF3C7))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(Color(hex: 0x1E293B).opacity(0.84))
-                                    .clipShape(Capsule())
-                                    .overlay(
-                                        Capsule().stroke(Color(hex: 0xFBBF24).opacity(0.55), lineWidth: 0.75)
-                                    )
-                            }
-                        }
-                    }
-                }
-            }
-            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-            .environment(\.colorScheme, .dark)
-            .colorMultiply(Color(red: 0.88, green: 0.92, blue: 1.0))
-
-            // Subtle night-sky ambient vignette around border
-            RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous)
-                .stroke(Color(hex: 0x334155).opacity(0.7), lineWidth: 1)
-                .allowsHitTesting(false)
-
-            // Crisp night-mode status pill
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(Color(hex: 0xFBBF24))
-                    .frame(width: 7, height: 7)
-                    .shadow(color: Color(hex: 0xFBBF24), radius: 4)
-                Text("已点亮 \(cities.count) 城")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0xF8FAFC))
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Color(hex: 0x0F172A).opacity(0.76))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color(hex: 0xFBBF24).opacity(0.45), lineWidth: 0.75))
-            .padding(10)
-        }
-        .frame(height: 230)
-        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
-        .shadow(color: Color(hex: 0x0F172A).opacity(0.22), radius: 12, x: 0, y: 5)
-        .onChange(of: validCities.count) { _, _ in
-            updateFootprintCamera(for: validCities)
-        }
-        .onAppear {
-            updateFootprintCamera(for: validCities)
-        }
-    }
-
-    private func updateFootprintCamera(for validCities: [FootprintCity]) {
-        guard !validCities.isEmpty else {
-            cameraPosition = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: 35.8, longitude: 104.2),
-                span: MKCoordinateSpan(latitudeDelta: 28, longitudeDelta: 36)
-            ))
-            return
-        }
-        let lats = validCities.compactMap(\.latitude)
-        let lngs = validCities.compactMap(\.longitude)
-        guard let minLat = lats.min(), let maxLat = lats.max(),
-              let minLng = lngs.min(), let maxLng = lngs.max() else { return }
-        let center = CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2.0, longitude: (minLng + maxLng) / 2.0)
-        let latSpan = max(6.0, (maxLat - minLat) * 1.75)
-        let lngSpan = max(8.0, (maxLng - minLng) * 1.75)
-        cameraPosition = .region(MKCoordinateRegion(
-            center: center,
-            span: MKCoordinateSpan(latitudeDelta: min(latSpan, 40), longitudeDelta: min(lngSpan, 50))
-        ))
+        ChinaFootprintMapView(cities: cities, height: 248, allowExpand: true)
     }
 
     private func loadFootprints() async {
