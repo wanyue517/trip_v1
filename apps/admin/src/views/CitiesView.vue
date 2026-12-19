@@ -51,7 +51,7 @@ const columns = [
     title: '城市',
     dataIndex: 'cityName',
     key: 'cityName',
-    width: 160,
+    width: 220,
     sorter: (a: CityProfileItem, b: CityProfileItem) => (a.cityName || '').localeCompare(b.cityName || '', 'zh-CN')
   },
   {
@@ -211,10 +211,27 @@ onMounted(load)
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'cityName'">
-            <a class="font-medium text-blue-600 hover:underline" @click="router.push(`/cities/${record.id}`)">
-              {{ record.cityName }}
-            </a>
-            <div v-if="record.adcode" class="font-mono text-[11px] text-slate-400">{{ record.adcode }}</div>
+            <div class="flex items-center gap-2.5">
+              <a-image
+                v-if="record.coverImageUrl"
+                :src="adminApi.resolveMediaUrl(record.coverImageUrl)"
+                :width="56"
+                :height="36"
+                class="shrink-0 rounded object-cover"
+              />
+              <div
+                v-else
+                class="flex h-9 w-14 shrink-0 items-center justify-center rounded border border-dashed border-slate-200 bg-slate-50 text-[10px] text-slate-400"
+              >
+                无图
+              </div>
+              <div class="min-w-0">
+                <a class="font-medium text-blue-600 hover:underline" @click="router.push(`/cities/${record.id}`)">
+                  {{ record.cityName }}
+                </a>
+                <div v-if="record.adcode" class="font-mono text-[11px] text-slate-400">{{ record.adcode }}</div>
+              </div>
+            </div>
           </template>
 
           <template v-else-if="column.key === 'province'">

@@ -124,45 +124,53 @@ function setAsCover(idx: number) {
       <a-button v-if="manualUrl.trim()" size="small" @click="addManualUrl">添加</a-button>
     </div>
 
-    <div v-if="images.length > 0" class="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
-      <div
-        v-for="(url, idx) in images"
-        :key="`${url}-${idx}`"
-        class="group relative overflow-hidden rounded-lg border bg-slate-50"
-      >
-        <img :src="adminApi.resolveMediaUrl(url)" alt="gallery" class="h-20 w-full object-cover" />
-        <span
-          v-if="idx === 0"
-          class="absolute left-1 top-1 rounded bg-blue-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white"
-        >
-          封面
-        </span>
+    <a-image-preview-group v-if="images.length > 0">
+      <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
         <div
-          class="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/55 px-1 py-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100"
+          v-for="(url, idx) in images"
+          :key="`${url}-${idx}`"
+          class="group relative overflow-hidden rounded-lg border bg-slate-50"
         >
-          <div class="flex items-center gap-0.5">
-            <button v-if="idx > 0" type="button" class="p-0.5 hover:text-sky-300" title="前移" @click="move(idx, -1)">
-              <ArrowLeft class="h-3 w-3" />
-            </button>
-            <button
-              v-if="idx < images.length - 1"
-              type="button"
-              class="p-0.5 hover:text-sky-300"
-              title="后移"
-              @click="move(idx, 1)"
-            >
-              <ArrowRight class="h-3 w-3" />
-            </button>
-            <button v-if="idx > 0" type="button" class="p-0.5 hover:text-amber-300" title="设为封面" @click="setAsCover(idx)">
-              <Star class="h-3 w-3" />
+          <a-image
+            :src="adminApi.resolveMediaUrl(url)"
+            alt="gallery"
+            :height="88"
+            width="100%"
+            class="block h-[88px] w-full object-cover"
+          />
+          <span
+            v-if="idx === 0"
+            class="pointer-events-none absolute left-1 top-1 rounded bg-blue-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white"
+          >
+            封面
+          </span>
+          <div
+            class="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between bg-black/60 px-1 py-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100"
+          >
+            <div class="flex items-center gap-0.5">
+              <button v-if="idx > 0" type="button" class="p-0.5 hover:text-sky-300" title="前移" @click.stop="move(idx, -1)">
+                <ArrowLeft class="h-3 w-3" />
+              </button>
+              <button
+                v-if="idx < images.length - 1"
+                type="button"
+                class="p-0.5 hover:text-sky-300"
+                title="后移"
+                @click.stop="move(idx, 1)"
+              >
+                <ArrowRight class="h-3 w-3" />
+              </button>
+              <button v-if="idx > 0" type="button" class="p-0.5 hover:text-amber-300" title="设为封面" @click.stop="setAsCover(idx)">
+                <Star class="h-3 w-3" />
+              </button>
+            </div>
+            <button type="button" class="p-0.5 hover:text-rose-300" title="删除" @click.stop="removeAt(idx)">
+              <X class="h-3 w-3" />
             </button>
           </div>
-          <button type="button" class="p-0.5 hover:text-rose-300" title="删除" @click="removeAt(idx)">
-            <X class="h-3 w-3" />
-          </button>
         </div>
       </div>
-    </div>
+    </a-image-preview-group>
     <div v-else class="rounded-lg border border-dashed py-4 text-center text-xs text-slate-400">
       暂无图集，未配置时将自动借用本城热门景点实景图及同省热门城市图兜底
     </div>

@@ -111,6 +111,55 @@ watch([poiKeyword, poiKindFilter, poiSourceFilter], () => {
   poiPage.value = 1
 })
 
+const cityGalleryImages = computed<string[]>(() => {
+  if (!data.value) return []
+  const c = data.value.city
+  const list: string[] = []
+  if (c.galleryImagesJson) {
+    try {
+      const parsed = JSON.parse(c.galleryImagesJson)
+      if (Array.isArray(parsed)) {
+        for (const u of parsed) {
+          if (typeof u === 'string' && u.trim() && !list.includes(u.trim())) list.push(u.trim())
+        }
+      }
+    } catch {
+      // ignore invalid json
+    }
+  }
+  if (c.coverImageUrl && !list.includes(c.coverImageUrl)) {
+    list.unshift(c.coverImageUrl)
+  }
+  return list
+})
+
+const savingGalleryInline = ref(false)
+async function onInlineGalleryChange(nextJson: string) {
+  if (!data.value) return
+  savingGalleryInline.value = true
+  try {
+    let firstCover = data.value.city.coverImageUrl || ''
+    try {
+      const parsed = JSON.parse(nextJson)
+      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'string') {
+        firstCover = parsed[0]
+      } else if (Array.isArray(parsed) && parsed.length === 0) {
+        firstCover = ''
+      }
+    } catch {
+      // ignore
+    }
+    await adminApi.saveCity({
+      ...data.value.city,
+      coverImageUrl: firstCover,
+      galleryImagesJson: nextJson
+    })
+    await load()
+  } finally {
+    savingGalleryInline.value = false
+  }
+}
+
 // Detail drawers
 const selectedPoi = ref<AnyPoiRecord | null>(null)
 const poiDrawerOpen = ref(false)
@@ -466,6 +515,20 @@ onMounted(load)
             编辑城市
           </Button>
         </div>
+      </div>
+
+      <!-- Direct Visible City Gallery Strip + Inline Upload/Reorder/Cover Management -->
+      <div class="mt-4 border-t pt-4">
+        <div class="mb-2.5 flex items-center justify-between">
+          <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span>城市图集（共 {{ cityGalleryImages.length }} 张 · 首张为封面）</span>
+            <span v-if="savingGalleryInline" class="text-primary">保存中…</span>
+          </div>
+        </div>
+        <GalleryUploadField
+          :model-value="JSON.stringify(cityGalleryImages)"
+          @update:model-value="onInlineGalleryChange"
+        />
       </div>
     </Card>
 
