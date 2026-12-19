@@ -228,6 +228,15 @@ public struct AIChatView: View {
             Button("取消", role: .cancel) {
                 pendingConflictPlan = nil
             }
+            Button("仅保存为待出发") {
+                if let plan = pendingConflictPlan {
+                    pendingConflictPlan = nil
+                    Task {
+                        let trip = await appState.confirmTrip(from: plan, replaceActiveTrip: false)
+                        onPlanConfirmed(trip)
+                    }
+                }
+            }
             Button("切换为新行程") {
                 if let plan = pendingConflictPlan {
                     pendingConflictPlan = nil
@@ -238,7 +247,7 @@ public struct AIChatView: View {
                 }
             }
         } message: {
-            Text(conflictAlertMessage ?? "当前已有进行中的行程，确认切换后原行程将自动暂停保留。")
+            Text(conflictAlertMessage ?? "当前已有进行中的行程，可先保存为待出发，或切换为新行程（原行程将暂停保留）。")
         }
     }
 

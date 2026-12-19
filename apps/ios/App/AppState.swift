@@ -373,14 +373,10 @@ public final class AppState {
     public func confirmedTrip(for plan: PlanCandidate) -> TripDetail? {
         let map = UserDefaults.standard.dictionary(forKey: confirmedPlanTripsKey) as? [String: String] ?? [:]
         if let mappedTripId = map[plan.planId],
-           let exact = trips.first(where: { $0.tripId == mappedTripId }) {
+           let exact = trips.first(where: { $0.tripId == mappedTripId && $0.state != "CANCELLED" }) {
             return exact
         }
-        return trips.first(where: {
-            $0.totalDays == plan.payload.totalDays
-                && $0.routeSummary == plan.payload.routeSummary
-                && $0.state != "CANCELLED"
-        })
+        return nil
     }
 
     private func recordConfirmedPlan(planId: String, tripId: String) {
