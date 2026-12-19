@@ -19,6 +19,8 @@ import com.qinglv.trip.planning.mapper.KbCityWeatherDailyMapper;
 import com.qinglv.trip.planning.mapper.KbClassicRouteMapper;
 import com.qinglv.trip.planning.mapper.KbDynamicAdvisoryMapper;
 import com.qinglv.trip.planning.mapper.KbHolidayCalendarMapper;
+import com.qinglv.trip.common.util.PlaceNameMatcher;
+import com.qinglv.trip.planning.service.PlaceMatchService;
 import com.qinglv.trip.planning.quality.EntityGroundingService;
 import com.qinglv.trip.planning.routing.MultiModalEdge;
 import com.qinglv.trip.planning.routing.MultiModalGraph;
@@ -170,6 +172,7 @@ public class UniversalQaQueryEngine {
     private final KbDynamicAdvisoryMapper advisoryMapper;
     private final KbHolidayCalendarMapper holidayCalendarMapper;
     private final CityPoiHeatMapper poiHeatMapper;
+    private final PlaceMatchService placeMatchService;
     private final JdbcTemplate jdbcTemplate;
 
     public KnowledgeToolRegistry.AggregatedKnowledge planAndExecute(AgentSkill.SkillContext ctx, String query) {
@@ -563,8 +566,10 @@ public class UniversalQaQueryEngine {
             EntityGroundingService.GroundedStop s = stopOpt.get();
             return new ResolvedPoint(s.displayName(), s.parentCityName(), s.latitude(), s.longitude());
         }
-        List<CityPoiHeatMapper.PoiSearchRow> pois = poiHeatMapper.searchEnabledPoisByKeyword(name, 2);
-        for (CityPoiHeatMapper.PoiSearchRow r : pois) {
+        PlaceMatchService.PoiResolution res = placeMatchService.matchPois(
+                name, 3, PlaceNameMatcher.MatchMode.STRICT_ENTITY, null);
+        for (PlaceMatchService.ScoredPoi s : res.matches()) {
+            CityPoiHeatMapper.PoiSearchRow r = s.row();
             if (r.getLatitude() != null && r.getLongitude() != null && r.getCityName() != null) {
                 return new ResolvedPoint(r.getTitle(), r.getCityName(), r.getLatitude(), r.getLongitude());
             }
@@ -585,7 +590,8 @@ public class UniversalQaQueryEngine {
         int limit = clampLimit(intOrDefault(p, "limit", 6), 8);
 
         StringBuilder sql = new StringBuilder("""
-                SELECT e.title, e.city_name, e.ticket_info, e.open_hours_status,
+                SELECT e.title, e.anchor_name, e.city_name, c.province, e.base_score,
+                       e.ticket_info, e.open_hours_status,
                        e.closed_rules_json, e.booking_lead_days, e.booking_difficulty,
                        e.booking_channel, e.summary, e.is_route_anchor
                 FROM kb_city_guide_entry e
@@ -622,10 +628,13 @@ public class UniversalQaQueryEngine {
         if (anchorOnly) {
             sql.append(" AND e.is_route_anchor = 1");
         }
+        int sqlLimit = keyword != null ? Math.max(limit * 4, 24) : limit;
         sql.append(" ORDER BY e.is_route_anchor DESC, e.base_score DESC LIMIT ?");
-        args.add(limit);
+        args.add(sqlLimit);
 
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
+        List<Map<String, Object>> rawRows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
+        List<Map<String, Object>> rows = placeMatchService.filterQaPoiRows(
+                keyword, rawRows, limit, city != null ? city : province);
         if (rows.isEmpty()) {
             return new PrimitiveResult("query_pois", "", "", List.of());
         }

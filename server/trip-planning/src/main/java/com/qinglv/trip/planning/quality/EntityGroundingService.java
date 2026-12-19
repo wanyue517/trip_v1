@@ -3,6 +3,7 @@ package com.qinglv.trip.planning.quality;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.mapper.CityPoiHeatMapper;
 import com.qinglv.trip.planning.service.CityMasterService;
+import com.qinglv.trip.planning.service.PlaceMatchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +27,7 @@ public class EntityGroundingService {
     private static final Pattern BRACKET_SUFFIX = Pattern.compile("^([^()（）]+)[(（]([^()（）]+)[)）]$");
 
     private final CityMasterService cityMasterService;
-    private final CityPoiHeatMapper cityPoiHeatMapper;
+    private final PlaceMatchService placeMatchService;
 
     public record GroundedCity(
             Long cityId,
@@ -98,10 +99,11 @@ public class EntityGroundingService {
             }
         }
 
-        // 2. Check independent SCENIC_ANCHOR (e.g. 华山, 拉卜楞寺, 郎木寺, 若尔盖, 九寨沟, 稻城亚丁, 小西天, 悬空寺)
+        // 2. Check independent SCENIC_ANCHOR via unified boundary-aware PlaceMatchService
         if (coreName.length() >= 2) {
-            CityPoiHeatMapper.ScenicAnchorRow anchor = cityPoiHeatMapper.findRouteAnchorByKeyword(coreName);
-            if (anchor != null && anchor.getCityName() != null && isValidAnchorMatch(coreName, anchor)) {
+            Optional<CityPoiHeatMapper.ScenicAnchorRow> anchorOpt = placeMatchService.findStrictAnchor(coreName, bracketHint);
+            if (anchorOpt.isPresent() && anchorOpt.get().getCityName() != null) {
+                CityPoiHeatMapper.ScenicAnchorRow anchor = anchorOpt.get();
                 Optional<KbCityProfile> parentProfile = cityMasterService.findByName(anchor.getCityName());
                 double lat = anchor.getLatitude() != null
                         ? anchor.getLatitude()
@@ -147,22 +149,6 @@ public class EntityGroundingService {
         ));
     }
 
-    private boolean isValidAnchorMatch(String coreName, CityPoiHeatMapper.ScenicAnchorRow anchor) {
-        String aName = anchor.getAnchorName() == null ? "" : anchor.getAnchorName().trim();
-        String title = anchor.getTitle() == null ? "" : anchor.getTitle().trim();
-        if (coreName.equals(aName) || coreName.equals(title)) {
-            return true;
-        }
-        if (!aName.isBlank() && (aName.startsWith(coreName) || coreName.contains(aName))) {
-            return true;
-        }
-        if (!title.isBlank() && (title.startsWith(coreName) || coreName.contains(title))) {
-            return true;
-        }
-        // Prevent 2-char generic words (e.g. "东北", "大连") from matching unrelated long scenic names
-        return coreName.length() >= 3 && !aName.isBlank() && coreName.length() * 2 >= aName.length();
-    }
-
     public Optional<GroundedCity> ground(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
             return Optional.empty();
@@ -181,10 +167,7 @@ public class EntityGroundingService {
             canonical = cityMasterService.resolveCanonicalCityName(bracketHint);
         }
         if (canonical.isEmpty() && coreName.length() >= 2) {
-            String byPoi = cityPoiHeatMapper.findCityNameByPoiKeyword(coreName);
-            if (byPoi != null && !byPoi.isBlank()) {
-                canonical = Optional.of(byPoi);
-            }
+            canonical = placeMatchService.findStrictCityNameByPoi(coreName, bracketHint);
         }
         if (canonical.isEmpty()) {
             return Optional.empty();

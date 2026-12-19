@@ -3,6 +3,7 @@ package com.qinglv.trip.memory.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.qinglv.trip.common.error.BizException;
 import com.qinglv.trip.common.error.ErrorCode;
+import com.qinglv.trip.common.util.PlaceNameMatcher;
 import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.common.util.JsonCodec;
 import lombok.RequiredArgsConstructor;
@@ -130,10 +131,23 @@ public class SocialMomentService {
             sql.append(" AND id < ?");
             args.add(cursorId);
         }
+        int sqlLimit = (poiTitle != null && !poiTitle.isBlank()) ? Math.min(safeLimit * 3, 90) : safeLimit;
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT ?");
-        args.add(safeLimit);
+        args.add(sqlLimit);
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
+        if (poiTitle != null && !poiTitle.isBlank() && !rows.isEmpty()) {
+            String kw = poiTitle.trim();
+            List<Map<String, Object>> strict = rows.stream()
+                    .filter(r -> {
+                        String snap = r.get("poi_title_snapshot") != null ? String.valueOf(r.get("poi_title_snapshot")) : "";
+                        String rowCity = r.get("city_name") != null ? String.valueOf(r.get("city_name")) : cityName;
+                        return PlaceNameMatcher.match(kw, snap, null, rowCity, null).isStrictMatch();
+                    })
+                    .limit(safeLimit)
+                    .toList();
+            rows = !strict.isEmpty() ? strict : rows.stream().limit(safeLimit).toList();
+        }
         return enrichPosts(rows, viewerId);
     }
 

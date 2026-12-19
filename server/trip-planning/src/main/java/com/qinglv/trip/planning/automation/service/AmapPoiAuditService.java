@@ -3,6 +3,7 @@ package com.qinglv.trip.planning.automation.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qinglv.trip.common.storage.MediaArchiveGateway;
+import com.qinglv.trip.common.util.PlaceNameMatcher;
 import com.qinglv.trip.infrastructure.config.InfrastructureProperties;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
 import com.qinglv.trip.planning.service.CityMasterService;
@@ -105,7 +106,7 @@ public class AmapPoiAuditService {
             for (AmapPoiRecord r : remote) {
                 if (r.name() == null || r.name().length() < 2) continue;
                 if (r.rating() != null && r.rating() < cq.minRating) continue;
-                if (alreadyExistsLocally(r, localPois)) continue;
+                if (alreadyExistsLocally(r, localPois, city.getCityName(), city.getProvince())) continue;
 
                 Map<String, Object> after = buildCreatePayload(city, r);
                 after.put("poiType", cq.poiType());
@@ -184,7 +185,7 @@ public class AmapPoiAuditService {
                         || r.name().contains("博物") || r.name().contains("古城")
                         || r.name().contains("风景区") || r.name().contains("国家公园");
                 if (!highValue) continue;
-                if (alreadyExistsLocally(r, localPois)) continue;
+                if (alreadyExistsLocally(r, localPois, city.getCityName(), city.getProvince())) continue;
 
                 Map<String, Object> after = buildCreatePayload(city, r);
                 String level = inferScenicLevel(r.name(), r.type());
@@ -240,7 +241,7 @@ public class AmapPoiAuditService {
                         FROM kb_city_guide_entry
                         WHERE city_id = ?
                         """, city.getId());
-                if (alreadyExistsLocally(best, localPois)) return;
+                if (alreadyExistsLocally(best, localPois, city.getCityName(), city.getProvince())) return;
 
                 reviewService.submitOrMergeProposal(
                         "USER_MISS_CAPTURE:" + city.getId() + ":" + best.id(),
@@ -598,17 +599,17 @@ public class AmapPoiAuditService {
         }
     }
 
-    private boolean alreadyExistsLocally(AmapPoiRecord r, List<Map<String, Object>> localPois) {
-        String normRemote = normalizeName(r.name());
+    private boolean alreadyExistsLocally(AmapPoiRecord r, List<Map<String, Object>> localPois, String cityName, String province) {
+        String remoteName = r.name() == null ? "" : r.name().trim();
         for (Map<String, Object> local : localPois) {
             String lAmap = str(local.get("amap_poi_id"));
             if (!lAmap.isBlank() && lAmap.equals(r.id())) return true;
-            String lTitle = normalizeName(str(local.get("title")));
-            String lAnchor = normalizeName(str(local.get("anchor_name")));
-            if (!lTitle.isBlank() && (lTitle.equals(normRemote) || lTitle.contains(normRemote) || normRemote.contains(lTitle))) {
+            String lTitle = str(local.get("title"));
+            String lAnchor = str(local.get("anchor_name"));
+            if (!lTitle.isBlank() && PlaceNameMatcher.isSameEntity(lTitle, remoteName, cityName, province)) {
                 return true;
             }
-            if (!lAnchor.isBlank() && (lAnchor.equals(normRemote) || normRemote.contains(lAnchor))) {
+            if (!lAnchor.isBlank() && PlaceNameMatcher.isSameEntity(lAnchor, remoteName, cityName, province)) {
                 return true;
             }
             if (local.get("latitude") instanceof Number latN && local.get("longitude") instanceof Number lngN) {

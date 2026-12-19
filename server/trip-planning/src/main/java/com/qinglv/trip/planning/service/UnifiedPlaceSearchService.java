@@ -1,5 +1,6 @@
 package com.qinglv.trip.planning.service;
 
+import com.qinglv.trip.common.util.PlaceNameMatcher;
 import com.qinglv.trip.infrastructure.gateway.MapGateway;
 import com.qinglv.trip.infrastructure.model.PlaceCandidate;
 import com.qinglv.trip.planning.automation.service.AmapPoiAuditService;
@@ -26,7 +27,7 @@ import java.util.Map;
 public class UnifiedPlaceSearchService {
 
     private final CityMasterService cityMasterService;
-    private final CityPoiHeatMapper cityPoiHeatMapper;
+    private final PlaceMatchService placeMatchService;
     private final MapGateway mapGateway;
     private final AmapPoiAuditService amapPoiAuditService;
 
@@ -99,14 +100,16 @@ public class UnifiedPlaceSearchService {
                 .map(this::toCityResult)
                 .toList();
 
-        // 3. POI / Scenic Anchor match (auto-attaches owning city & province!)
+        // 3. POI / Scenic Anchor match via unified boundary-aware PlaceMatchService (USER_SEARCH)
         List<UnifiedPlaceSearchVO.PoiResult> pois = new ArrayList<>();
         if (normKw.length() >= 2) {
-            List<CityPoiHeatMapper.PoiSearchRow> poiRows = cityPoiHeatMapper.searchEnabledPoisByKeyword(normKw, safeLimit);
-            for (CityPoiHeatMapper.PoiSearchRow row : poiRows) {
+            PlaceMatchService.PoiResolution resolution = placeMatchService.matchPois(
+                    normKw, safeLimit, PlaceNameMatcher.MatchMode.USER_SEARCH, null);
+            for (PlaceMatchService.ScoredPoi scored : resolution.matches()) {
+                CityPoiHeatMapper.PoiSearchRow row = scored.row();
                 String cName = row.getCityName() != null ? row.getCityName().trim() : "";
                 KbCityProfile prof = cityByName.get(cName);
-                String prov = prof != null ? prof.getProvince() : "";
+                String prov = !scored.province().isBlank() ? scored.province() : (prof != null ? prof.getProvince() : "");
                 boolean isAnchor = Boolean.TRUE.equals(row.getIsRouteAnchor());
                 String aName = (row.getAnchorName() != null && !row.getAnchorName().isBlank())
                         ? row.getAnchorName().trim() : row.getTitle();

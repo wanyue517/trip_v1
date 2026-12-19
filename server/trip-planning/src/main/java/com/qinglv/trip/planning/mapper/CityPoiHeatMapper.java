@@ -132,12 +132,42 @@ public interface CityPoiHeatMapper {
     List<PoiFactRow> findAllActivePoiFacts();
 
     @Select("""
+            SELECT e.id AS poiId,
+                   e.city_id AS cityId,
+                   e.city_name AS cityName,
+                   e.anchor_name AS anchorName,
+                   e.title AS title,
+                   e.summary AS summary,
+                   e.category AS category,
+                   e.poi_type AS poiType,
+                   e.latitude AS latitude,
+                   e.longitude AS longitude,
+                   e.base_score AS baseScore,
+                   (e.is_route_anchor = 1) AS isRouteAnchor
+            FROM kb_city_guide_entry e
+            WHERE e.enabled = TRUE
+              AND e.city_name IS NOT NULL
+              AND (e.anchor_name = #{kw}
+                   OR e.title = #{kw}
+                   OR e.anchor_name LIKE CONCAT('%', #{kw}, '%')
+                   OR e.title LIKE CONCAT('%', #{kw}, '%'))
+            ORDER BY CASE WHEN e.anchor_name = #{kw} OR e.title = #{kw} THEN 0
+                          WHEN e.is_route_anchor = 1 THEN 1
+                          ELSE 2 END,
+                     e.base_score DESC
+            LIMIT #{limit}
+            """)
+    List<PoiSearchRow> findPoiCandidatesByTitleOrAnchor(@Param("kw") String kw, @Param("limit") int limit);
+
+    @Select("""
             SELECT e.city_name
             FROM kb_city_guide_entry e
             WHERE e.enabled = TRUE
               AND e.city_name IS NOT NULL
-              AND (e.title LIKE CONCAT('%', #{kw}, '%') OR e.summary LIKE CONCAT('%', #{kw}, '%'))
-            ORDER BY CASE WHEN e.title LIKE CONCAT('%', #{kw}, '%') THEN 0 ELSE 1 END,
+              AND (e.anchor_name = #{kw} OR e.title LIKE CONCAT('%', #{kw}, '%'))
+            ORDER BY CASE WHEN e.anchor_name = #{kw} OR e.title = #{kw} THEN 0
+                          WHEN e.title LIKE CONCAT(#{kw}, '%') THEN 1
+                          ELSE 2 END,
                      e.base_score DESC
             LIMIT 1
             """)
@@ -193,6 +223,29 @@ public interface CityPoiHeatMapper {
         public BigDecimal getBaseScore() { return baseScore; }
         public void setBaseScore(BigDecimal baseScore) { this.baseScore = baseScore; }
     }
+
+    @Select("""
+            SELECT e.id AS poiId,
+                   e.city_id AS cityId,
+                   e.city_name AS cityName,
+                   COALESCE(NULLIF(e.anchor_name, ''), e.title) AS anchorName,
+                   e.title AS title,
+                   e.latitude AS latitude,
+                   e.longitude AS longitude,
+                   e.base_score AS baseScore
+            FROM kb_city_guide_entry e
+            WHERE e.enabled = TRUE
+              AND e.is_route_anchor = 1
+              AND (e.anchor_name = #{kw}
+                   OR e.anchor_name LIKE CONCAT('%', #{kw}, '%')
+                   OR e.title LIKE CONCAT('%', #{kw}, '%'))
+            ORDER BY CASE WHEN e.anchor_name = #{kw} THEN 0
+                          WHEN e.anchor_name LIKE CONCAT('%', #{kw}, '%') THEN 1
+                          ELSE 2 END,
+                     e.base_score DESC
+            LIMIT #{limit}
+            """)
+    List<ScenicAnchorRow> findRouteAnchorCandidatesByKeyword(@Param("kw") String kw, @Param("limit") int limit);
 
     @Select("""
             SELECT e.id AS poiId,
