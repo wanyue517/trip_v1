@@ -68,7 +68,8 @@ public struct CityGuideView: View {
     @State private var feedbackItem: PlanItem?
     @State private var feedbackType: String = "HOURS_WRONG"
     @State private var feedbackDetail: String = ""
-    @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var targetMapRegion: MKCoordinateRegion?
+    @State private var mapRegionRequestId: Int = 0
 
     public init(trip: TripDetail, stop: CityStopItem) {
         _viewModel = State(initialValue: CityGuideViewModel(trip: trip, stop: stop))
@@ -103,10 +104,12 @@ public struct CityGuideView: View {
     public var body: some View {
         GeometryReader { geo in
             let totalH = geo.size.height
+            let safeBottom = geo.safeAreaInsets.bottom
             let sheetMaxH = max(320, totalH * 0.87)
             let baseOffset = offsetYForDetent(sheetDetent, totalHeight: totalH, sheetMaxH: sheetMaxH)
             let maxOffset = max(0, sheetMaxH - 96)
             let liveOffset = min(maxOffset, max(0, baseOffset + dragTranslation))
+            let scrollBottomInset = baseOffset + safeBottom + 96
             let drawerShape = UnevenRoundedRectangle(
                 topLeadingRadius: 24,
                 bottomLeadingRadius: 0,
@@ -116,7 +119,7 @@ public struct CityGuideView: View {
             )
 
             ZStack(alignment: .bottom) {
-                // 1. Full-screen interactive MapKit canvas
+                // 1. Full-screen interactive MKMapView with Amap-style continuous accelerating chevrons
                 fullScreenMapCanvas
                     .ignoresSafeArea()
 
@@ -131,12 +134,24 @@ public struct CityGuideView: View {
                 .padding(.top, 6)
                 .padding(.horizontal, 14)
 
-                // 3. Zero-flicker GPU-offset draggable 3-detent bottom drawer (flush bottom edge, zero bottom corners)
+                // 3. Zero-flicker draggable 3-detent bottom drawer (.global gesture space eliminates feedback oscillation)
                 VStack(spacing: 0) {
                     drawerGrabberAndHeader
                         .contentShape(Rectangle())
+                        .onTapGesture {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                                if sheetDetent == .collapsed {
+                                    sheetDetent = .half
+                                } else if sheetDetent == .half {
+                                    sheetDetent = .expanded
+                                } else {
+                                    sheetDetent = .half
+                                }
+                                dragTranslation = 0
+                            }
+                        }
                         .gesture(
-                            DragGesture(minimumDistance: 6)
+                            DragGesture(minimumDistance: 4, coordinateSpace: .global)
                                 .onChanged { val in
                                     dragTranslation = val.translation.height
                                 }
@@ -150,7 +165,7 @@ public struct CityGuideView: View {
                                 }
                         )
 
-                    drawerBodyContent
+                    drawerBodyContent(scrollBottomInset: scrollBottomInset, bottomOffset: baseOffset + safeBottom)
                         .allowsHitTesting(sheetDetent != .collapsed)
                 }
                 .frame(maxWidth: .infinity)
@@ -373,139 +388,26 @@ public struct CityGuideView: View {
         }
     }
 
-    // MARK: - 1. Full-Screen Interactive Map Canvas
+    // MARK: - 1. Full-Screen Interactive Map Canvas (Amap-Style Accelerating Chevron Ribbons)
 
     private var fullScreenMapCanvas: some View {
-        Map(position: $cameraPosition) {
-            UserAnnotation()
-
-            // Real road-snapped polylines from RoutePolylineCache (MKDirections)
-            ForEach(viewModel.roadSegments) { seg in
-                if seg.isRoadSnapped {
-                    MapPolyline(coordinates: seg.coordinates)
-                        .stroke(
-                            AppColor.primary,
-                            style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
-                        )
-                } else {
-                    MapPolyline(coordinates: seg.coordinates)
-                        .stroke(
-                            AppColor.primary.opacity(0.65),
-                            style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [6, 5])
-                        )
-                }
+        CityGuideMKMapView(
+            roadSegments: viewModel.roadSegments,
+            startPoint: viewModel.guide?.startPoint,
+            routeSpots: activeRouteSpots,
+            catalogSpots: unselectedCatalogMapSpots,
+            targetRegion: targetMapRegion,
+            regionRequestId: mapRegionRequestId,
+            onTapStartPoint: {
+                showStartPointSheet = true
+            },
+            onSelectPlanItem: { item in
+                openSpotDetailFromPlanItem(item)
+            },
+            onSelectCatalogSpot: { spot in
+                openSpotDetailFromCatalog(spot)
             }
-
-            // Directional navigation arrows placed along the road polylines
-            ForEach(viewModel.roadSegments.flatMap(\.directionArrows)) { arrow in
-                Annotation("", coordinate: arrow.coordinate, anchor: .center) {
-                    ZStack {
-                        Circle()
-                            .fill(AppColor.primary)
-                            .frame(width: 18, height: 18)
-                            .overlay(Circle().stroke(.white, lineWidth: 1.5))
-                            .shadow(color: .black.opacity(0.18), radius: 2, x: 0, y: 1)
-                        Image(systemName: "arrowtriangle.up.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
-                            .rotationEffect(.degrees(arrow.bearingDegrees))
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
-
-            // Optional Start Point Home Pin
-            if let sp = viewModel.guide?.startPoint, let lat = sp.latitude, let lng = sp.longitude {
-                Annotation(sp.name, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng)) {
-                    Button {
-                        showStartPointSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "house.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white)
-                            Text("出发")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(AppColor.textPrimary)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(.white, lineWidth: 1.5))
-                        .shadow(color: .black.opacity(0.2), radius: 5, x: 0, y: 2)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            // Secondary Unselected Popular Catalog Dots (16番-style map exploration)
-            ForEach(unselectedCatalogMapSpots) { spot in
-                if let lat = spot.latitude, let lng = spot.longitude {
-                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng)) {
-                        Button {
-                            openSpotDetailFromCatalog(spot)
-                        } label: {
-                            Circle()
-                                .fill(Color.white)
-                                .frame(width: 16, height: 16)
-                                .overlay(
-                                    Circle()
-                                        .fill(AppColor.orange)
-                                        .frame(width: 10, height: 10)
-                                )
-                                .shadow(color: .black.opacity(0.22), radius: 3, x: 0, y: 1)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            // Primary Day Route Pins (clean pin icons without rigid 1/2 digits — direction shown via polyline arrows!)
-            ForEach(activeRouteSpots) { item in
-                if let lat = item.latitude, let lng = item.longitude {
-                    let visited = item.normalizedStatus == "VISITED"
-                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng)) {
-                        Button {
-                            openSpotDetailFromPlanItem(item)
-                        } label: {
-                            VStack(spacing: 3) {
-                                Text(item.title)
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(visited ? AppColor.textSecondary : AppColor.textPrimary)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(Color.white.opacity(0.95))
-                                    .clipShape(Capsule())
-                                    .shadow(color: .black.opacity(0.14), radius: 4, x: 0, y: 2)
-
-                                ZStack {
-                                    Circle()
-                                        .fill(visited ? AppColor.emeraldAction.opacity(0.75) : AppColor.primary)
-                                        .frame(width: 26, height: 26)
-                                        .overlay(Circle().stroke(.white, lineWidth: 2.2))
-                                        .shadow(color: AppColor.primary.opacity(0.35), radius: 5, x: 0, y: 2)
-
-                                    Image(systemName: visited ? "checkmark" : "mappin")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        .onTapGesture {
-            if case .spotDetail = drawerMode {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    drawerMode = .route
-                }
-            }
-        }
+        )
     }
 
     // MARK: - 2. Floating Top Bar & Day Pills
@@ -783,20 +685,20 @@ public struct CityGuideView: View {
     }
 
     @ViewBuilder
-    private var drawerBodyContent: some View {
+    private func drawerBodyContent(scrollBottomInset: CGFloat, bottomOffset: CGFloat) -> some View {
         switch drawerMode {
         case .route:
-            routeDrawerContent
+            routeDrawerContent(bottomInset: scrollBottomInset)
         case .spotDetail(let payload):
-            spotDetailDrawerContent(payload)
+            spotDetailDrawerContent(payload, bottomInset: scrollBottomInset)
         case .picker:
-            pickerDrawerContent
+            pickerDrawerContent(bottomOffset: bottomOffset)
         }
     }
 
     // MARK: - Drawer Mode A: Route Timeline (Pure Spots + Real Travel Times + Moments)
 
-    private var routeDrawerContent: some View {
+    private func routeDrawerContent(bottomInset: CGFloat) -> some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
                 if let error = viewModel.errorMessage {
@@ -895,7 +797,7 @@ public struct CityGuideView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 96)
+            .padding(.bottom, bottomInset)
         }
     }
 
@@ -1054,7 +956,7 @@ public struct CityGuideView: View {
 
     // MARK: - Drawer Mode B: Spot Detail + Related User Moments (16番-inspired)
 
-    private func spotDetailDrawerContent(_ payload: SpotDetailPayload) -> some View {
+    private func spotDetailDrawerContent(_ payload: SpotDetailPayload, bottomInset: CGFloat) -> some View {
         let inToday = currentDaySpots.first {
             CityGuideViewModel.normalizeSpotTitle($0.title) == CityGuideViewModel.normalizeSpotTitle(payload.title)
                 && $0.normalizedStatus != "SKIPPED" && $0.normalizedStatus != "POSTPONED"
@@ -1164,13 +1066,13 @@ public struct CityGuideView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 60)
+            .padding(.bottom, bottomInset)
         }
     }
 
     // MARK: - Drawer Mode C: Gooh-Style Popular Catalog Picker + Optimize Route CTA
 
-    private var pickerDrawerContent: some View {
+    private func pickerDrawerContent(bottomOffset: CGFloat) -> some View {
         let trimmed = pickerSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayList = trimmed.isEmpty ? viewModel.catalogSpots : viewModel.searchCatalogSpots
         let selectedNormSet = Set(pickerDraftSpots.map { CityGuideViewModel.normalizeSpotTitle($0.title) })
@@ -1257,7 +1159,7 @@ public struct CityGuideView: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
-                .padding(.bottom, 26)
+                .padding(.bottom, max(24, bottomOffset + 16))
             }
             .background(AppColor.surfaceCard)
         }
@@ -1679,23 +1581,21 @@ public struct CityGuideView: View {
         // Offset center slightly south so pins sit comfortably in the upper half above the half-sheet
         let centerLat = (minLat + maxLat) / 2.0 - latSpan * 0.16
         let centerLng = (minLng + maxLng) / 2.0
-        withAnimation(.easeOut(duration: 0.35)) {
-            cameraPosition = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: centerLat, longitude: centerLng),
-                span: MKCoordinateSpan(latitudeDelta: latSpan, longitudeDelta: lngSpan)
-            ))
-        }
+        targetMapRegion = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: centerLat, longitude: centerLng),
+            span: MKCoordinateSpan(latitudeDelta: latSpan, longitudeDelta: lngSpan)
+        )
+        mapRegionRequestId += 1
     }
 
     private func focusCameraOn(lat: Double?, lng: Double?) {
         guard let lat, let lng else { return }
         let span = MKCoordinateSpan(latitudeDelta: 0.025, longitudeDelta: 0.025)
-        withAnimation(.easeOut(duration: 0.3)) {
-            cameraPosition = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: lat - 0.005, longitude: lng),
-                span: span
-            ))
-        }
+        targetMapRegion = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: lat - 0.005, longitude: lng),
+            span: span
+        )
+        mapRegionRequestId += 1
     }
 
     private func offsetYForDetent(_ detent: SheetDetent, totalHeight: CGFloat, sheetMaxH: CGFloat) -> CGFloat {

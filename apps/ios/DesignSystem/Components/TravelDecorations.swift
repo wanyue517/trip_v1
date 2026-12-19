@@ -158,8 +158,10 @@ public struct RouteTimelineRow<Content: View>: View {
             .frame(width: 26)
 
             content
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, isLast ? 0 : 12)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -356,13 +358,13 @@ public struct TransportModeVisual {
     public static func from(_ mode: String) -> TransportModeVisual {
         switch mode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
         case "HSR":
-            return .init(label: "高铁", symbol: "tram.fill", color: AppColor.primary, isDashed: false)
+            return .init(label: "高铁", symbol: "train.side.front.car", color: AppColor.primary, isDashed: false)
         case "RAIL":
-            return .init(label: "铁路", symbol: "tram.fill", color: AppColor.primary, isDashed: false)
+            return .init(label: "铁路", symbol: "train.side.front.car", color: AppColor.primary, isDashed: false)
         case "FLIGHT":
             return .init(label: "飞机", symbol: "airplane", color: AppColor.onLavenderContainer, isDashed: true)
         case "TRAIN", "SLEEPER":
-            return .init(label: "火车", symbol: "train.side.front.car", color: AppColor.warning, isDashed: true)
+            return .init(label: "火车", symbol: "tram.fill", color: AppColor.warning, isDashed: true)
         case "BUS", "COACH":
             return .init(label: "大巴", symbol: "bus.fill", color: AppColor.orange, isDashed: false)
         case "DRIVE", "CAR":

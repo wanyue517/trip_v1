@@ -1,5 +1,6 @@
 import MapKit
 import SwiftUI
+import UIKit
 
 public struct TripListView: View {
     @Environment(AppState.self) private var appState
@@ -777,14 +778,34 @@ public struct TripDetailView: View {
                     NavigationLink {
                         TripPrepView(trip: savedTrip, initialTab: tab)
                     } label: {
-                        VStack(spacing: 7) {
-                            AppIconTile(
-                                systemName: tab == .checklist ? "checklist" : (tab == .expenses ? "wallet.pass" : "person.2"),
-                                tint: AppColor.primary,
-                                background: AppColor.primaryContainer,
-                                size: 42,
-                                cornerRadius: 13
-                            )
+                        let assetName: String = {
+                            switch tab {
+                            case .checklist: return "prep_checklist"
+                            case .expenses: return "prep_expenses"
+                            case .sharing: return "prep_sharing"
+                            }
+                        }()
+                        let fallbackSymbol: String = {
+                            switch tab {
+                            case .checklist: return "checklist"
+                            case .expenses: return "wallet.pass"
+                            case .sharing: return "person.2"
+                            }
+                        }()
+                        VStack(spacing: 6) {
+                            Group {
+                                if let uiImg = UIImage(named: assetName, in: .appAssets, compatibleWith: nil) {
+                                    Image(uiImage: uiImg)
+                                        .resizable()
+                                        .scaledToFit()
+                                } else {
+                                    Image(systemName: fallbackSymbol)
+                                        .font(.system(size: 24, weight: .medium))
+                                        .foregroundStyle(AppColor.primary)
+                                }
+                            }
+                            .frame(width: 44, height: 44)
+
                             Text(tab.title)
                                 .font(AppFont.labelMd)
                                 .foregroundStyle(AppColor.textPrimary)
@@ -935,7 +956,8 @@ public struct TripDetailView: View {
                                 .font(AppFont.bodyMd)
                                 .foregroundStyle(AppColor.textSecondary)
                         }
-                        Label(nextLeg?.fromStation ?? navTarget.name, systemImage: "tram.fill")
+                        let hubMode = nextLeg?.mode ?? savedTrip.legs.last?.mode ?? "HSR"
+                        Label(nextLeg?.fromStation ?? navTarget.name, systemImage: TransportModeVisual.from(hubMode).symbol)
                             .font(AppFont.bodySm)
                             .foregroundStyle(AppColor.textSecondary)
                     }
@@ -1009,7 +1031,8 @@ public struct TripDetailView: View {
                                 .foregroundStyle(AppColor.textSecondary)
                         }
                         if let hub = nextLeg?.fromStation ?? (isLast ? plan.payload.legs.last?.toStation : nil) {
-                            Label(hub, systemImage: "tram.fill")
+                            let hubMode = nextLeg?.mode ?? plan.payload.legs.last?.mode ?? "HSR"
+                            Label(hub, systemImage: TransportModeVisual.from(hubMode).symbol)
                                 .font(AppFont.bodySm)
                                 .foregroundStyle(AppColor.textSecondary)
                         }
@@ -1116,10 +1139,8 @@ public struct TripDetailView: View {
         let visual = TransportModeVisual.from(mode)
         return AppCard(padding: 12, cornerRadius: AppRadius.lg, style: .standard) {
             HStack(spacing: 12) {
-                TransportArtworkView(mode: mode, width: 52, height: 28)
-                    .frame(width: 58, height: 42)
-                    .background(AppColor.primaryContainer)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                TransportArtworkView(mode: mode, width: 52, height: 48)
+                    .frame(width: 54, height: 48)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
