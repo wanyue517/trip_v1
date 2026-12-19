@@ -156,12 +156,12 @@ public struct HomeView: View {
                     Image(uiImage: uiImg)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 46, height: 46)
+                        .frame(width: 54, height: 54)
                 } else {
                     Image(systemName: fallbackSymbol)
                         .font(.system(size: 28, weight: .medium))
                         .foregroundStyle(AppColor.primary)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 54, height: 54)
                 }
                 Text(title)
                     .font(AppFont.labelMd)
