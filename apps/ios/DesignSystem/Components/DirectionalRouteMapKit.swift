@@ -5,7 +5,7 @@ import UIKit
 
 // MARK: - CoreGraphics Amap-Style Continuous Directional Chevron Route Renderer
 
-public enum DirectionalRouteStyleKind: Equatable {
+public enum DirectionalRouteStyleKind: Equatable, Sendable {
     case cityRoad
     case cityDashed
     case highway
@@ -14,52 +14,78 @@ public enum DirectionalRouteStyleKind: Equatable {
     case ferry
 }
 
-public final class DirectionalRoutePolyline: MKPolyline {
-    public var styleKind: DirectionalRouteStyleKind = .cityRoad
-    public var ribbonColor: UIColor = UIColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1.0)
-    public var casingColor: UIColor = UIColor(red: 0.02, green: 0.47, blue: 0.34, alpha: 1.0)
+/// Pure value-type style descriptor associated with a plain `MKPolyline` via `ObjectIdentifier`.
+/// Never subclasses `MKPolyline` (whose Obj-C factory bypasses Swift stored-property initialization).
+public struct RouteOverlayStyle {
+    public let styleKind: DirectionalRouteStyleKind
+    public let ribbonColor: UIColor
+    public let casingColor: UIColor
+}
 
-    public static func make(
-        coordinates: [CLLocationCoordinate2D],
-        styleKind: DirectionalRouteStyleKind,
-        ribbonColor: UIColor,
-        casingColor: UIColor
-    ) -> DirectionalRoutePolyline {
-        var mutable = coordinates
-        let line = DirectionalRoutePolyline(coordinates: &mutable, count: mutable.count)
-        line.styleKind = styleKind
-        line.ribbonColor = ribbonColor
-        line.casingColor = casingColor
-        return line
+private func isValidCoordinate(_ c: CLLocationCoordinate2D) -> Bool {
+    c.latitude.isFinite
+        && c.longitude.isFinite
+        && abs(c.latitude) <= 90.0
+        && abs(c.longitude) <= 180.0
+}
+
+private func sanitizeRegion(_ region: MKCoordinateRegion) -> MKCoordinateRegion? {
+    guard isValidCoordinate(region.center),
+          region.span.latitudeDelta.isFinite,
+          region.span.longitudeDelta.isFinite,
+          region.span.latitudeDelta > 0,
+          region.span.longitudeDelta > 0 else {
+        return nil
     }
+    let clampedLat = min(85.0, max(-85.0, region.center.latitude))
+    let clampedLng = min(180.0, max(-180.0, region.center.longitude))
+    let latDelta = min(120.0, max(0.004, region.span.latitudeDelta))
+    let lngDelta = min(160.0, max(0.004, region.span.longitudeDelta))
+    return MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: clampedLat, longitude: clampedLng),
+        span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lngDelta)
+    )
 }
 
 /// High-performance `MKPolylineRenderer` drawing continuous Amap-style directional chevrons (`»`)
-/// tiled evenly in screen-space inside a vibrant route ribbon (120fps, zero annotation overhead).
+/// tiled evenly in screen-space inside a vibrant route ribbon (120fps, background-thread safe).
 public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
     private let routeStyle: DirectionalRouteStyleKind
-    private let ribbonColor: UIColor
-    private let casingColor: UIColor
+    private let ribbonCGColor: CGColor
+    private let casingCGColor: CGColor
+    private let flightGlowCGColor: CGColor
+    private let flightChevronCGColor: CGColor
+    private let dashedChevronCGColor: CGColor
+    private let whiteChevronCGColor: CGColor
 
-    public init(routePolyline: DirectionalRoutePolyline) {
-        self.routeStyle = routePolyline.styleKind
-        self.ribbonColor = routePolyline.ribbonColor
-        self.casingColor = routePolyline.casingColor
-        super.init(polyline: routePolyline)
+    public init(polyline: MKPolyline, style: RouteOverlayStyle) {
+        self.routeStyle = style.styleKind
+        self.ribbonCGColor = style.ribbonColor.cgColor
+        self.casingCGColor = style.casingColor.cgColor
+        self.flightGlowCGColor = style.ribbonColor.withAlphaComponent(0.18).cgColor
+        self.flightChevronCGColor = style.ribbonColor.withAlphaComponent(0.90).cgColor
+        self.dashedChevronCGColor = style.ribbonColor.withAlphaComponent(0.92).cgColor
+        self.whiteChevronCGColor = UIColor.white.withAlphaComponent(0.96).cgColor
+        super.init(polyline: polyline)
     }
 
     public override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         let count = polyline.pointCount
-        guard count >= 2 else { return }
+        guard count >= 2, zoomScale.isFinite, zoomScale > 1e-7 else { return }
 
-        let invScale = 1.0 / max(zoomScale, 1e-7)
+        let invScale = 1.0 / zoomScale
+        guard invScale.isFinite else { return }
+
         let rawPoints = polyline.points()
-
         var cgPoints: [CGPoint] = []
         cgPoints.reserveCapacity(count)
         for i in 0..<count {
-            cgPoints.append(self.point(for: rawPoints[i]))
+            let pt = self.point(for: rawPoints[i])
+            if pt.x.isFinite && pt.y.isFinite {
+                cgPoints.append(pt)
+            }
         }
+        guard cgPoints.count >= 2 else { return }
 
         let mainPath = CGMutablePath()
         mainPath.move(to: cgPoints[0])
@@ -74,17 +100,17 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
             let outerW: CGFloat = (routeStyle == .cityRoad ? 11.0 : 9.4) * invScale
             let innerW: CGFloat = (routeStyle == .cityRoad ? 7.8 : 6.6) * invScale
 
-            // 1. Dark/contrasting outer border casing
+            // 1. Contrasting outer border casing
             context.setLineCap(.round)
             context.setLineJoin(.round)
             context.setLineWidth(outerW)
-            context.setStrokeColor(casingColor.cgColor)
+            context.setStrokeColor(casingCGColor)
             context.addPath(mainPath)
             context.strokePath()
 
             // 2. Vibrant route ribbon
             context.setLineWidth(innerW)
-            context.setStrokeColor(ribbonColor.cgColor)
+            context.setStrokeColor(ribbonCGColor)
             context.addPath(mainPath)
             context.strokePath()
 
@@ -103,7 +129,7 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
                 wingHalf: wingHalf,
                 lineWidth: chevronLineW,
                 endMargin: margin,
-                color: UIColor.white.withAlphaComponent(0.96)
+                color: whiteChevronCGColor
             )
 
         case .flight:
@@ -111,14 +137,14 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
             context.setLineCap(.round)
             context.setLineJoin(.round)
             context.setLineWidth(5.2 * invScale)
-            context.setStrokeColor(ribbonColor.withAlphaComponent(0.18).cgColor)
+            context.setStrokeColor(flightGlowCGColor)
             context.addPath(mainPath)
             context.strokePath()
 
             // 2. Thin crisp dashed great-circle arc
             context.setLineWidth(2.3 * invScale)
             context.setLineDash(phase: 0, lengths: [6.0 * invScale, 5.0 * invScale])
-            context.setStrokeColor(ribbonColor.cgColor)
+            context.setStrokeColor(ribbonCGColor)
             context.addPath(mainPath)
             context.strokePath()
 
@@ -132,7 +158,7 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
                 wingHalf: 2.8 * invScale,
                 lineWidth: 1.7 * invScale,
                 endMargin: 22.0 * invScale,
-                color: ribbonColor.withAlphaComponent(0.90)
+                color: flightChevronCGColor
             )
 
         case .ferry, .cityDashed:
@@ -140,7 +166,7 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
             context.setLineJoin(.round)
             context.setLineWidth(3.6 * invScale)
             context.setLineDash(phase: 0, lengths: [7.0 * invScale, 5.0 * invScale])
-            context.setStrokeColor(ribbonColor.cgColor)
+            context.setStrokeColor(ribbonCGColor)
             context.addPath(mainPath)
             context.strokePath()
 
@@ -153,7 +179,7 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
                 wingHalf: 2.5 * invScale,
                 lineWidth: 1.65 * invScale,
                 endMargin: 16.0 * invScale,
-                color: ribbonColor.withAlphaComponent(0.92)
+                color: dashedChevronCGColor
             )
         }
 
@@ -168,35 +194,38 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
         wingHalf: CGFloat,
         lineWidth: CGFloat,
         endMargin: CGFloat,
-        color: UIColor
+        color: CGColor
     ) {
-        guard points.count >= 2, spacing > 0 else { return }
+        guard points.count >= 2, spacing.isFinite, spacing > 1e-4 else { return }
 
         var totalLength: CGFloat = 0
         for i in 0..<(points.count - 1) {
             totalLength += hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y)
         }
-        guard totalLength > endMargin * 2.0 else { return }
+        guard totalLength.isFinite, totalLength > endMargin * 2.0 else { return }
 
+        let effectiveSpacing = max(spacing, (totalLength - endMargin * 2.0) / 400.0)
         let chevronPath = CGMutablePath()
         var traveled: CGFloat = 0
-        var nextTrigger: CGFloat = max(endMargin, spacing * 0.65)
+        var nextTrigger: CGFloat = max(endMargin, effectiveSpacing * 0.65)
         let maxTrigger = totalLength - endMargin
+        var drawnCount = 0
 
         for i in 0..<(points.count - 1) {
+            if drawnCount >= 450 { break }
             let p0 = points[i]
             let p1 = points[i + 1]
             let dx = p1.x - p0.x
             let dy = p1.y - p0.y
             let segLen = hypot(dx, dy)
-            guard segLen > 1e-4 else { continue }
+            guard segLen.isFinite, segLen > 1e-4 else { continue }
 
             let tx = dx / segLen
             let ty = dy / segLen
             let nx = -ty
             let ny = tx
 
-            while nextTrigger <= traveled + segLen && nextTrigger <= maxTrigger {
+            while nextTrigger <= traveled + segLen && nextTrigger <= maxTrigger && drawnCount < 450 {
                 let localDist = nextTrigger - traveled
                 let cx = p0.x + tx * localDist
                 let cy = p0.y + ty * localDist
@@ -214,15 +243,17 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
                 chevronPath.addLine(to: tipPt)
                 chevronPath.addLine(to: rightPt)
 
-                nextTrigger += spacing
+                nextTrigger += effectiveSpacing
+                drawnCount += 1
             }
             traveled += segLen
         }
 
+        guard drawnCount > 0 else { return }
         context.setLineCap(.round)
         context.setLineJoin(.round)
         context.setLineWidth(lineWidth)
-        context.setStrokeColor(color.cgColor)
+        context.setStrokeColor(color)
         context.addPath(chevronPath)
         context.strokePath()
     }
@@ -231,6 +262,20 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
 // MARK: - Shared Clean Map Pin Rendering Helper
 
 enum RoutePinImageFactory {
+    static func mount(_ content: UIView, inside annotationView: MKAnnotationView, verticalOffsetRatio: CGFloat) {
+        annotationView.subviews.forEach { $0.removeFromSuperview() }
+        let fitting = content.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        let safeW = max(16, fitting.width.isFinite ? fitting.width : 24)
+        let safeH = max(16, fitting.height.isFinite ? fitting.height : 24)
+        let bounds = CGRect(x: 0, y: 0, width: safeW, height: safeH)
+        content.translatesAutoresizingMaskIntoConstraints = true
+        content.frame = bounds
+        content.layoutIfNeeded()
+        annotationView.bounds = bounds
+        annotationView.addSubview(content)
+        annotationView.centerOffset = CGPoint(x: 0, y: safeH * verticalOffsetRatio)
+    }
+
     static func makeCityDotView(
         title: String,
         subtitle: String?,
@@ -395,7 +440,7 @@ enum RoutePinImageFactory {
         imgView.tintColor = .white
         imgView.contentMode = .scaleAspectFit
         imgView.frame = circle.bounds.insetBy(dx: 4, dy: 4)
-        if rotationDegrees != 0 {
+        if rotationDegrees.isFinite && rotationDegrees != 0 {
             imgView.transform = CGAffineTransform(rotationAngle: CGFloat(rotationDegrees * .pi / 180.0))
         }
         circle.addSubview(imgView)
@@ -467,21 +512,27 @@ public struct CityGuideMKMapView: UIViewRepresentable {
     public func updateUIView(_ mapView: MKMapView, context: Context) {
         context.coordinator.parent = self
 
-        // 1. Update polylines only when segment signature changes
+        // 1. Update plain MKPolylines + style lookup table only when segment signature changes
         let polySig = roadSegments.map { "\($0.id):\($0.coordinates.count):\($0.isRoadSnapped)" }.joined(separator: "|")
         if context.coordinator.lastPolylineSignature != polySig {
             context.coordinator.lastPolylineSignature = polySig
             mapView.removeOverlays(mapView.overlays)
+            context.coordinator.overlayStyles.removeAll()
+
             let emeraldRibbon = UIColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1.0)
             let emeraldCasing = UIColor(red: 0.02, green: 0.48, blue: 0.34, alpha: 1.0)
             let dashedBlue = UIColor(red: 0.15, green: 0.45, blue: 0.92, alpha: 0.85)
-            for seg in roadSegments where seg.coordinates.count >= 2 {
-                let poly = DirectionalRoutePolyline.make(
-                    coordinates: seg.coordinates,
+
+            for seg in roadSegments {
+                var validCoords = seg.coordinates.filter(isValidCoordinate)
+                guard validCoords.count >= 2 else { continue }
+                let poly = MKPolyline(coordinates: &validCoords, count: validCoords.count)
+                let style = RouteOverlayStyle(
                     styleKind: seg.isRoadSnapped ? .cityRoad : .cityDashed,
                     ribbonColor: seg.isRoadSnapped ? emeraldRibbon : dashedBlue,
                     casingColor: emeraldCasing
                 )
+                context.coordinator.overlayStyles[ObjectIdentifier(poly)] = style
                 mapView.addOverlay(poly, level: .aboveRoads)
             }
         }
@@ -500,43 +551,55 @@ public struct CityGuideMKMapView: UIViewRepresentable {
             var next: [CityMapPinAnnotation] = []
             for spot in catalogSpots {
                 if let lat = spot.latitude, let lng = spot.longitude {
-                    next.append(CityMapPinAnnotation(
-                        id: "cat_\(spot.poiId)",
-                        coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
-                        kind: .catalogSpot(spot: spot)
-                    ))
+                    let coord = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+                    if isValidCoordinate(coord) {
+                        next.append(CityMapPinAnnotation(
+                            id: "cat_\(spot.poiId)",
+                            coordinate: coord,
+                            kind: .catalogSpot(spot: spot)
+                        ))
+                    }
                 }
             }
             if let sp = startPoint, let lat = sp.latitude, let lng = sp.longitude {
-                next.append(CityMapPinAnnotation(
-                    id: "sp_\(sp.name)",
-                    coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
-                    kind: .startPoint(name: sp.name)
-                ))
+                let coord = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+                if isValidCoordinate(coord) {
+                    next.append(CityMapPinAnnotation(
+                        id: "sp_\(sp.name)",
+                        coordinate: coord,
+                        kind: .startPoint(name: sp.name)
+                    ))
+                }
             }
             for item in routeSpots {
                 if let lat = item.latitude, let lng = item.longitude {
-                    next.append(CityMapPinAnnotation(
-                        id: "spot_\(item.itemId)",
-                        coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lng),
-                        kind: .routeSpot(item: item)
-                    ))
+                    let coord = CLLocationCoordinate2D(latitude: lat, longitude: lng)
+                    if isValidCoordinate(coord) {
+                        next.append(CityMapPinAnnotation(
+                            id: "spot_\(item.itemId)",
+                            coordinate: coord,
+                            kind: .routeSpot(item: item)
+                        ))
+                    }
                 }
             }
             mapView.addAnnotations(next)
         }
 
-        // 3. Apply explicit camera fit/focus requests without fighting user pan/zoom
-        if let region = targetRegion, context.coordinator.lastRegionRequestId != regionRequestId {
+        // 3. Apply explicit camera fit/focus requests safely without fighting user pan/zoom
+        if let rawRegion = targetRegion,
+           context.coordinator.lastRegionRequestId != regionRequestId,
+           let safeRegion = sanitizeRegion(rawRegion) {
             context.coordinator.lastRegionRequestId = regionRequestId
             let animated = context.coordinator.hasInitializedCamera
             context.coordinator.hasInitializedCamera = true
-            mapView.setRegion(region, animated: animated)
+            mapView.setRegion(safeRegion, animated: animated)
         }
     }
 
     public final class Coordinator: NSObject, MKMapViewDelegate {
         var parent: CityGuideMKMapView
+        var overlayStyles: [ObjectIdentifier: RouteOverlayStyle] = [:]
         var lastPolylineSignature = ""
         var lastAnnotationSignature = ""
         var lastRegionRequestId = -1
@@ -547,8 +610,9 @@ public struct CityGuideMKMapView: UIViewRepresentable {
         }
 
         public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            if let route = overlay as? DirectionalRoutePolyline {
-                return ChevronRoutePolylineRenderer(routePolyline: route)
+            if let poly = overlay as? MKPolyline,
+               let style = overlayStyles[ObjectIdentifier(poly)] {
+                return ChevronRoutePolylineRenderer(polyline: poly, style: style)
             }
             return MKOverlayRenderer(overlay: overlay)
         }
@@ -560,7 +624,6 @@ public struct CityGuideMKMapView: UIViewRepresentable {
                 ?? MKAnnotationView(annotation: pin, reuseIdentifier: reuseId)
             view.annotation = pin
             view.canShowCallout = false
-            view.subviews.forEach { $0.removeFromSuperview() }
 
             let customContent: UIView
             switch pin.kind {
@@ -578,15 +641,7 @@ public struct CityGuideMKMapView: UIViewRepresentable {
                 view.displayPriority = .defaultLow
             }
 
-            customContent.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(customContent)
-            let fitting = customContent.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-            view.bounds = CGRect(origin: .zero, size: fitting)
-            NSLayoutConstraint.activate([
-                customContent.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                customContent.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-            ])
-            view.centerOffset = CGPoint(x: 0, y: -(fitting.height * 0.25))
+            RoutePinImageFactory.mount(customContent, inside: view, verticalOffsetRatio: -0.25)
             return view
         }
 
@@ -651,7 +706,8 @@ public struct IntercityMKMapView: UIViewRepresentable {
         mapView.isZoomEnabled = isInteractive
 
         // Resolve trajectory list
-        let resolvedList: [(UnifiedMapSegment, IntercityTrajectory)] = segments.map { seg in
+        let resolvedList: [(UnifiedMapSegment, IntercityTrajectory)] = segments.compactMap { seg in
+            guard isValidCoordinate(seg.start), isValidCoordinate(seg.end) else { return nil }
             let traj = trajectories[seg.id] ?? RoutePolylineCache.shared.placeholderIntercityLeg(
                 id: seg.id,
                 from: seg.start,
@@ -666,11 +722,14 @@ public struct IntercityMKMapView: UIViewRepresentable {
         if context.coordinator.lastPolylineSignature != polySig {
             context.coordinator.lastPolylineSignature = polySig
             mapView.removeOverlays(mapView.overlays)
+            context.coordinator.overlayStyles.removeAll()
 
-            for (seg, traj) in resolvedList where traj.coordinates.count >= 2 {
+            for (seg, traj) in resolvedList {
+                var validCoords = traj.coordinates.filter(isValidCoordinate)
+                guard validCoords.count >= 2 else { continue }
                 let (styleKind, ribbon, casing) = palette(for: seg, kind: traj.kind)
-                let poly = DirectionalRoutePolyline.make(
-                    coordinates: traj.coordinates,
+                let poly = MKPolyline(coordinates: &validCoords, count: validCoords.count)
+                context.coordinator.overlayStyles[ObjectIdentifier(poly)] = RouteOverlayStyle(
                     styleKind: styleKind,
                     ribbonColor: ribbon,
                     casingColor: casing
@@ -686,6 +745,7 @@ public struct IntercityMKMapView: UIViewRepresentable {
 
             var anns: [IntercityMapAnnotation] = []
             for (seg, traj) in resolvedList {
+                guard isValidCoordinate(traj.midpoint) else { continue }
                 let (_, ribbon, _) = palette(for: seg, kind: traj.kind)
                 switch traj.kind {
                 case .flight:
@@ -699,8 +759,6 @@ public struct IntercityMKMapView: UIViewRepresentable {
                         kind: .modeBadge(symbol: "ferry.fill", color: ribbon, rotationDegrees: 0, size: 24)
                     ))
                 default:
-                    // Continuous white chevrons inside the ribbon already show direction cleanly;
-                    // show one compact mode emblem at midpoint so rail/drive/bus are unmistakable.
                     let visual = TransportModeVisual.from(seg.mode)
                     anns.append(IntercityMapAnnotation(
                         coordinate: traj.midpoint,
@@ -710,10 +768,13 @@ public struct IntercityMKMapView: UIViewRepresentable {
             }
 
             for stop in stops {
-                anns.append(IntercityMapAnnotation(
-                    coordinate: CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude),
-                    kind: .stop(stop)
-                ))
+                let coord = CLLocationCoordinate2D(latitude: stop.latitude, longitude: stop.longitude)
+                if isValidCoordinate(coord) && (stop.latitude != 0 || stop.longitude != 0) {
+                    anns.append(IntercityMapAnnotation(
+                        coordinate: coord,
+                        kind: .stop(stop)
+                    ))
+                }
             }
             mapView.addAnnotations(anns)
         }
@@ -721,8 +782,8 @@ public struct IntercityMKMapView: UIViewRepresentable {
         let stopsKey = stops.map { "\($0.id):\($0.latitude),\($0.longitude)" }.joined(separator: "|")
         if context.coordinator.lastFittedStopsKey != stopsKey {
             context.coordinator.lastFittedStopsKey = stopsKey
-            if let region = Self.fittedRegion(for: stops) {
-                mapView.setRegion(region, animated: false)
+            if let region = Self.fittedRegion(for: stops), let safe = sanitizeRegion(region) {
+                mapView.setRegion(safe, animated: false)
             }
         }
     }
@@ -750,7 +811,10 @@ public struct IntercityMKMapView: UIViewRepresentable {
     }
 
     private static func fittedRegion(for stops: [UnifiedMapStop]) -> MKCoordinateRegion? {
-        let valid = stops.filter { $0.latitude != 0 || $0.longitude != 0 }
+        let valid = stops.filter {
+            isValidCoordinate(CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude))
+                && ($0.latitude != 0 || $0.longitude != 0)
+        }
         guard !valid.isEmpty else { return nil }
         if valid.count == 1, let only = valid.first {
             return MKCoordinateRegion(
@@ -774,13 +838,15 @@ public struct IntercityMKMapView: UIViewRepresentable {
     }
 
     public final class Coordinator: NSObject, MKMapViewDelegate {
+        var overlayStyles: [ObjectIdentifier: RouteOverlayStyle] = [:]
         var lastPolylineSignature = ""
         var lastAnnotationSignature = ""
         var lastFittedStopsKey = ""
 
         public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            if let route = overlay as? DirectionalRoutePolyline {
-                return ChevronRoutePolylineRenderer(routePolyline: route)
+            if let poly = overlay as? MKPolyline,
+               let style = overlayStyles[ObjectIdentifier(poly)] {
+                return ChevronRoutePolylineRenderer(polyline: poly, style: style)
             }
             return MKOverlayRenderer(overlay: overlay)
         }
@@ -792,7 +858,6 @@ public struct IntercityMKMapView: UIViewRepresentable {
                 ?? MKAnnotationView(annotation: ann, reuseIdentifier: reuseId)
             view.annotation = ann
             view.canShowCallout = false
-            view.subviews.forEach { $0.removeFromSuperview() }
 
             switch ann.kind {
             case .stop(let stop):
@@ -805,23 +870,16 @@ public struct IntercityMKMapView: UIViewRepresentable {
                     dotColor: dotColor,
                     isHighlighted: stop.isHighlighted
                 )
-                content.translatesAutoresizingMaskIntoConstraints = false
-                view.addSubview(content)
-                let fitting = content.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-                view.bounds = CGRect(origin: .zero, size: fitting)
-                NSLayoutConstraint.activate([
-                    content.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                    content.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-                ])
+                RoutePinImageFactory.mount(content, inside: view, verticalOffsetRatio: 0.25)
                 view.zPriority = .max
                 view.displayPriority = .required
-                view.centerOffset = CGPoint(x: 0, y: 8)
 
             case .modeBadge(let symbol, let color, let rotation, let size):
+                view.subviews.forEach { $0.removeFromSuperview() }
                 let badge = RoutePinImageFactory.makeModeBadgeView(symbol: symbol, bgColor: color, rotationDegrees: rotation, size: size)
-                view.addSubview(badge)
                 view.bounds = badge.bounds
                 badge.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+                view.addSubview(badge)
                 view.zPriority = MKAnnotationViewZPriority(rawValue: 700)
                 view.displayPriority = .required
                 view.centerOffset = .zero
