@@ -67,8 +67,11 @@ public struct DiscoveryChannelView: View {
                                 Spacer()
                             }
                         } else if let resp = data {
-                            // Curated DB-grounded channel cards
-                            VStack(spacing: 12) {
+                            // Curated DB-grounded 2-column full-bleed channel cards (zero awkward image padding)
+                            LazyVGrid(
+                                columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                                spacing: 10
+                            ) {
                                 ForEach(resp.items) { item in
                                     channelItemCard(item)
                                 }
@@ -124,9 +127,11 @@ public struct DiscoveryChannelView: View {
     }
 
     private func channelItemCard(_ item: ChannelDiscoveryItem) -> some View {
-        AppCard(padding: 12, cornerRadius: AppRadius.xl, style: .standard) {
-            HStack(spacing: 12) {
-                ZStack(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 118)
+                .overlay {
                     if let raw = item.coverUrl, !raw.isEmpty {
                         AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
                             if let img = phase.image {
@@ -139,74 +144,72 @@ public struct DiscoveryChannelView: View {
                         TravelIllustrationView(scene: .resolve(themeName: item.title, routeSummary: item.cityName))
                     }
                 }
-                .frame(width: 96, height: 86)
                 .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     if let badge = item.badge, !badge.isEmpty {
                         Text(badge)
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2.5)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
                             .background(AppColor.primary.opacity(0.92))
                             .clipShape(Capsule())
-                            .padding(5)
+                            .padding(7)
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Text(item.title)
-                            .font(AppFont.cardTitle)
-                            .foregroundStyle(AppColor.textPrimary)
-                            .lineLimit(1)
-                        Spacer()
-                    }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(item.title)
+                    .font(AppFont.labelLg)
+                    .foregroundStyle(AppColor.textPrimary)
+                    .lineLimit(1)
 
-                    if let sub = item.subtitle, !sub.isEmpty {
-                        Text(sub)
-                            .font(AppFont.caption)
-                            .foregroundStyle(AppColor.textSecondary)
-                            .lineLimit(1)
-                    }
+                if let sub = item.subtitle, !sub.isEmpty {
+                    Text(sub)
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppColor.textSecondary)
+                        .lineLimit(1)
+                }
 
-                    if let tags = item.tags, !tags.isEmpty {
-                        Text(tags.prefix(3).joined(separator: " · "))
-                            .font(.system(size: 11))
+                HStack {
+                    if let firstTag = item.tags?.first, !firstTag.isEmpty {
+                        Text(firstTag)
+                            .font(.system(size: 10))
                             .foregroundStyle(AppColor.textTertiary)
                             .lineLimit(1)
                     }
-
-                    HStack {
-                        Spacer()
-                        Button {
-                            dismiss()
-                            onStartPlan(item.actionPrompt)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text("去规划")
-                                    .font(AppFont.captionBold)
-                            }
+                    Spacer(minLength: 4)
+                    Button {
+                        dismiss()
+                        onStartPlan(item.actionPrompt)
+                    } label: {
+                        Text("规划")
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(AppColor.primary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 26)
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
                             .background(AppColor.primaryContainer)
                             .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
                     }
+                    .buttonStyle(.plain)
                 }
+                .padding(.top, 2)
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                selectedDest = DestinationNavTarget(
-                    cityName: item.cityName,
-                    comboTitle: item.itemType == "DRIVE_LOOP" ? item.title : nil
-                )
-            }
+            .padding(10)
+        }
+        .background(AppColor.surfaceCard)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .stroke(AppColor.borderSubtle.opacity(0.75), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            selectedDest = DestinationNavTarget(
+                cityName: item.cityName,
+                comboTitle: item.itemType == "DRIVE_LOOP" ? item.title : nil
+            )
         }
     }
 }
@@ -436,52 +439,58 @@ public struct DestinationDetailView: View {
     }
 
     private func poiHighlightCard(_ poi: DestinationPoiItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .topLeading) {
-                if let raw = poi.imageUrl, !raw.isEmpty {
-                    AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
-                        if let img = phase.image {
-                            img.resizable().scaledToFill()
-                        } else {
-                            AppColor.bgSoft
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .frame(width: 152, height: 96)
+                .overlay {
+                    if let raw = poi.imageUrl, !raw.isEmpty {
+                        AsyncImage(url: appState.apiClient.absoluteMediaURL(raw)) { phase in
+                            if let img = phase.image {
+                                img.resizable().scaledToFill()
+                            } else {
+                                AppColor.bgSoft
+                            }
                         }
+                    } else {
+                        TravelIllustrationView(scene: .resolve(themeName: poi.title, routeSummary: cityName))
                     }
-                } else {
-                    TravelIllustrationView(scene: .resolve(themeName: poi.title, routeSummary: cityName))
                 }
-            }
-            .frame(width: 146, height: 92)
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.md, style: .continuous))
-            .overlay(alignment: .topLeading) {
-                if poi.scenicLevel == "5A" {
-                    Text("5A")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color(hex: 0x10B981))
-                        .clipShape(Capsule())
-                        .padding(6)
+                .clipped()
+                .overlay(alignment: .topLeading) {
+                    if poi.scenicLevel == "5A" {
+                        Text("5A")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: 0x10B981))
+                            .clipShape(Capsule())
+                            .padding(6)
+                    }
                 }
-            }
 
-            Text(poi.title)
-                .font(AppFont.labelMd)
-                .foregroundStyle(AppColor.textPrimary)
-                .lineLimit(1)
-
-            if let t = poi.ticketInfo, !t.isEmpty {
-                Text(t)
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppColor.textTertiary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(poi.title)
+                    .font(AppFont.labelMd)
+                    .foregroundStyle(AppColor.textPrimary)
                     .lineLimit(1)
+
+                if let t = poi.ticketInfo, !t.isEmpty {
+                    Text(t)
+                        .font(.system(size: 10))
+                        .foregroundStyle(AppColor.textTertiary)
+                        .lineLimit(1)
+                }
             }
+            .padding(8)
         }
-        .frame(width: 146)
-        .padding(8)
+        .frame(width: 152)
         .background(AppColor.surfaceCard)
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppRadius.lg, style: .continuous)
+                .stroke(AppColor.borderSubtle.opacity(0.75), lineWidth: 0.75)
+        )
     }
 }
 

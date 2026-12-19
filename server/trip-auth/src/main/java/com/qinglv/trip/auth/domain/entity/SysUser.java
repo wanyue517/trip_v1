@@ -15,6 +15,9 @@ public class SysUser {
     private String username;
     private String passwordHash;
     private String displayName;
+    private String avatarUrl;
+    private String coverUrl;
+    private String bio;
     private String status;
     private Instant createdAt;
     private Instant updatedAt;

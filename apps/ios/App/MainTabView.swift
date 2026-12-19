@@ -10,87 +10,131 @@ public enum AppRoute: Hashable {
 
 public struct MainTabView: View {
     @Environment(AppState.self) private var appState
-    @State private var path = NavigationPath()
+    @State private var homePath = NavigationPath()
+    @State private var chatPath = NavigationPath()
+    @State private var tripsPath = NavigationPath()
+    @State private var profilePath = NavigationPath()
 
     public var body: some View {
         @Bindable var state = appState
 
-        NavigationStack(path: $path) {
-            TabView(selection: $state.selectedTab) {
+        // Root-level native TabView enables Apple's native Liquid Glass capsule tab bar on iOS 26+
+        // and native translucent material tab bar on iOS 17/18.
+        TabView(selection: $state.selectedTab) {
+            NavigationStack(path: $homePath) {
                 HomeView(
                     onOpenChat: { prompt in
-                        path.append(AppRoute.aiChat(initialPrompt: prompt))
+                        if let prompt, !prompt.isEmpty {
+                            appState.pendingChatPrompt = prompt
+                        }
+                        appState.selectedTab = .chat
                     },
                     onOpenTrip: { trip in
-                        path.append(AppRoute.tripDetail(trip))
+                        homePath.append(AppRoute.tripDetail(trip))
                     }
                 )
-                .tabItem {
-                    Label(AppTab.home.title, systemImage: AppTab.home.icon)
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: AppRoute.self) { route in
+                    routeDestination(route, path: $homePath)
                 }
-                .tag(AppTab.home)
+            }
+            .tabItem {
+                Label(AppTab.home.title, systemImage: AppTab.home.icon)
+            }
+            .tag(AppTab.home)
 
+            NavigationStack(path: $chatPath) {
+                AIChatView(
+                    appState: appState,
+                    initialPrompt: nil,
+                    isRootTab: true,
+                    onOpenPlanDetail: { plan in
+                        chatPath.append(AppRoute.routeDetail(plan))
+                    },
+                    onOpenAllPlans: { plans in
+                        chatPath.append(AppRoute.allPlans(plans))
+                    },
+                    onPlanConfirmed: { trip in
+                        chatPath.append(AppRoute.tripDetail(trip))
+                    }
+                )
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: AppRoute.self) { route in
+                    routeDestination(route, path: $chatPath)
+                }
+            }
+            .tabItem {
+                Label(AppTab.chat.title, systemImage: AppTab.chat.icon)
+            }
+            .tag(AppTab.chat)
+
+            NavigationStack(path: $tripsPath) {
                 TripListView(
                     onOpenTrip: { trip in
-                        path.append(AppRoute.tripDetail(trip))
+                        tripsPath.append(AppRoute.tripDetail(trip))
                     },
                     onStartNewAIPlan: {
-                        path.append(AppRoute.aiChat(initialPrompt: nil))
+                        appState.selectedTab = .chat
                     }
                 )
-                .tabItem {
-                    Label(AppTab.trips.title, systemImage: AppTab.trips.icon)
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: AppRoute.self) { route in
+                    routeDestination(route, path: $tripsPath)
                 }
-                .tag(AppTab.trips)
+            }
+            .tabItem {
+                Label(AppTab.trips.title, systemImage: AppTab.trips.icon)
+            }
+            .tag(AppTab.trips)
 
-                FootprintsView()
-                    .tabItem {
-                        Label(AppTab.footprints.title, systemImage: AppTab.footprints.icon)
-                    }
-                    .tag(AppTab.footprints)
-
+            NavigationStack(path: $profilePath) {
                 ProfileView()
-                    .tabItem {
-                        Label(AppTab.profile.title, systemImage: AppTab.profile.icon)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .navigationDestination(for: AppRoute.self) { route in
+                        routeDestination(route, path: $profilePath)
                     }
-                    .tag(AppTab.profile)
             }
-            .tint(AppColor.primary)
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: AppRoute.self) { route in
-                switch route {
-                case .aiChat(let initialPrompt):
-                    AIChatView(
-                        appState: appState,
-                        initialPrompt: initialPrompt,
-                        onOpenPlanDetail: { plan in
-                            path.append(AppRoute.routeDetail(plan))
-                        },
-                        onOpenAllPlans: { plans in
-                            path.append(AppRoute.allPlans(plans))
-                        },
-                        onPlanConfirmed: { trip in
-                            path.append(AppRoute.tripDetail(trip))
-                        }
-                    )
-                case .allPlans(let plans):
-                    AllPlansView(
-                        plans: plans,
-                        onSelectDetail: { plan in
-                            path.append(AppRoute.routeDetail(plan))
-                        },
-                        onConfirmed: { trip in
-                            path.append(AppRoute.tripDetail(trip))
-                        }
-                    )
-                case .routeDetail(let plan):
-                    RouteDetailView(plan: plan) { trip in
-                        path.append(AppRoute.tripDetail(trip))
-                    }
-                case .tripDetail(let trip):
-                    TripDetailView(trip: trip)
+            .tabItem {
+                Label(AppTab.profile.title, systemImage: AppTab.profile.icon)
+            }
+            .tag(AppTab.profile)
+        }
+        .tint(AppColor.primary)
+    }
+
+    @ViewBuilder
+    private func routeDestination(_ route: AppRoute, path: Binding<NavigationPath>) -> some View {
+        switch route {
+        case .aiChat(let initialPrompt):
+            AIChatView(
+                appState: appState,
+                initialPrompt: initialPrompt,
+                onOpenPlanDetail: { plan in
+                    path.wrappedValue.append(AppRoute.routeDetail(plan))
+                },
+                onOpenAllPlans: { plans in
+                    path.wrappedValue.append(AppRoute.allPlans(plans))
+                },
+                onPlanConfirmed: { trip in
+                    path.wrappedValue.append(AppRoute.tripDetail(trip))
                 }
+            )
+        case .allPlans(let plans):
+            AllPlansView(
+                plans: plans,
+                onSelectDetail: { plan in
+                    path.wrappedValue.append(AppRoute.routeDetail(plan))
+                },
+                onConfirmed: { trip in
+                    path.wrappedValue.append(AppRoute.tripDetail(trip))
+                }
+            )
+        case .routeDetail(let plan):
+            RouteDetailView(plan: plan) { trip in
+                path.wrappedValue.append(AppRoute.tripDetail(trip))
             }
+        case .tripDetail(let trip):
+            TripDetailView(trip: trip)
         }
     }
 }

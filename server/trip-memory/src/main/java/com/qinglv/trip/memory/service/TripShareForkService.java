@@ -165,7 +165,9 @@ public class TripShareForkService {
         String postType = isFull ? "TRIP_FULL" : "TRIP_PLAN";
         String firstCity = !playableStops.isEmpty() ? playableStops.get(0).getDisplayName() : originCity;
         int totalDays = detail.getTotalDays() > 0 ? detail.getTotalDays() : Math.max(1, playableStops.size() * 2);
-        String summaryTag = (isFull ? "完整行程" : "路线方案") + " · " + totalDays + "天" + playableStops.size() + "城";
+        String displayTripName = (detail.getThemeName() != null && !detail.getThemeName().isBlank())
+                ? detail.getThemeName() : detail.getTitle();
+        String summaryTag = isFull ? displayTripName : (displayTripName + " · 路线规划");
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("postType", postType);
@@ -253,7 +255,7 @@ public class TripShareForkService {
 
         int daysCount = guide.getDays().size();
         String cityName = guide.getCityName();
-        String summaryTag = "单城攻略 · " + cityName + daysCount + "日";
+        String summaryTag = cityName;
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("postType", "CITY_GUIDE");

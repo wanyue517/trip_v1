@@ -9,95 +9,93 @@ public struct FootprintsView: View {
     @State private var showAddManualSheet = false
     @State private var dismissingId: String?
 
-    public init() {}
+    let isEmbedded: Bool
+
+    public init(isEmbedded: Bool = false) {
+        self.isEmbedded = isEmbedded
+    }
 
     public var body: some View {
-        ZStack {
-            AppAmbientBackground()
-
-            VStack(spacing: 0) {
-                // V2.1 S15 Crisp Header
-                HStack(alignment: .firstTextBaseline) {
-                    Text("旅行足迹")
-                        .font(.system(size: 25, weight: .bold))
-                        .foregroundStyle(AppColor.textPrimary)
-                    Spacer()
-                    Button {
-                        showAddManualSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 13, weight: .bold))
-                            Text("补录")
-                                .font(.system(size: 13, weight: .semibold))
+        Group {
+            if isEmbedded {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center) {
+                        Text("旅行足迹")
+                            .font(AppFont.sectionTitle)
+                            .foregroundStyle(AppColor.textPrimary)
+                        Spacer()
+                        Button {
+                            showAddManualSheet = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 12, weight: .bold))
+                                Text("补录")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundStyle(AppColor.secondary)
+                            .padding(.horizontal, 11)
+                            .frame(height: 30)
+                            .background(AppColor.secondaryContainer)
+                            .clipShape(Capsule())
                         }
-                        .foregroundStyle(AppColor.secondary)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(AppColor.secondaryContainer)
-                        .clipShape(Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        Task { await loadFootprints() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .accessibilityLabel("刷新足迹")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(AppColor.primary)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
+                    footprintContent
                 }
-                .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
+            } else {
+                ZStack {
+                    AppAmbientBackground()
 
-                ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    // 1. V2.1 Map / Album / Timeline Mode Switcher
-                    FlowLayout(spacing: 8) {
-                        modeChip(code: "MAP", title: "地图", fg: AppColor.primary, bg: AppColor.primaryContainer)
-                        modeChip(code: "ALBUM", title: "相册", fg: AppColor.secondary, bg: AppColor.secondaryContainer)
-                        modeChip(code: "TIMELINE", title: "时间线", fg: AppColor.orange, bg: AppColor.warningContainer)
-                    }
+                    VStack(spacing: 0) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("旅行足迹")
+                                .font(.system(size: 25, weight: .bold))
+                                .foregroundStyle(AppColor.textPrimary)
+                            Spacer()
+                            Button {
+                                showAddManualSheet = true
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: 13, weight: .bold))
+                                    Text("补录")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .foregroundStyle(AppColor.secondary)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 44)
+                                .background(AppColor.secondaryContainer)
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
 
-                    let data = resolvedSummary
-
-                    // 2. V2.1 Independent 218pt Real Map Slot (dots only, zero fake trajectories)
-                    if selectedMode == "MAP" {
-                        footprintMap(cities: data.cities)
-                    }
-
-                    // 3. V2.1 3-Metric Strip
-                    statsCard(data: data)
-
-                    if selectedMode == "ALBUM" {
-                        albumGridSection(photos: data.recentPhotos)
-                    } else if selectedMode == "TIMELINE" {
-                        if data.recentCheckins.isEmpty {
-                            ContentUnavailableView("暂无打卡", systemImage: "mappin.and.ellipse")
-                        } else {
-                            visitCorrectionListSection(records: data.recentCheckins)
+                            Button {
+                                Task { await loadFootprints() }
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .accessibilityLabel("刷新足迹")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(AppColor.primary)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
                         }
-                    } else {
-                        cityMemoryListSection(cities: data.cities)
-                        if !data.recentCheckins.isEmpty {
-                            visitCorrectionListSection(records: data.recentCheckins)
+                        .padding(.horizontal, AppSpacing.pageMargin)
+                        .padding(.top, 10)
+                        .padding(.bottom, 8)
+
+                        ScrollView(showsIndicators: false) {
+                            footprintContent
+                                .padding(.horizontal, AppSpacing.pageMargin)
+                                .padding(.top, 12)
+                                .padding(.bottom, 24)
                         }
-                        if !data.recentPhotos.isEmpty {
-                            albumGridSection(photos: data.recentPhotos)
+                        .refreshable {
+                            await loadFootprints()
                         }
                     }
                 }
-                .padding(.horizontal, AppSpacing.pageMargin)
-                .padding(.top, 12)
-                .padding(.bottom, 24)
-            }
-            .refreshable {
-                await loadFootprints()
-            }
             }
         }
         .task {
@@ -109,6 +107,42 @@ public struct FootprintsView: View {
                 Task { await loadFootprints() }
             }
             .compactFormSheet(height: 440)
+        }
+    }
+
+    private var footprintContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            FlowLayout(spacing: 8) {
+                modeChip(code: "MAP", title: "地图", fg: AppColor.primary, bg: AppColor.primaryContainer)
+                modeChip(code: "ALBUM", title: "相册", fg: AppColor.secondary, bg: AppColor.secondaryContainer)
+                modeChip(code: "TIMELINE", title: "时间线", fg: AppColor.orange, bg: AppColor.warningContainer)
+            }
+
+            let data = resolvedSummary
+
+            if selectedMode == "MAP" {
+                footprintMap(cities: data.cities)
+            }
+
+            statsCard(data: data)
+
+            if selectedMode == "ALBUM" {
+                albumGridSection(photos: data.recentPhotos)
+            } else if selectedMode == "TIMELINE" {
+                if data.recentCheckins.isEmpty {
+                    ContentUnavailableView("暂无打卡", systemImage: "mappin.and.ellipse")
+                } else {
+                    visitCorrectionListSection(records: data.recentCheckins)
+                }
+            } else {
+                cityMemoryListSection(cities: data.cities)
+                if !data.recentCheckins.isEmpty {
+                    visitCorrectionListSection(records: data.recentCheckins)
+                }
+                if !data.recentPhotos.isEmpty {
+                    albumGridSection(photos: data.recentPhotos)
+                }
+            }
         }
     }
 

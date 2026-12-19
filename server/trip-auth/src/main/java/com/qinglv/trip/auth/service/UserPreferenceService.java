@@ -4,6 +4,7 @@ import com.qinglv.trip.auth.convert.UserConvert;
 import com.qinglv.trip.auth.domain.entity.SysUser;
 import com.qinglv.trip.auth.domain.entity.UserPreference;
 import com.qinglv.trip.auth.dto.UpdatePreferenceRequest;
+import com.qinglv.trip.auth.dto.UpdateProfileRequest;
 import com.qinglv.trip.auth.mapper.SysUserMapper;
 import com.qinglv.trip.auth.mapper.UserPreferenceMapper;
 import com.qinglv.trip.auth.vo.UserPreferenceVO;
@@ -65,5 +66,33 @@ public class UserPreferenceService {
             preferenceMapper.updateById(pref);
         }
         return userConvert.toPreferenceVO(pref);
+    }
+
+    @Transactional
+    public UserProfileVO updateProfile(Long userId, UpdateProfileRequest request) {
+        SysUser user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "用户不存在");
+        }
+        if (request.getDisplayName() != null) {
+            String trimmed = request.getDisplayName().trim();
+            if (!trimmed.isEmpty()) {
+                user.setDisplayName(trimmed.length() > 32 ? trimmed.substring(0, 32) : trimmed);
+            }
+        }
+        if (request.getAvatarUrl() != null) {
+            user.setAvatarUrl(request.getAvatarUrl().trim().isEmpty() ? null : request.getAvatarUrl().trim());
+        }
+        if (request.getCoverUrl() != null) {
+            user.setCoverUrl(request.getCoverUrl().trim().isEmpty() ? null : request.getCoverUrl().trim());
+        }
+        if (request.getBio() != null) {
+            String bio = request.getBio().trim();
+            user.setBio(bio.isEmpty() ? null : (bio.length() > 120 ? bio.substring(0, 120) : bio));
+        }
+        user.setUpdatedAt(Instant.now());
+        userMapper.updateById(user);
+        UserPreference pref = preferenceMapper.selectById(userId);
+        return userConvert.toProfileVO(user, pref);
     }
 }

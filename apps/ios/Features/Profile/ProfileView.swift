@@ -3,6 +3,7 @@ import SwiftUI
 public struct ProfileView: View {
     @Environment(AppState.self) private var appState
     @State private var showPreferenceSheet = false
+    @State private var showEditProfile = false
     @State private var showLogoutConfirm = false
     @State private var showServerConfig = false
     @State private var versionTapCount = 0
@@ -54,6 +55,10 @@ public struct ProfileView: View {
             PreferenceEditorSheet()
                 .compactFormSheet(height: 360, expandable: false)
         }
+        .sheet(isPresented: $showEditProfile) {
+            ProfileEditView()
+                .environment(appState)
+        }
         .sheet(isPresented: $showServerConfig) {
             ServerConfigSheet()
                 .compactFormSheet(height: 520)
@@ -69,35 +74,66 @@ public struct ProfileView: View {
     }
 
     private var userHeaderCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // V2.1 S17 Mandatory Travel Identity Hero Banner (illus_journey, 354×137)
-            ZStack(alignment: .bottomLeading) {
-                TravelIllustrationView(scene: .journey)
-                    .frame(height: 137)
-                    .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 158)
+                .overlay {
+                    if let raw = appState.currentUser.coverUrl, !raw.isEmpty,
+                       let url = appState.apiClient.absoluteMediaURL(raw) {
+                        AsyncImage(url: url) { phase in
+                            if let img = phase.image {
+                                img.resizable().scaledToFill()
+                            } else {
+                                TravelIllustrationView(scene: .journey)
+                            }
+                        }
+                    } else {
+                        TravelIllustrationView(scene: .journey)
+                    }
+                }
+                .clipped()
 
-                LinearGradient(
-                    colors: [.clear, AppColor.textPrimary.opacity(0.78)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 70)
-                .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+            LinearGradient(
+                colors: [.clear, Color.black.opacity(0.25), Color.black.opacity(0.75)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
 
-                HStack(spacing: 12) {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 46, height: 46)
-                        .overlay(
-                            Text(String((appState.currentUser.displayName.isEmpty ? "旅" : appState.currentUser.displayName).prefix(1)))
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(AppColor.primary)
-                        )
+            HStack(spacing: 12) {
+                Button {
+                    showEditProfile = true
+                } label: {
+                    Group {
+                        if let raw = appState.currentUser.avatarUrl, !raw.isEmpty,
+                           let url = appState.apiClient.absoluteMediaURL(raw) {
+                            AsyncImage(url: url) { phase in
+                                if let img = phase.image {
+                                    img.resizable().scaledToFill()
+                                } else {
+                                    initialAvatar
+                                }
+                            }
+                        } else {
+                            initialAvatar
+                        }
+                    }
+                    .frame(width: 52, height: 52)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 2))
+                }
+                .buttonStyle(.plain)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(appState.currentUser.displayName.isEmpty ? appState.currentUser.username : appState.currentUser.displayName)
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(appState.currentUser.displayName.isEmpty ? appState.currentUser.username : appState.currentUser.displayName)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                    if let bio = appState.currentUser.bio, !bio.isEmpty {
+                        Text(bio)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .lineLimit(1)
+                    } else {
                         HStack(spacing: 6) {
                             if !appState.currentUser.username.isEmpty {
                                 Text("@\(appState.currentUser.username)")
@@ -111,11 +147,42 @@ public struct ProfileView: View {
                             }
                         }
                     }
-                    Spacer()
                 }
-                .padding(14)
+                Spacer()
             }
+            .padding(14)
         }
+        .frame(height: 158)
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.xl, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            Button {
+                showEditProfile = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("编辑资料")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.black.opacity(0.45))
+                .clipShape(Capsule())
+                .padding(10)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var initialAvatar: some View {
+        Circle()
+            .fill(Color.white)
+            .overlay(
+                Text(String((appState.currentUser.displayName.isEmpty ? "旅" : appState.currentUser.displayName).prefix(1)))
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(AppColor.primary)
+            )
     }
 
     private var travelStatsCard: some View {
@@ -186,7 +253,7 @@ public struct ProfileView: View {
                 }
                 Divider().padding(.leading, 48)
                 menuRow(icon: "map", title: "旅行足迹", trailing: "已点亮 \(appState.footprintSummary?.visitedCityCount ?? 0) 城") {
-                    appState.selectedTab = .footprints
+                    appState.selectedTab = .trips
                 }
                 Divider().padding(.leading, 48)
                 menuRow(icon: "slider.horizontal.3", title: "出行偏好", trailing: nil) {

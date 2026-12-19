@@ -534,4 +534,20 @@ extension APIClient {
         }
         return try await request(path: path, method: "GET")
     }
+
+    // MARK: - User Profile Update (Avatar / Cover / Nickname / Bio)
+
+    public func updateMyProfile(
+        displayName: String? = nil,
+        avatarUrl: String? = nil,
+        coverUrl: String? = nil,
+        bio: String? = nil
+    ) async throws -> UserProfile {
+        var body: [String: Any] = [:]
+        if let displayName { body["displayName"] = displayName }
+        if let avatarUrl { body["avatarUrl"] = avatarUrl }
+        if let coverUrl { body["coverUrl"] = coverUrl }
+        if let bio { body["bio"] = bio }
+        return try await request(path: "/api/v1/users/me/profile", method: "PATCH", body: body)
+    }
 }

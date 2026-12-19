@@ -1,6 +1,7 @@
 package com.qinglv.trip.auth.controller;
 
 import com.qinglv.trip.auth.dto.UpdatePreferenceRequest;
+import com.qinglv.trip.auth.dto.UpdateProfileRequest;
 import com.qinglv.trip.auth.service.UserPreferenceService;
 import com.qinglv.trip.auth.vo.UserPreferenceVO;
 import com.qinglv.trip.auth.vo.UserProfileVO;
@@ -28,5 +29,10 @@ public class UserController {
     @PatchMapping("/me/preferences")
     public R<UserPreferenceVO> updatePreferences(@RequestBody UpdatePreferenceRequest request) {
         return R.ok(preferenceService.updatePreference(SecurityContextHelper.requireCurrentUserId(), request));
+    }
+
+    @PatchMapping("/me/profile")
+    public R<UserProfileVO> updateProfile(@RequestBody UpdateProfileRequest request) {
+        return R.ok(preferenceService.updateProfile(SecurityContextHelper.requireCurrentUserId(), request));
     }
 }

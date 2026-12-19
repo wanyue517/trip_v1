@@ -20,7 +20,10 @@ public struct UserProfile: Codable, Identifiable {
     public var id: String { userId }
     public let userId: String
     public let username: String
-    public let displayName: String
+    public var displayName: String
+    public var avatarUrl: String?
+    public var coverUrl: String?
+    public var bio: String?
     public var preferences: UserPreference
 }
 

@@ -44,6 +44,9 @@ public class UserConvert {
                 .userId(String.valueOf(user.getId()))
                 .username(user.getUsername())
                 .displayName(user.getDisplayName())
+                .avatarUrl(user.getAvatarUrl())
+                .coverUrl(user.getCoverUrl())
+                .bio(user.getBio())
                 .preferences(toPreferenceVO(pref))
                 .build();
     }

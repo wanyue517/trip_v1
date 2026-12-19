@@ -3,24 +3,24 @@ import Observation
 
 public enum AppTab: Int, CaseIterable {
     case home = 0
-    case trips = 1
-    case footprints = 2
+    case chat = 1
+    case trips = 2
     case profile = 3
 
     public var title: String {
         switch self {
         case .home: return "首页"
+        case .chat: return "聊天"
         case .trips: return "行程"
-        case .footprints: return "足迹"
         case .profile: return "我的"
         }
     }
 
     public var icon: String {
         switch self {
-        case .home: return "safari.fill"
-        case .trips: return "suitcase.rolling.fill"
-        case .footprints: return "map.fill"
+        case .home: return "house.fill"
+        case .chat: return "bubble.left.and.bubble.right.fill"
+        case .trips: return "map.fill"
         case .profile: return "person.fill"
         }
     }
@@ -36,6 +36,7 @@ public final class AppState {
     private static let currentCityKey = "qinglv_current_city"
 
     public var selectedTab: AppTab = .home
+    public var pendingChatPrompt: String? = nil
     public var isLoggedIn: Bool = false
     public var isCheckingSession: Bool = false
     public var currentCity: String = ""

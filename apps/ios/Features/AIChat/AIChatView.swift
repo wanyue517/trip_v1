@@ -13,6 +13,7 @@ public struct AIChatView: View {
     @FocusState private var isInputFocused: Bool
 
     let initialPrompt: String?
+    let isRootTab: Bool
     let onOpenPlanDetail: (PlanCandidate) -> Void
     let onOpenAllPlans: ([PlanCandidate]) -> Void
     let onPlanConfirmed: (TripDetail) -> Void
@@ -27,12 +28,14 @@ public struct AIChatView: View {
     public init(
         appState: AppState,
         initialPrompt: String?,
+        isRootTab: Bool = false,
         onOpenPlanDetail: @escaping (PlanCandidate) -> Void,
         onOpenAllPlans: @escaping ([PlanCandidate]) -> Void,
         onPlanConfirmed: @escaping (TripDetail) -> Void
     ) {
         self._vm = State(initialValue: AIChatViewModel(appState: appState))
         self.initialPrompt = initialPrompt
+        self.isRootTab = isRootTab
         self.onOpenPlanDetail = onOpenPlanDetail
         self.onOpenAllPlans = onOpenAllPlans
         self.onPlanConfirmed = onPlanConfirmed
@@ -190,6 +193,11 @@ public struct AIChatView: View {
                 await vm.sendUserText(prompt)
             }
         }
+        .onChange(of: appState.pendingChatPrompt) { _, newPrompt in
+            guard isRootTab, let prompt = newPrompt, !prompt.isEmpty else { return }
+            appState.pendingChatPrompt = nil
+            Task { await vm.sendUserText(prompt) }
+        }
         .sheet(isPresented: $showHistorySheet) {
             ConversationHistorySheet(
                 conversations: vm.historyConversations,
@@ -302,7 +310,7 @@ public struct AIChatView: View {
             title: "轻旅 AI",
             subtitle: appState.currentCity.isEmpty ? nil : "出发地 · \(appState.currentCity)",
             showSparkle: true,
-            onBack: { dismiss() }
+            onBack: isRootTab ? nil : { dismiss() }
         ) {
             HStack(spacing: 8) {
                 AppCircleIconButton(systemName: "clock.arrow.circlepath", size: 40) {

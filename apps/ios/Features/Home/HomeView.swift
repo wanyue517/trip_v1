@@ -31,7 +31,6 @@ public struct HomeView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 topBar
-                aiHeroBanner
                 categoryGridCard
                 weekendInspirationSection
                 HomeDiscoveryWaterfallSection(onOpenTrip: onOpenTrip)
@@ -136,123 +135,34 @@ public struct HomeView: View {
         .padding(.top, 4)
     }
 
-    // MARK: - Full-Tappable AI Hero Banner (No duplicate input box on Home)
-
-    private var aiHeroBanner: some View {
-        Button { onOpenChat(nil) } label: {
-            ZStack(alignment: .bottomTrailing) {
-                AppColor.homeBannerGradient
-
-                // Subtle layered mountain waves + compass & paperplane visual
-                VStack {
-                    Spacer()
-                    Ellipse()
-                        .fill(Color(hex: 0x93C5FD).opacity(0.32))
-                        .frame(width: 260, height: 110)
-                        .offset(x: 70, y: 46)
-                }
-
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(hex: 0x60A5FA).opacity(0.28), Color(hex: 0x2563EB).opacity(0.18)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 108, height: 108)
-                        .offset(x: -14, y: 12)
-
-                    Image(systemName: "safari.fill")
-                        .font(.system(size: 74, weight: .light))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color(hex: 0x60A5FA), Color(hex: 0x2563EB)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .shadow(color: AppColor.shadowPrimary, radius: 14, x: 0, y: 8)
-                        .offset(x: -16, y: 12)
-
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.92))
-                        .shadow(color: AppColor.shadowPrimary, radius: 8, x: 0, y: 4)
-                        .offset(x: 42, y: -46)
-                }
-                .padding(.trailing, 14)
-                .padding(.bottom, 10)
-                .allowsHitTesting(false)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "sparkle")
-                            .font(AppFont.captionBold)
-                            .foregroundStyle(AppColor.softLavender)
-                        Text("轻旅 AI")
-                            .font(AppFont.labelMd)
-                            .foregroundStyle(AppColor.onPrimaryContainer)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.88))
-                    .clipShape(Capsule())
-
-                    Text("想去哪，就出发。")
-                        .font(AppFont.hero)
-                        .foregroundStyle(AppColor.textPrimary)
-                        .padding(.top, 2)
-
-                    Text("你的专属旅行规划师")
-                        .font(AppFont.bodyMd)
-                        .foregroundStyle(AppColor.textSecondary)
-
-                    HStack(spacing: 4) {
-                        Text("聊聊旅行计划")
-                            .font(AppFont.labelLg)
-                        Image(systemName: "chevron.right")
-                            .font(AppFont.captionBold)
-                    }
-                    .foregroundStyle(AppColor.primary)
-                    .padding(.top, 6)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(AppSpacing.xl)
-            }
-            .frame(minHeight: 178)
-            .clipShape(RoundedRectangle(cornerRadius: AppRadius.xxl, style: .continuous))
-            .shadow(color: AppColor.shadowPrimary.opacity(0.55), radius: 18, x: 0, y: 8)
-            .contentShape(RoundedRectangle(cornerRadius: AppRadius.xxl, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - 4-Icon Quick Category Card (Borderless)
+    // MARK: - 4-Icon Quick Category Card (Open-Source 3D Illustrations, Zero Icon Background)
 
     private var categoryGridCard: some View {
         AppCard(padding: AppSpacing.md, cornerRadius: AppRadius.xl, style: .standard) {
             HStack(spacing: 0) {
-                categoryTile("周末游", symbol: "tram.fill", channelType: "WEEKEND")
-                categoryTile("自驾", symbol: "car.fill", channelType: "DRIVE")
-                categoryTile("寻味", symbol: "fork.knife", channelType: "FOOD")
-                categoryTile("自然风光", symbol: "mountain.2.fill", channelType: "NATURE")
+                categoryTile("周末游", assetName: "cat_weekend", fallbackSymbol: "tram.fill", channelType: "WEEKEND")
+                categoryTile("自驾", assetName: "cat_drive", fallbackSymbol: "car.fill", channelType: "DRIVE")
+                categoryTile("寻味", assetName: "cat_food", fallbackSymbol: "fork.knife", channelType: "FOOD")
+                categoryTile("自然风光", assetName: "cat_nature", fallbackSymbol: "mountain.2.fill", channelType: "NATURE")
             }
             .padding(.vertical, 4)
         }
     }
 
-    private func categoryTile(_ title: String, symbol: String, channelType: String) -> some View {
+    private func categoryTile(_ title: String, assetName: String, fallbackSymbol: String, channelType: String) -> some View {
         Button { activeChannel = ChannelSheetTarget(type: channelType) } label: {
-            VStack(spacing: 8) {
-                AppIconTile(
-                    systemName: symbol,
-                    tint: AppColor.primary,
-                    background: AppColor.primaryContainer,
-                    size: 46,
-                    cornerRadius: 14
-                )
+            VStack(spacing: 6) {
+                if let uiImg = UIImage(named: assetName, in: .appAssets, with: nil) {
+                    Image(uiImage: uiImg)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 46, height: 46)
+                } else {
+                    Image(systemName: fallbackSymbol)
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundStyle(AppColor.primary)
+                        .frame(width: 46, height: 46)
+                }
                 Text(title)
                     .font(AppFont.labelMd)
                     .foregroundStyle(AppColor.textPrimary)

@@ -157,9 +157,26 @@ public struct HomeDiscoveryWaterfallSection: View {
     private func typeBadgeInfo(_ postType: String) -> (label: String, icon: String, color: Color)? {
         switch postType {
         case "TRIP_FULL": return ("完整行程", "map.fill", AppColor.primary)
-        case "TRIP_PLAN": return ("路线方案", "point.topleft.down.curvedto.point.bottomright.up", Color(hex: 0x0EA5E9))
+        case "TRIP_PLAN": return ("路线规划", "point.topleft.down.curvedto.point.bottomright.up", Color(hex: 0x0EA5E9))
         case "CITY_GUIDE": return ("单城攻略", "mappin.and.ellipse", Color(hex: 0x10B981))
         default: return nil
+        }
+    }
+
+    private func resolvedBottomLabel(for post: SocialPostItem) -> String? {
+        switch post.resolvedPostType {
+        case "CITY_GUIDE":
+            let city = (post.cityName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return city.isEmpty ? post.summaryTag : city
+        case "TRIP_FULL":
+            let name = (post.title ?? post.summaryTag ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : name
+        case "TRIP_PLAN":
+            let base = (post.title ?? post.summaryTag ?? "").replacingOccurrences(of: " · 路线规划", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return base.isEmpty ? "路线规划" : "\(base) · 路线规划"
+        default:
+            if let poi = post.poiTitle, !poi.isEmpty { return poi }
+            return post.cityName
         }
     }
 
@@ -238,25 +255,19 @@ public struct HomeDiscoveryWaterfallSection: View {
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
-                    if let tag = post.summaryTag, !tag.isEmpty {
-                        Text(tag)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(.black.opacity(0.52))
-                            .clipShape(Capsule())
-                            .padding(7)
-                    } else if let poi = post.poiTitle, !poi.isEmpty {
+                    if let bottomLabel = resolvedBottomLabel(for: post), !bottomLabel.isEmpty {
                         HStack(spacing: 3) {
-                            Image(systemName: "mappin").font(.system(size: 9))
-                            Text(poi).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                            if post.resolvedPostType == "CITY_GUIDE" || !post.isShareCard {
+                                Image(systemName: "mappin").font(.system(size: 9))
+                            }
+                            Text(bottomLabel)
+                                .font(.system(size: 10, weight: .semibold))
+                                .lineLimit(1)
                         }
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(.black.opacity(0.48))
+                        .background(.black.opacity(0.55))
                         .clipShape(Capsule())
                         .padding(7)
                     }
