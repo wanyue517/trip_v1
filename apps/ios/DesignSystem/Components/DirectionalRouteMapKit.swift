@@ -15,7 +15,6 @@ public enum DirectionalRouteStyleKind: Equatable, Sendable {
 }
 
 /// Pure value-type style descriptor associated with a plain `MKPolyline` via `ObjectIdentifier`.
-/// Never subclasses `MKPolyline` (whose Obj-C factory bypasses Swift stored-property initialization).
 public struct RouteOverlayStyle {
     public let styleKind: DirectionalRouteStyleKind
     public let ribbonColor: UIColor
@@ -47,9 +46,11 @@ private func sanitizeRegion(_ region: MKCoordinateRegion) -> MKCoordinateRegion?
     )
 }
 
-/// High-performance `MKPolylineRenderer` drawing continuous Amap-style directional chevrons (`»`)
-/// tiled evenly in screen-space inside a vibrant route ribbon (120fps, background-thread safe).
-public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
+/// High-performance `MKOverlayRenderer` (subclasses `MKOverlayRenderer` directly—NOT `MKPolylineRenderer`—
+/// so `super.init(overlay:)` calls the true `NS_DESIGNATED_INITIALIZER` with zero Obj-C dynamic init traps,
+/// and MapKit always runs our CoreGraphics `draw(_:zoomScale:in:)` for crisp Amap-style chevrons on iOS 17–27).
+public final class ChevronRouteOverlayRenderer: MKOverlayRenderer {
+    private let routePolyline: MKPolyline?
     private let routeStyle: DirectionalRouteStyleKind
     private let ribbonCGColor: CGColor
     private let casingCGColor: CGColor
@@ -59,6 +60,7 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
     private let whiteChevronCGColor: CGColor
 
     public init(polyline: MKPolyline, style: RouteOverlayStyle) {
+        self.routePolyline = polyline
         self.routeStyle = style.styleKind
         self.ribbonCGColor = style.ribbonColor.cgColor
         self.casingCGColor = style.casingColor.cgColor
@@ -66,10 +68,25 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
         self.flightChevronCGColor = style.ribbonColor.withAlphaComponent(0.90).cgColor
         self.dashedChevronCGColor = style.ribbonColor.withAlphaComponent(0.92).cgColor
         self.whiteChevronCGColor = UIColor.white.withAlphaComponent(0.96).cgColor
-        super.init(polyline: polyline)
+        super.init(overlay: polyline)
+    }
+
+    public override init(overlay: any MKOverlay) {
+        let fallbackRibbon = UIColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1.0)
+        let fallbackCasing = UIColor(red: 0.02, green: 0.48, blue: 0.34, alpha: 1.0)
+        self.routePolyline = overlay as? MKPolyline
+        self.routeStyle = .cityRoad
+        self.ribbonCGColor = fallbackRibbon.cgColor
+        self.casingCGColor = fallbackCasing.cgColor
+        self.flightGlowCGColor = fallbackRibbon.withAlphaComponent(0.18).cgColor
+        self.flightChevronCGColor = fallbackRibbon.withAlphaComponent(0.90).cgColor
+        self.dashedChevronCGColor = fallbackRibbon.withAlphaComponent(0.92).cgColor
+        self.whiteChevronCGColor = UIColor.white.withAlphaComponent(0.96).cgColor
+        super.init(overlay: overlay)
     }
 
     public override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
+        guard let polyline = routePolyline else { return }
         let count = polyline.pointCount
         guard count >= 2, zoomScale.isFinite, zoomScale > 1e-7 else { return }
 
@@ -259,205 +276,220 @@ public final class ChevronRoutePolylineRenderer: MKPolylineRenderer {
     }
 }
 
-// MARK: - Shared Clean Map Pin Rendering Helper
+// MARK: - Crisp Retina Image-Based Pin Factory (Zero Auto Layout Inside MKMapView)
 
 enum RoutePinImageFactory {
-    static func mount(_ content: UIView, inside annotationView: MKAnnotationView, verticalOffsetRatio: CGFloat) {
-        annotationView.subviews.forEach { $0.removeFromSuperview() }
-        let fitting = content.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        let safeW = max(16, fitting.width.isFinite ? fitting.width : 24)
-        let safeH = max(16, fitting.height.isFinite ? fitting.height : 24)
-        let bounds = CGRect(x: 0, y: 0, width: safeW, height: safeH)
-        content.translatesAutoresizingMaskIntoConstraints = true
-        content.frame = bounds
-        content.layoutIfNeeded()
-        annotationView.bounds = bounds
-        annotationView.addSubview(content)
-        annotationView.centerOffset = CGPoint(x: 0, y: safeH * verticalOffsetRatio)
-    }
-
-    static func makeCityDotView(
+    static func renderCityDotImage(
         title: String,
         subtitle: String?,
         dotColor: UIColor,
         isHighlighted: Bool
-    ) -> UIView {
-        let container = UIStackView()
-        container.axis = .vertical
-        container.alignment = .center
-        container.spacing = 3
-
+    ) -> UIImage {
         let dotSize: CGFloat = isHighlighted ? 14 : 12
-        let dot = UIView()
-        dot.backgroundColor = dotColor
-        dot.layer.cornerRadius = dotSize / 2
-        dot.layer.borderWidth = 2.4
-        dot.layer.borderColor = UIColor.white.cgColor
-        dot.layer.shadowColor = UIColor.black.cgColor
-        dot.layer.shadowOpacity = 0.25
-        dot.layer.shadowRadius = 3
-        dot.layer.shadowOffset = CGSize(width: 0, height: 1.5)
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: dotSize),
-            dot.heightAnchor.constraint(equalToConstant: dotSize)
-        ])
-        container.addArrangedSubview(dot)
+        let titleFont = UIFont.systemFont(ofSize: 11.5, weight: .bold)
+        let subFont = UIFont.systemFont(ofSize: 9.5, weight: .semibold)
+        let titleColor = UIColor(red: 0.10, green: 0.14, blue: 0.20, alpha: 1)
+        let subColor = UIColor(red: 0.35, green: 0.42, blue: 0.50, alpha: 1)
 
-        let titleLabel = makeHaloLabel(text: title, font: .systemFont(ofSize: 11.5, weight: .bold), color: UIColor(red: 0.10, green: 0.14, blue: 0.20, alpha: 1))
-        container.addArrangedSubview(titleLabel)
+        let titleStr = title as NSString
+        let titleSize = titleStr.size(withAttributes: [.font: titleFont])
+        let subText = (subtitle ?? "").isEmpty ? nil : subtitle
+        let subSize = (subText as NSString?)?.size(withAttributes: [.font: subFont]) ?? .zero
 
-        if let sub = subtitle, !sub.isEmpty {
-            let subLabel = makeHaloLabel(text: sub, font: .systemFont(ofSize: 9.5, weight: .semibold), color: UIColor(red: 0.35, green: 0.42, blue: 0.50, alpha: 1))
-            container.addArrangedSubview(subLabel)
+        let pad: CGFloat = 6
+        let width = max(dotSize + pad * 2, min(124, max(titleSize.width, subSize.width) + pad * 2))
+        let height = pad + dotSize + 3 + titleSize.height + (subText != nil ? (1 + subSize.height) : 0) + pad
+
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: ceil(width), height: ceil(height)))
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+
+            // Dot with white ring & soft drop shadow
+            let dotRect = CGRect(x: (width - dotSize) / 2, y: pad, width: dotSize, height: dotSize)
+            cg.saveGState()
+            cg.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 3, color: UIColor.black.withAlphaComponent(0.25).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: dotRect).fill()
+            cg.restoreGState()
+
+            dotColor.setFill()
+            UIBezierPath(ovalIn: dotRect.insetBy(dx: 2.2, dy: 2.2)).fill()
+
+            // Title with crisp white halo
+            let tW = min(width - 4, titleSize.width)
+            let tRect = CGRect(x: (width - tW) / 2, y: dotRect.maxY + 3, width: tW, height: titleSize.height)
+            drawHaloText(title, in: tRect, font: titleFont, color: titleColor)
+
+            if let subText {
+                let sW = min(width - 4, subSize.width)
+                let sRect = CGRect(x: (width - sW) / 2, y: tRect.maxY + 1, width: sW, height: subSize.height)
+                drawHaloText(subText, in: sRect, font: subFont, color: subColor)
+            }
         }
-
-        return container
     }
 
-    static func makeSpotPinView(
+    static func renderSpotPinImage(
         title: String,
         status: String,
         isStartPoint: Bool = false
-    ) -> UIView {
-        let container = UIStackView()
-        container.axis = .vertical
-        container.alignment = .center
-        container.spacing = 3
-
+    ) -> UIImage {
         let circleSize: CGFloat = isStartPoint ? 28 : 24
-        let badge = UIView()
-        badge.translatesAutoresizingMaskIntoConstraints = false
-        badge.layer.cornerRadius = circleSize / 2
-        badge.layer.borderWidth = 2.2
-        badge.layer.borderColor = UIColor.white.cgColor
-        badge.layer.shadowColor = UIColor.black.cgColor
-        badge.layer.shadowOpacity = 0.22
-        badge.layer.shadowRadius = 4
-        badge.layer.shadowOffset = CGSize(width: 0, height: 2)
-
+        let badgeColor: UIColor
         let symbolName: String
         if isStartPoint {
-            badge.backgroundColor = UIColor(red: 0.06, green: 0.65, blue: 0.46, alpha: 1.0)
+            badgeColor = UIColor(red: 0.06, green: 0.65, blue: 0.46, alpha: 1.0)
             symbolName = "house.fill"
         } else if status == "VISITED" {
-            badge.backgroundColor = UIColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1.0)
+            badgeColor = UIColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1.0)
             symbolName = "checkmark"
         } else if status == "SKIPPED" || status == "POSTPONED" {
-            badge.backgroundColor = UIColor(red: 0.62, green: 0.67, blue: 0.74, alpha: 1.0)
+            badgeColor = UIColor(red: 0.62, green: 0.67, blue: 0.74, alpha: 1.0)
             symbolName = "mappin"
         } else {
-            badge.backgroundColor = UIColor(red: 0.15, green: 0.45, blue: 0.92, alpha: 1.0)
+            badgeColor = UIColor(red: 0.15, green: 0.45, blue: 0.92, alpha: 1.0)
             symbolName = "mappin"
         }
 
-        let iconCfg = UIImage.SymbolConfiguration(pointSize: isStartPoint ? 12 : 10, weight: .bold)
-        let iconView = UIImageView(image: UIImage(systemName: symbolName, withConfiguration: iconCfg))
-        iconView.tintColor = .white
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        badge.addSubview(iconView)
-        NSLayoutConstraint.activate([
-            badge.widthAnchor.constraint(equalToConstant: circleSize),
-            badge.heightAnchor.constraint(equalToConstant: circleSize),
-            iconView.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: badge.centerYAnchor)
-        ])
-        container.addArrangedSubview(badge)
-
-        let pill = UIView()
-        pill.backgroundColor = UIColor.white.withAlphaComponent(0.93)
-        pill.layer.cornerRadius = 7
-        pill.layer.shadowColor = UIColor.black.cgColor
-        pill.layer.shadowOpacity = 0.14
-        pill.layer.shadowRadius = 3
-        pill.layer.shadowOffset = CGSize(width: 0, height: 1)
-
-        let lbl = UILabel()
-        lbl.text = title
-        lbl.font = .systemFont(ofSize: 10.5, weight: .bold)
-        lbl.textColor = (status == "SKIPPED" || status == "POSTPONED")
+        let titleFont = UIFont.systemFont(ofSize: 10.5, weight: .bold)
+        let titleColor = (status == "SKIPPED" || status == "POSTPONED")
             ? UIColor(red: 0.48, green: 0.54, blue: 0.62, alpha: 1)
             : UIColor(red: 0.10, green: 0.14, blue: 0.20, alpha: 1)
-        lbl.lineBreakMode = .byTruncatingTail
-        lbl.translatesAutoresizingMaskIntoConstraints = false
-        pill.addSubview(lbl)
-        NSLayoutConstraint.activate([
-            lbl.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 6),
-            lbl.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -6),
-            lbl.topAnchor.constraint(equalTo: pill.topAnchor, constant: 2.5),
-            lbl.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -2.5),
-            lbl.widthAnchor.constraint(lessThanOrEqualToConstant: 112)
-        ])
-        container.addArrangedSubview(pill)
-        return container
+
+        let rawTitleSize = (title as NSString).size(withAttributes: [.font: titleFont])
+        let textW = min(108, rawTitleSize.width)
+        let pillW = textW + 12
+        let pillH = rawTitleSize.height + 5
+        let pad: CGFloat = 5
+        let width = max(circleSize + pad * 2, pillW + pad * 2)
+        let height = pad + circleSize + 4 + pillH + pad
+
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: ceil(width), height: ceil(height)))
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+
+            let circleRect = CGRect(x: (width - circleSize) / 2, y: pad, width: circleSize, height: circleSize)
+            cg.saveGState()
+            cg.setShadow(offset: CGSize(width: 0, height: 2), blur: 4, color: UIColor.black.withAlphaComponent(0.24).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: circleRect).fill()
+            cg.restoreGState()
+
+            badgeColor.setFill()
+            UIBezierPath(ovalIn: circleRect.insetBy(dx: 2.2, dy: 2.2)).fill()
+
+            let iconCfg = UIImage.SymbolConfiguration(pointSize: isStartPoint ? 11.5 : 10, weight: .bold)
+            if let sym = UIImage(systemName: symbolName, withConfiguration: iconCfg)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let s = sym.size
+                let symRect = CGRect(
+                    x: circleRect.midX - s.width / 2,
+                    y: circleRect.midY - s.height / 2,
+                    width: s.width,
+                    height: s.height
+                )
+                sym.draw(in: symRect)
+            }
+
+            // Crisp rounded title pill
+            let pillRect = CGRect(x: (width - pillW) / 2, y: circleRect.maxY + 4, width: pillW, height: pillH)
+            cg.saveGState()
+            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.14).cgColor)
+            UIColor.white.withAlphaComponent(0.95).setFill()
+            UIBezierPath(roundedRect: pillRect, cornerRadius: 7).fill()
+            cg.restoreGState()
+
+            let para = NSMutableParagraphStyle()
+            para.alignment = .center
+            para.lineBreakMode = .byTruncatingTail
+            let tRect = CGRect(x: pillRect.minX + 6, y: pillRect.minY + 2.5, width: textW, height: rawTitleSize.height)
+            (title as NSString).draw(in: tRect, withAttributes: [
+                .font: titleFont,
+                .foregroundColor: titleColor,
+                .paragraphStyle: para
+            ])
+        }
     }
 
-    static func makeCatalogDotView(title: String) -> UIView {
-        let container = UIStackView()
-        container.axis = .vertical
-        container.alignment = .center
-        container.spacing = 2
+    static func renderCatalogDotImage(title: String) -> UIImage {
+        let dotSize: CGFloat = 11
+        let font = UIFont.systemFont(ofSize: 9.5, weight: .semibold)
+        let textColor = UIColor(red: 0.28, green: 0.34, blue: 0.42, alpha: 0.92)
+        let rawSize = (title as NSString).size(withAttributes: [.font: font])
+        let textW = min(84, rawSize.width)
+        let pad: CGFloat = 4
+        let width = max(dotSize + pad * 2, textW + pad * 2)
+        let height = pad + dotSize + 2 + rawSize.height + pad
 
-        let dot = UIView()
-        dot.backgroundColor = UIColor(red: 0.96, green: 0.58, blue: 0.18, alpha: 0.92)
-        dot.layer.cornerRadius = 5.5
-        dot.layer.borderWidth = 1.6
-        dot.layer.borderColor = UIColor.white.cgColor
-        dot.layer.shadowColor = UIColor.black.cgColor
-        dot.layer.shadowOpacity = 0.18
-        dot.layer.shadowRadius = 2
-        dot.layer.shadowOffset = CGSize(width: 0, height: 1)
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 11),
-            dot.heightAnchor.constraint(equalToConstant: 11)
-        ])
-        container.addArrangedSubview(dot)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: ceil(width), height: ceil(height)))
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+            let dotRect = CGRect(x: (width - dotSize) / 2, y: pad, width: dotSize, height: dotSize)
+            cg.saveGState()
+            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: UIColor.black.withAlphaComponent(0.20).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: dotRect).fill()
+            cg.restoreGState()
 
-        let lbl = makeHaloLabel(text: title, font: .systemFont(ofSize: 9.5, weight: .semibold), color: UIColor(red: 0.28, green: 0.34, blue: 0.42, alpha: 0.92))
-        container.addArrangedSubview(lbl)
-        return container
+            UIColor(red: 0.96, green: 0.58, blue: 0.18, alpha: 0.95).setFill()
+            UIBezierPath(ovalIn: dotRect.insetBy(dx: 1.7, dy: 1.7)).fill()
+
+            let tRect = CGRect(x: (width - textW) / 2, y: dotRect.maxY + 2, width: textW, height: rawSize.height)
+            drawHaloText(title, in: tRect, font: font, color: textColor)
+        }
     }
 
-    static func makeModeBadgeView(
+    static func renderModeBadgeImage(
         symbol: String,
         bgColor: UIColor,
         rotationDegrees: Double = 0,
         size: CGFloat = 24
-    ) -> UIView {
-        let circle = UIView(frame: CGRect(x: 0, y: 0, width: size, height: size))
-        circle.backgroundColor = bgColor
-        circle.layer.cornerRadius = size / 2
-        circle.layer.borderWidth = 1.8
-        circle.layer.borderColor = UIColor.white.cgColor
-        circle.layer.shadowColor = UIColor.black.cgColor
-        circle.layer.shadowOpacity = 0.22
-        circle.layer.shadowRadius = 4
-        circle.layer.shadowOffset = CGSize(width: 0, height: 2)
+    ) -> UIImage {
+        let pad: CGFloat = 4
+        let total = size + pad * 2
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: total, height: total))
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+            let circleRect = CGRect(x: pad, y: pad, width: size, height: size)
 
-        let iconCfg = UIImage.SymbolConfiguration(pointSize: size * 0.48, weight: .bold)
-        let imgView = UIImageView(image: UIImage(systemName: symbol, withConfiguration: iconCfg))
-        imgView.tintColor = .white
-        imgView.contentMode = .scaleAspectFit
-        imgView.frame = circle.bounds.insetBy(dx: 4, dy: 4)
-        if rotationDegrees.isFinite && rotationDegrees != 0 {
-            imgView.transform = CGAffineTransform(rotationAngle: CGFloat(rotationDegrees * .pi / 180.0))
+            cg.saveGState()
+            cg.setShadow(offset: CGSize(width: 0, height: 1.5), blur: 3.5, color: UIColor.black.withAlphaComponent(0.24).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: circleRect).fill()
+            cg.restoreGState()
+
+            bgColor.setFill()
+            UIBezierPath(ovalIn: circleRect.insetBy(dx: 1.8, dy: 1.8)).fill()
+
+            let iconCfg = UIImage.SymbolConfiguration(pointSize: size * 0.46, weight: .bold)
+            if let sym = UIImage(systemName: symbol, withConfiguration: iconCfg)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                cg.saveGState()
+                cg.translateBy(x: circleRect.midX, y: circleRect.midY)
+                if rotationDegrees.isFinite && rotationDegrees != 0 {
+                    cg.rotate(by: CGFloat(rotationDegrees * .pi / 180.0))
+                }
+                let s = sym.size
+                sym.draw(in: CGRect(x: -s.width / 2, y: -s.height / 2, width: s.width, height: s.height))
+                cg.restoreGState()
+            }
         }
-        circle.addSubview(imgView)
-        return circle
     }
 
-    private static func makeHaloLabel(text: String, font: UIFont, color: UIColor) -> UILabel {
-        let lbl = UILabel()
-        lbl.text = text
-        lbl.font = font
-        lbl.textColor = color
-        lbl.lineBreakMode = .byTruncatingTail
-        lbl.layer.shadowColor = UIColor.white.cgColor
-        lbl.layer.shadowOpacity = 1.0
-        lbl.layer.shadowRadius = 2.0
-        lbl.layer.shadowOffset = .zero
-        return lbl
+    private static func drawHaloText(_ text: String, in rect: CGRect, font: UIFont, color: UIColor) {
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        para.lineBreakMode = .byTruncatingTail
+        let ns = text as NSString
+        ns.draw(in: rect, withAttributes: [
+            .font: font,
+            .strokeColor: UIColor.white,
+            .strokeWidth: -3.2,
+            .foregroundColor: color,
+            .paragraphStyle: para
+        ])
+        ns.draw(in: rect, withAttributes: [
+            .font: font,
+            .foregroundColor: color,
+            .paragraphStyle: para
+        ])
     }
 }
 
@@ -470,7 +502,7 @@ public final class CityMapPinAnnotation: NSObject, MKAnnotation {
         case catalogSpot(spot: CityCatalogSpot)
     }
 
-    public dynamic var coordinate: CLLocationCoordinate2D
+    @objc public dynamic var coordinate: CLLocationCoordinate2D
     public let kind: Kind
     public let pinId: String
 
@@ -512,7 +544,6 @@ public struct CityGuideMKMapView: UIViewRepresentable {
     public func updateUIView(_ mapView: MKMapView, context: Context) {
         context.coordinator.parent = self
 
-        // 1. Update plain MKPolylines + style lookup table only when segment signature changes
         let polySig = roadSegments.map { "\($0.id):\($0.coordinates.count):\($0.isRoadSnapped)" }.joined(separator: "|")
         if context.coordinator.lastPolylineSignature != polySig {
             context.coordinator.lastPolylineSignature = polySig
@@ -537,7 +568,6 @@ public struct CityGuideMKMapView: UIViewRepresentable {
             }
         }
 
-        // 2. Update annotations only when spot signature changes
         let spSig = startPoint.map { "\($0.name):\($0.latitude ?? 0),\($0.longitude ?? 0)" } ?? ""
         let routeSig = routeSpots.map { "\($0.itemId):\($0.normalizedStatus):\($0.latitude ?? 0),\($0.longitude ?? 0)" }.joined(separator: ";")
         let catSig = catalogSpots.map { "\($0.poiId):\($0.latitude ?? 0),\($0.longitude ?? 0)" }.joined(separator: ";")
@@ -586,7 +616,6 @@ public struct CityGuideMKMapView: UIViewRepresentable {
             mapView.addAnnotations(next)
         }
 
-        // 3. Apply explicit camera fit/focus requests safely without fighting user pan/zoom
         if let rawRegion = targetRegion,
            context.coordinator.lastRegionRequestId != regionRequestId,
            let safeRegion = sanitizeRegion(rawRegion) {
@@ -607,12 +636,13 @@ public struct CityGuideMKMapView: UIViewRepresentable {
 
         init(parent: CityGuideMKMapView) {
             self.parent = parent
+            super.init()
         }
 
         public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             if let poly = overlay as? MKPolyline,
                let style = overlayStyles[ObjectIdentifier(poly)] {
-                return ChevronRoutePolylineRenderer(polyline: poly, style: style)
+                return ChevronRouteOverlayRenderer(polyline: poly, style: style)
             }
             return MKOverlayRenderer(overlay: overlay)
         }
@@ -625,23 +655,24 @@ public struct CityGuideMKMapView: UIViewRepresentable {
             view.annotation = pin
             view.canShowCallout = false
 
-            let customContent: UIView
+            let img: UIImage
             switch pin.kind {
             case .startPoint(let name):
-                customContent = RoutePinImageFactory.makeSpotPinView(title: name, status: "START", isStartPoint: true)
+                img = RoutePinImageFactory.renderSpotPinImage(title: name, status: "START", isStartPoint: true)
                 view.zPriority = .max
                 view.displayPriority = .required
             case .routeSpot(let item):
-                customContent = RoutePinImageFactory.makeSpotPinView(title: item.title, status: item.normalizedStatus)
+                img = RoutePinImageFactory.renderSpotPinImage(title: item.title, status: item.normalizedStatus)
                 view.zPriority = MKAnnotationViewZPriority(rawValue: 850)
                 view.displayPriority = .required
             case .catalogSpot(let spot):
-                customContent = RoutePinImageFactory.makeCatalogDotView(title: spot.title)
+                img = RoutePinImageFactory.renderCatalogDotImage(title: spot.title)
                 view.zPriority = .min
                 view.displayPriority = .defaultLow
             }
 
-            RoutePinImageFactory.mount(customContent, inside: view, verticalOffsetRatio: -0.25)
+            view.image = img
+            view.centerOffset = CGPoint(x: 0, y: img.size.height * 0.22)
             return view
         }
 
@@ -668,7 +699,7 @@ public final class IntercityMapAnnotation: NSObject, MKAnnotation {
         case modeBadge(symbol: String, color: UIColor, rotationDegrees: Double, size: CGFloat)
     }
 
-    public dynamic var coordinate: CLLocationCoordinate2D
+    @objc public dynamic var coordinate: CLLocationCoordinate2D
     public let kind: Kind
 
     public init(coordinate: CLLocationCoordinate2D, kind: Kind) {
@@ -705,7 +736,6 @@ public struct IntercityMKMapView: UIViewRepresentable {
         mapView.isScrollEnabled = isInteractive
         mapView.isZoomEnabled = isInteractive
 
-        // Resolve trajectory list
         let resolvedList: [(UnifiedMapSegment, IntercityTrajectory)] = segments.compactMap { seg in
             guard isValidCoordinate(seg.start), isValidCoordinate(seg.end) else { return nil }
             let traj = trajectories[seg.id] ?? RoutePolylineCache.shared.placeholderIntercityLeg(
@@ -843,10 +873,14 @@ public struct IntercityMKMapView: UIViewRepresentable {
         var lastAnnotationSignature = ""
         var lastFittedStopsKey = ""
 
+        public override init() {
+            super.init()
+        }
+
         public func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             if let poly = overlay as? MKPolyline,
                let style = overlayStyles[ObjectIdentifier(poly)] {
-                return ChevronRoutePolylineRenderer(polyline: poly, style: style)
+                return ChevronRouteOverlayRenderer(polyline: poly, style: style)
             }
             return MKOverlayRenderer(overlay: overlay)
         }
@@ -864,25 +898,28 @@ public struct IntercityMKMapView: UIViewRepresentable {
                 let dotColor = stop.isHighlighted
                     ? UIColor(red: 0.06, green: 0.72, blue: 0.51, alpha: 1.0)
                     : UIColor(red: 0.18, green: 0.46, blue: 0.92, alpha: 1.0)
-                let content = RoutePinImageFactory.makeCityDotView(
+                let img = RoutePinImageFactory.renderCityDotImage(
                     title: stop.title,
                     subtitle: stop.subtitle,
                     dotColor: dotColor,
                     isHighlighted: stop.isHighlighted
                 )
-                RoutePinImageFactory.mount(content, inside: view, verticalOffsetRatio: 0.25)
+                view.image = img
+                view.centerOffset = CGPoint(x: 0, y: img.size.height * 0.25)
                 view.zPriority = .max
                 view.displayPriority = .required
 
             case .modeBadge(let symbol, let color, let rotation, let size):
-                view.subviews.forEach { $0.removeFromSuperview() }
-                let badge = RoutePinImageFactory.makeModeBadgeView(symbol: symbol, bgColor: color, rotationDegrees: rotation, size: size)
-                view.bounds = badge.bounds
-                badge.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-                view.addSubview(badge)
+                let img = RoutePinImageFactory.renderModeBadgeImage(
+                    symbol: symbol,
+                    bgColor: color,
+                    rotationDegrees: rotation,
+                    size: size
+                )
+                view.image = img
+                view.centerOffset = .zero
                 view.zPriority = MKAnnotationViewZPriority(rawValue: 700)
                 view.displayPriority = .required
-                view.centerOffset = .zero
             }
 
             return view
