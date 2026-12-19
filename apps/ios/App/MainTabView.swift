@@ -10,27 +10,16 @@ public enum AppRoute: Hashable {
 
 public struct MainTabView: View {
     @Environment(AppState.self) private var appState
-    @Namespace private var capsuleNS
     @State private var homePath = NavigationPath()
     @State private var chatPath = NavigationPath()
     @State private var tripsPath = NavigationPath()
     @State private var profilePath = NavigationPath()
 
-    private var isAtRootOfActiveTab: Bool {
-        switch appState.selectedTab {
-        case .home: return homePath.isEmpty
-        case .chat: return chatPath.isEmpty
-        case .trips: return tripsPath.isEmpty
-        case .profile: return profilePath.isEmpty
-        }
-    }
-
     public var body: some View {
         @Bindable var state = appState
 
-        // Note: Cross-compiling with xcross iOS 18.5 SDK runs TabView in iOS 18 edge-to-edge compatibility mode
-        // even on iOS 26 devices. Hiding the legacy bar and rendering a floating frosted-glass capsule via
-        // safeAreaInset delivers Apple's Liquid Glass capsule aesthetic cleanly on iOS 17/18/26 alike.
+        // Linked against iOS 27.1 SDK: native TabView automatically renders Apple's
+        // authentic Liquid Glass floating capsule tab bar on iOS 26 / iOS 27 devices.
         TabView(selection: $state.selectedTab) {
             NavigationStack(path: $homePath) {
                 HomeView(
@@ -45,10 +34,12 @@ public struct MainTabView: View {
                     }
                 )
                 .toolbar(.hidden, for: .navigationBar)
-                .toolbar(.hidden, for: .tabBar)
                 .navigationDestination(for: AppRoute.self) { route in
                     routeDestination(route, path: $homePath)
                 }
+            }
+            .tabItem {
+                Label(AppTab.home.title, systemImage: AppTab.home.icon)
             }
             .tag(AppTab.home)
 
@@ -68,10 +59,12 @@ public struct MainTabView: View {
                     }
                 )
                 .toolbar(.hidden, for: .navigationBar)
-                .toolbar(.hidden, for: .tabBar)
                 .navigationDestination(for: AppRoute.self) { route in
                     routeDestination(route, path: $chatPath)
                 }
+            }
+            .tabItem {
+                Label(AppTab.chat.title, systemImage: AppTab.chat.icon)
             }
             .tag(AppTab.chat)
 
@@ -85,116 +78,64 @@ public struct MainTabView: View {
                     }
                 )
                 .toolbar(.hidden, for: .navigationBar)
-                .toolbar(.hidden, for: .tabBar)
                 .navigationDestination(for: AppRoute.self) { route in
                     routeDestination(route, path: $tripsPath)
                 }
+            }
+            .tabItem {
+                Label(AppTab.trips.title, systemImage: AppTab.trips.icon)
             }
             .tag(AppTab.trips)
 
             NavigationStack(path: $profilePath) {
                 ProfileView()
                     .toolbar(.hidden, for: .navigationBar)
-                    .toolbar(.hidden, for: .tabBar)
                     .navigationDestination(for: AppRoute.self) { route in
                         routeDestination(route, path: $profilePath)
                     }
             }
+            .tabItem {
+                Label(AppTab.profile.title, systemImage: AppTab.profile.icon)
+            }
             .tag(AppTab.profile)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if isAtRootOfActiveTab {
-                floatingGlassCapsuleTabBar
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 6)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isAtRootOfActiveTab)
         .tint(AppColor.primary)
-    }
-
-    private var floatingGlassCapsuleTabBar: some View {
-        HStack(spacing: 4) {
-            ForEach(AppTab.allCases, id: \.self) { tab in
-                let active = appState.selectedTab == tab
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                        appState.selectedTab = tab
-                    }
-                } label: {
-                    VStack(spacing: 2.5) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 18, weight: active ? .semibold : .regular))
-                            .symbolRenderingMode(.hierarchical)
-                        Text(tab.title)
-                            .font(.system(size: 10, weight: active ? .bold : .medium))
-                    }
-                    .foregroundStyle(active ? AppColor.primary : AppColor.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background {
-                        if active {
-                            Capsule()
-                                .fill(AppColor.primary.opacity(0.13))
-                                .matchedGeometryEffect(id: "activeTabGlassPill", in: capsuleNS)
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial)
-        .background(Color.white.opacity(0.42))
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .stroke(
-                    LinearGradient(
-                        colors: [.white.opacity(0.85), .white.opacity(0.25)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: Color.black.opacity(0.12), radius: 18, x: 0, y: 8)
     }
 
     @ViewBuilder
     private func routeDestination(_ route: AppRoute, path: Binding<NavigationPath>) -> some View {
-        switch route {
-        case .aiChat(let initialPrompt):
-            AIChatView(
-                appState: appState,
-                initialPrompt: initialPrompt,
-                onOpenPlanDetail: { plan in
-                    path.wrappedValue.append(AppRoute.routeDetail(plan))
-                },
-                onOpenAllPlans: { plans in
-                    path.wrappedValue.append(AppRoute.allPlans(plans))
-                },
-                onPlanConfirmed: { trip in
-                    path.wrappedValue.append(AppRoute.tripDetail(trip))
-                }
-            )
-        case .allPlans(let plans):
-            AllPlansView(
-                plans: plans,
-                onSelectDetail: { plan in
-                    path.wrappedValue.append(AppRoute.routeDetail(plan))
-                },
-                onConfirmed: { trip in
-                    path.wrappedValue.append(AppRoute.tripDetail(trip))
-                }
-            )
-        case .routeDetail(let plan):
-            TripDetailView(previewPlan: plan)
-        case .tripDetail(let trip):
-            TripDetailView(trip: trip)
+        Group {
+            switch route {
+            case .aiChat(let initialPrompt):
+                AIChatView(
+                    appState: appState,
+                    initialPrompt: initialPrompt,
+                    onOpenPlanDetail: { plan in
+                        path.wrappedValue.append(AppRoute.routeDetail(plan))
+                    },
+                    onOpenAllPlans: { plans in
+                        path.wrappedValue.append(AppRoute.allPlans(plans))
+                    },
+                    onPlanConfirmed: { trip in
+                        path.wrappedValue.append(AppRoute.tripDetail(trip))
+                    }
+                )
+            case .allPlans(let plans):
+                AllPlansView(
+                    plans: plans,
+                    onSelectDetail: { plan in
+                        path.wrappedValue.append(AppRoute.routeDetail(plan))
+                    },
+                    onConfirmed: { trip in
+                        path.wrappedValue.append(AppRoute.tripDetail(trip))
+                    }
+                )
+            case .routeDetail(let plan):
+                TripDetailView(previewPlan: plan)
+            case .tripDetail(let trip):
+                TripDetailView(trip: trip)
+            }
         }
+        .toolbar(.hidden, for: .tabBar)
     }
 }

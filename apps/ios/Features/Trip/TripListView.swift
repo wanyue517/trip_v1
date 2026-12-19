@@ -462,6 +462,7 @@ public struct TripDetailView: View {
             syncTripFromAppState()
         }
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .sheet(item: $previewCity) { target in
             DestinationDetailView(
                 cityName: target.cityName,

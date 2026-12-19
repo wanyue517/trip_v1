@@ -151,6 +151,7 @@ public struct TravelModeView: View {
         .background(AppColor.bgPage.ignoresSafeArea())
         .navigationTitle("旅行导航")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {

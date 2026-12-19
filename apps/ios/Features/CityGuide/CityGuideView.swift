@@ -177,6 +177,7 @@ public struct CityGuideView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .task {
             await viewModel.loadIfNeeded(appState: appState)
             await viewModel.loadCityCatalog(appState: appState)
