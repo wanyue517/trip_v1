@@ -226,8 +226,8 @@ public class HomeDiscoveryService {
             item.put("subtitle", String.format("距%s %dkm · 高铁约 %.1fh", originCity, sc.km(), hrs));
             item.put("badge", "周末2日");
             item.put("distanceKm", sc.km());
-            List<String> cGal = resolveCityGallery(cid, cn, str(c.get("province")), str(c.get("cover_image_url")), str(c.get("gallery_images_json")), 1);
-            item.put("coverUrl", !cGal.isEmpty() ? cGal.get(0) : c.get("cover_image_url"));
+            List<String> cGal = resolveSingleCityGallery(cid, cn, str(c.get("cover_image_url")), str(c.get("gallery_images_json")), 1);
+            item.put("coverUrl", !cGal.isEmpty() ? cGal.get(0) : null);
             item.put("tags", topTags);
             item.put("actionPrompt", "周末从" + originCity + "出发去" + cn + "玩2天");
             out.add(item);
@@ -274,8 +274,8 @@ public class HomeDiscoveryService {
             item.put("subtitle", String.format("单程约 %dkm · 推荐 %d天自驾", driveKm, days));
             item.put("badge", days + "天自驾");
             item.put("distanceKm", driveKm);
-            List<String> dGal = resolveCityGallery(cid, cn, str(cur.row().get("province")), str(cur.row().get("cover_image_url")), str(cur.row().get("gallery_images_json")), 1);
-            item.put("coverUrl", !dGal.isEmpty() ? dGal.get(0) : cur.row().get("cover_image_url"));
+            List<String> dGal = resolveSingleCityGallery(cid, cn, str(cur.row().get("cover_image_url")), str(cur.row().get("gallery_images_json")), 1);
+            item.put("coverUrl", !dGal.isEmpty() ? dGal.get(0) : null);
             item.put("tags", topTags);
             item.put("actionPrompt", "从" + originCity + "出发自驾去" + cn + "玩" + days + "天，帮我规划自驾环线");
             out.add(item);
@@ -421,106 +421,127 @@ public class HomeDiscoveryService {
 
     private List<String> resolveDestinationGallery(Map<String, Object> primaryCityRow, String primaryCity, String comboTitle) {
         LinkedHashSet<String> urls = new LinkedHashSet<>();
-        // 1. If combo title matches a configured trip theme, start with its gallery
+
+        // Case A: Theme / Multi-city Combo (e.g. "巴蜀烟火行" or "平遥 · 洛阳")
         if (comboTitle != null && !comboTitle.isBlank()) {
+            String trimmedCombo = comboTitle.trim();
             List<Map<String, Object>> themes = jdbcTemplate.queryForList(
-                    "SELECT cover_image_url, gallery_images_json FROM kb_trip_theme WHERE enabled = 1 AND theme_name = ? LIMIT 1",
-                    comboTitle.trim());
+                    "SELECT id, cover_image_url, gallery_images_json FROM kb_trip_theme WHERE enabled = 1 AND theme_name = ? LIMIT 1",
+                    trimmedCombo);
             if (!themes.isEmpty()) {
                 appendGalleryFromJson(urls, str(themes.get(0).get("gallery_images_json")));
                 addIfValidUrl(urls, str(themes.get(0).get("cover_image_url")));
+                if (!urls.isEmpty()) return urls.stream().limit(9).toList();
+
+                // Theme has no own gallery -> pick from its member cities ordered by popularity DESC
+                Long themeId = ((Number) themes.get(0).get("id")).longValue();
+                List<Map<String, Object>> themeCities = jdbcTemplate.queryForList("""
+                        SELECT c.id, c.city_name, c.cover_image_url, c.gallery_images_json
+                        FROM kb_trip_theme_city tc
+                        INNER JOIN kb_city_profile c ON c.id = tc.city_id
+                        WHERE tc.theme_id = ? AND c.enabled = 1
+                        ORDER BY COALESCE(c.popular_score, 0) DESC
+                        """, themeId);
+                for (Map<String, Object> cRow : themeCities) {
+                    urls.addAll(resolveSingleCityGallery(
+                            ((Number) cRow.get("id")).longValue(),
+                            str(cRow.get("city_name")),
+                            str(cRow.get("cover_image_url")),
+                            str(cRow.get("gallery_images_json")),
+                            3));
+                    if (urls.size() >= 9) break;
+                }
+                return urls.stream().limit(9).toList();
             }
-            // If combo contains multiple cities (e.g. "平遥 · 洛阳"), gather each member city's cover/top POI photo
-            String[] parts = comboTitle.split("[·、\\-/]");
+
+            // Explicit multi-city combo title (e.g. "平遥 · 洛阳") -> order member cities by popular_score DESC
+            String[] parts = trimmedCombo.split("[·、\\-/]");
             if (parts.length >= 2) {
+                List<Map<String, Object>> memberRows = new ArrayList<>();
                 for (String p : parts) {
                     String cn = normalizeCity(p);
                     if (cn.isBlank()) continue;
                     Map<String, Object> cRow = findCityProfile(cn);
-                    if (cRow != null) {
-                        Long cid = ((Number) cRow.get("id")).longValue();
-                        urls.addAll(resolveCityGallery(cid, cn, str(cRow.get("province")),
-                                str(cRow.get("cover_image_url")), str(cRow.get("gallery_images_json")), 3));
-                    }
+                    if (cRow != null) memberRows.add(cRow);
                 }
+                memberRows.sort((a, b) -> Integer.compare(
+                        b.get("popular_score") instanceof Number n ? n.intValue() : 0,
+                        a.get("popular_score") instanceof Number n ? n.intValue() : 0));
+                for (Map<String, Object> cRow : memberRows) {
+                    urls.addAll(resolveSingleCityGallery(
+                            ((Number) cRow.get("id")).longValue(),
+                            str(cRow.get("city_name")),
+                            str(cRow.get("cover_image_url")),
+                            str(cRow.get("gallery_images_json")),
+                            3));
+                    if (urls.size() >= 9) break;
+                }
+                return urls.stream().limit(9).toList();
             }
         }
-        // 2. Primary city gallery -> top scenic POIs -> public moments -> same-province top popular cities
+
+        // Case B: Province query (no single city matched -> check if primaryCity is a province name)
+        if (primaryCityRow == null && primaryCity != null && !primaryCity.isBlank()) {
+            String prov = primaryCity.replace("省", "").replace("自治区", "").trim();
+            List<Map<String, Object>> provCities = jdbcTemplate.queryForList("""
+                    SELECT id, city_name, cover_image_url, gallery_images_json
+                    FROM kb_city_profile
+                    WHERE enabled = 1 AND (province = ? OR province LIKE ?)
+                    ORDER BY COALESCE(popular_score, 0) DESC
+                    LIMIT 6
+                    """, prov, prov + "%");
+            for (Map<String, Object> pc : provCities) {
+                urls.addAll(resolveSingleCityGallery(
+                        ((Number) pc.get("id")).longValue(),
+                        str(pc.get("city_name")),
+                        str(pc.get("cover_image_url")),
+                        str(pc.get("gallery_images_json")),
+                        3));
+                if (urls.size() >= 9) break;
+            }
+            return urls.stream().limit(9).toList();
+        }
+
+        // Case C: Single city -> strictly own city gallery -> own city top POIs -> empty (placeholder on client)
         if (primaryCityRow != null) {
             Long cid = ((Number) primaryCityRow.get("id")).longValue();
-            urls.addAll(resolveCityGallery(cid, primaryCity, str(primaryCityRow.get("province")),
-                    str(primaryCityRow.get("cover_image_url")), str(primaryCityRow.get("gallery_images_json")), 9));
+            return resolveSingleCityGallery(cid, primaryCity,
+                    str(primaryCityRow.get("cover_image_url")),
+                    str(primaryCityRow.get("gallery_images_json")), 9);
         }
-        return urls.stream().limit(9).toList();
+        return List.of();
     }
 
-    private List<String> resolveCityGallery(Long cityId, String cityName, String province,
-                                            String coverUrl, String galleryJson, int maxCount) {
-        LinkedHashSet<String> urls = new LinkedHashSet<>();
-        // Layer 1: Admin-curated city gallery & cover
-        appendGalleryFromJson(urls, galleryJson);
-        addIfValidUrl(urls, coverUrl);
-        if (urls.size() >= maxCount) return urls.stream().limit(maxCount).toList();
+    /**
+     * Strict single-city visual priority:
+     * 1. City's own curated gallery/cover (if present, return ONLY city's own photos).
+     * 2. Else city's own top scenic POIs that have real images (5A first, then base_score DESC).
+     * 3. Else empty list (client renders clean "暂无图片" placeholder; never borrow another city's photo).
+     */
+    private List<String> resolveSingleCityGallery(Long cityId, String cityName,
+                                                  String coverUrl, String galleryJson, int maxCount) {
+        LinkedHashSet<String> ownUrls = new LinkedHashSet<>();
+        appendGalleryFromJson(ownUrls, galleryJson);
+        addIfValidUrl(ownUrls, coverUrl);
+        if (!ownUrls.isEmpty()) {
+            return ownUrls.stream().limit(maxCount).toList();
+        }
 
-        // Layer 2: City's own top scenic POIs (5A / high-score with real images)
+        LinkedHashSet<String> poiUrls = new LinkedHashSet<>();
         if (cityId != null) {
             List<Map<String, Object>> poiImgs = jdbcTemplate.queryForList("""
                     SELECT image_url FROM kb_city_guide_entry
                     WHERE enabled = 1 AND (city_id = ? OR city_name = ?)
                       AND image_url IS NOT NULL AND image_url <> ''
                     ORDER BY CASE WHEN scenic_level = '5A' THEN 0 ELSE 1 END, COALESCE(base_score, 0) DESC
-                    LIMIT 6
-                    """, cityId, cityName);
+                    LIMIT ?
+                    """, cityId, cityName, Math.max(1, maxCount));
             for (Map<String, Object> r : poiImgs) {
-                addIfValidUrl(urls, str(r.get("image_url")));
-                if (urls.size() >= maxCount) return urls.stream().limit(maxCount).toList();
+                addIfValidUrl(poiUrls, str(r.get("image_url")));
+                if (poiUrls.size() >= maxCount) break;
             }
         }
-
-        // Layer 3: High-like public user moments in this city
-        if (cityName != null && !cityName.isBlank()) {
-            List<Map<String, Object>> socialImgs = jdbcTemplate.queryForList("""
-                    SELECT m.media_url FROM social_post p
-                    INNER JOIN social_post_media m ON m.post_id = p.id
-                    WHERE p.city_name = ? AND p.visibility = 'PUBLIC' AND p.status = 'PUBLISHED' AND m.media_type = 'IMAGE'
-                    ORDER BY p.like_count DESC, p.created_at DESC
-                    LIMIT 4
-                    """, cityName);
-            for (Map<String, Object> r : socialImgs) {
-                addIfValidUrl(urls, str(r.get("media_url")));
-                if (urls.size() >= maxCount) return urls.stream().limit(maxCount).toList();
-            }
-        }
-
-        // Layer 4: Province fallback from top popular cities & top scenic spots in the same province
-        if (urls.isEmpty() && province != null && !province.isBlank()) {
-            List<Map<String, Object>> provCities = jdbcTemplate.queryForList("""
-                    SELECT id, city_name, cover_image_url, gallery_images_json
-                    FROM kb_city_profile
-                    WHERE enabled = 1 AND province = ?
-                    ORDER BY popular_score DESC
-                    LIMIT 5
-                    """, province);
-            for (Map<String, Object> pc : provCities) {
-                appendGalleryFromJson(urls, str(pc.get("gallery_images_json")));
-                addIfValidUrl(urls, str(pc.get("cover_image_url")));
-                if (urls.size() >= maxCount) break;
-            }
-            if (urls.isEmpty()) {
-                List<Map<String, Object>> provPois = jdbcTemplate.queryForList("""
-                        SELECT g.image_url FROM kb_city_guide_entry g
-                        INNER JOIN kb_city_profile c ON c.id = g.city_id
-                        WHERE g.enabled = 1 AND c.province = ? AND g.image_url IS NOT NULL AND g.image_url <> ''
-                        ORDER BY CASE WHEN g.scenic_level = '5A' THEN 0 ELSE 1 END, COALESCE(g.base_score, 0) DESC
-                        LIMIT 4
-                        """, province);
-                for (Map<String, Object> r : provPois) {
-                    addIfValidUrl(urls, str(r.get("image_url")));
-                    if (urls.size() >= maxCount) break;
-                }
-            }
-        }
-        return urls.stream().limit(maxCount).toList();
+        return poiUrls.stream().limit(maxCount).toList();
     }
 
     private void appendGalleryFromJson(LinkedHashSet<String> target, String json) {

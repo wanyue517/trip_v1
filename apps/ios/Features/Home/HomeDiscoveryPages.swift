@@ -137,11 +137,11 @@ public struct DiscoveryChannelView: View {
                             if let img = phase.image {
                                 img.resizable().scaledToFill()
                             } else {
-                                TravelIllustrationView(scene: .resolve(themeName: item.title, routeSummary: item.cityName))
+                                emptyImagePlaceholder(compact: true)
                             }
                         }
                     } else {
-                        TravelIllustrationView(scene: .resolve(themeName: item.title, routeSummary: item.cityName))
+                        emptyImagePlaceholder(compact: true)
                     }
                 }
                 .clipped()
@@ -210,6 +210,24 @@ public struct DiscoveryChannelView: View {
                 cityName: item.cityName,
                 comboTitle: item.itemType == "DRIVE_LOOP" ? item.title : nil
             )
+        }
+    }
+
+    private func emptyImagePlaceholder(compact: Bool) -> some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(hex: 0xEBF3FF), Color(hex: 0xF1F5F9)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            VStack(spacing: 5) {
+                Image(systemName: "photo")
+                    .font(.system(size: compact ? 20 : 28, weight: .light))
+                    .foregroundStyle(AppColor.textTertiary.opacity(0.75))
+                Text("暂无图片")
+                    .font(.system(size: compact ? 11 : 12, weight: .medium))
+                    .foregroundStyle(AppColor.textTertiary)
+            }
         }
     }
 }
@@ -391,10 +409,9 @@ public struct DestinationDetailView: View {
 
         return ZStack(alignment: .bottomLeading) {
             if slides.isEmpty {
-                TravelIllustrationView(scene: .resolve(themeName: comboTitle ?? cityName, routeSummary: cityName))
+                emptyHeroPlaceholder
                     .frame(maxWidth: .infinity)
                     .frame(height: 210)
-                    .clipped()
             } else if slides.count == 1 {
                 Color.clear
                     .frame(maxWidth: .infinity)
@@ -442,7 +459,7 @@ public struct DestinationDetailView: View {
             }
 
             LinearGradient(
-                colors: [.clear, Color.black.opacity(0.15), Color.black.opacity(0.68)],
+                colors: [.clear, Color.black.opacity(slides.isEmpty ? 0.05 : 0.15), Color.black.opacity(slides.isEmpty ? 0.42 : 0.68)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -465,6 +482,25 @@ public struct DestinationDetailView: View {
         .frame(height: 210)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: AppRadius.xxl, style: .continuous))
+    }
+
+    private var emptyHeroPlaceholder: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(hex: 0xE2EEFF), Color(hex: 0xEEF2F7)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            VStack(spacing: 6) {
+                Image(systemName: "photo")
+                    .font(.system(size: 30, weight: .light))
+                    .foregroundStyle(AppColor.textTertiary.opacity(0.8))
+                Text("暂无图片")
+                    .font(AppFont.caption)
+                    .foregroundStyle(AppColor.textTertiary)
+            }
+            .padding(.bottom, 26)
+        }
     }
 
     private func infoPill(icon: String, text: String) -> some View {
@@ -493,11 +529,31 @@ public struct DestinationDetailView: View {
                             if let img = phase.image {
                                 img.resizable().scaledToFill()
                             } else {
-                                AppColor.bgSoft
+                                ZStack {
+                                    AppColor.bgSoft
+                                    VStack(spacing: 3) {
+                                        Image(systemName: "photo")
+                                            .font(.system(size: 16, weight: .light))
+                                            .foregroundStyle(AppColor.textTertiary.opacity(0.75))
+                                        Text("暂无图片")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(AppColor.textTertiary)
+                                    }
+                                }
                             }
                         }
                     } else {
-                        TravelIllustrationView(scene: .resolve(themeName: poi.title, routeSummary: cityName))
+                        ZStack {
+                            AppColor.bgSoft
+                            VStack(spacing: 3) {
+                                Image(systemName: "photo")
+                                    .font(.system(size: 16, weight: .light))
+                                    .foregroundStyle(AppColor.textTertiary.opacity(0.75))
+                                Text("暂无图片")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(AppColor.textTertiary)
+                            }
+                        }
                     }
                 }
                 .clipped()
