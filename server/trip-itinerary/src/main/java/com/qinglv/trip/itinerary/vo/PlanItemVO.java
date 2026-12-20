@@ -26,6 +26,9 @@ public class PlanItemVO {
     private Double longitude;
     private boolean locked;
     private boolean optionalItem;
+    private String roleTier;
+    private String sourceType;
+    private ItemConstraintVO constraints;
     private String status;
     private String visitedAt;
     private String visitSource;
@@ -39,5 +42,18 @@ public class PlanItemVO {
         private String label;
         private String color;
         private String polarity;
+    }
+
+    @Data
+    @Builder
+    public static class ItemConstraintVO {
+        private boolean reservationRequired;
+        private Integer bookingLeadDays;
+        private String bookingDifficulty;
+        private String bookingChannel;
+        private String closedWeekdays;
+        private boolean closedConflict;
+        private String bestTimeSlot;
+        private String pitfallWarning;
     }
 }

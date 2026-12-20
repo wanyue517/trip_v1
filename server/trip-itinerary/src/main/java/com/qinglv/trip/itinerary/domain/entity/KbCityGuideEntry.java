@@ -32,6 +32,12 @@ public class KbCityGuideEntry {
     private Double latitude;
     private Double longitude;
     private String closedRulesJson;
+    private String closedWeekdays;
+    private Boolean reservationRequired;
+    private Integer bookingLeadDays;
+    private String bookingDifficulty;
+    private String bookingChannel;
+    private String pitfallWarning;
     private String lockedFieldsJson;
     private String scenicLevel;
     private Integer altitudeM;

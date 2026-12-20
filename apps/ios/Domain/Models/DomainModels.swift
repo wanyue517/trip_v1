@@ -599,6 +599,7 @@ public struct TripDetail: Codable, Identifiable, Hashable {
     public let stops: [CityStopItem]
     public let legs: [TransportLegItem]
     public let hotels: [TripCityHotelItem]?
+    public let alerts: [TripAlertItem]?
 
     public var isOngoing: Bool {
         state == "ACTIVE" || state == "IN_PROGRESS"
@@ -625,7 +626,8 @@ public struct TripDetail: Codable, Identifiable, Hashable {
         activePhase: String? = nil,
         stops: [CityStopItem],
         legs: [TransportLegItem],
-        hotels: [TripCityHotelItem]? = nil
+        hotels: [TripCityHotelItem]? = nil,
+        alerts: [TripAlertItem]? = nil
     ) {
         self.tripId = tripId
         self.title = title
@@ -648,6 +650,7 @@ public struct TripDetail: Codable, Identifiable, Hashable {
         self.stops = stops
         self.legs = legs
         self.hotels = hotels
+        self.alerts = alerts
     }
 
     public static func == (lhs: TripDetail, rhs: TripDetail) -> Bool {
@@ -922,6 +925,30 @@ public struct CityCatalogSpot: Codable, Identifiable, Hashable {
     }
 }
 
+public struct TripAlertItem: Codable, Hashable, Identifiable {
+    public var id: String { "\(alertType)_\(nodeKey ?? "")_\(dayIndex ?? 0)_\(itemTitle ?? title)" }
+    public let severity: String // CRITICAL, WARNING, INFO
+    public let alertType: String // CLOSED_CONFLICT, RESERVATION_DUE, NIGHT_TIP, PITFALL
+    public let title: String
+    public let detail: String?
+    public let nodeKey: String?
+    public let cityName: String?
+    public let dayIndex: Int?
+    public let itemTitle: String?
+    public let canSwapDay: Bool?
+}
+
+public struct PlanItemConstraint: Codable, Hashable {
+    public let reservationRequired: Bool?
+    public let bookingLeadDays: Int?
+    public let bookingDifficulty: String?
+    public let bookingChannel: String?
+    public let closedWeekdays: String?
+    public let closedConflict: Bool?
+    public let bestTimeSlot: String?
+    public let pitfallWarning: String?
+}
+
 public struct CityGuide: Codable, Identifiable {
     public var id: String { "\(tripId)_\(nodeKey)" }
     public let tripId: String
@@ -932,6 +959,7 @@ public struct CityGuide: Codable, Identifiable {
     public let generated: Bool
     public var startPoint: CityStartPoint?
     public var overloadWarning: String?
+    public var alerts: [TripAlertItem]?
     public var days: [DayPlan]
     public var hotelZones: [HotelZone]
 
@@ -944,6 +972,7 @@ public struct CityGuide: Codable, Identifiable {
         generated: Bool,
         startPoint: CityStartPoint? = nil,
         overloadWarning: String? = nil,
+        alerts: [TripAlertItem]? = nil,
         days: [DayPlan],
         hotelZones: [HotelZone]
     ) {
@@ -955,6 +984,7 @@ public struct CityGuide: Codable, Identifiable {
         self.generated = generated
         self.startPoint = startPoint
         self.overloadWarning = overloadWarning
+        self.alerts = alerts
         self.days = days
         self.hotelZones = hotelZones
     }
@@ -966,9 +996,42 @@ public struct DayPlan: Codable, Identifiable {
     public let dayIndex: Int
     public let localDate: String?
     public let summary: String
+    public let zoneTitle: String?
+    public let zoneSubtitle: String?
+    public let zoneCenterLat: Double?
+    public let zoneCenterLng: Double?
     public let availableFrom: String?
     public let availableTo: String?
+    public var alerts: [TripAlertItem]?
     public var items: [PlanItem]
+
+    public init(
+        dayPlanId: String,
+        dayIndex: Int,
+        localDate: String?,
+        summary: String,
+        zoneTitle: String? = nil,
+        zoneSubtitle: String? = nil,
+        zoneCenterLat: Double? = nil,
+        zoneCenterLng: Double? = nil,
+        availableFrom: String?,
+        availableTo: String?,
+        alerts: [TripAlertItem]? = nil,
+        items: [PlanItem]
+    ) {
+        self.dayPlanId = dayPlanId
+        self.dayIndex = dayIndex
+        self.localDate = localDate
+        self.summary = summary
+        self.zoneTitle = zoneTitle
+        self.zoneSubtitle = zoneSubtitle
+        self.zoneCenterLat = zoneCenterLat
+        self.zoneCenterLng = zoneCenterLng
+        self.availableFrom = availableFrom
+        self.availableTo = availableTo
+        self.alerts = alerts
+        self.items = items
+    }
 }
 
 public struct PlanItemTagBadge: Codable, Hashable, Identifiable {
@@ -999,11 +1062,18 @@ public struct PlanItem: Codable, Identifiable {
     public let longitude: Double?
     public var locked: Bool
     public let optionalItem: Bool
+    public var roleTier: String?
+    public let sourceType: String?
+    public let constraints: PlanItemConstraint?
     public var status: String?
     public var visitedAt: String?
     public var visitSource: String?
     public var postponedToDay: Int?
     public let imageUrl: String?
+
+    public var isNearbyAlt: Bool {
+        (roleTier ?? "CORE").uppercased() == "NEARBY_ALT"
+    }
 
     public var normalizedStatus: String {
         let raw = (status ?? "PENDING").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -1054,6 +1124,9 @@ public struct PlanItem: Codable, Identifiable {
         longitude: Double? = nil,
         locked: Bool,
         optionalItem: Bool,
+        roleTier: String? = "CORE",
+        sourceType: String? = "SYSTEM",
+        constraints: PlanItemConstraint? = nil,
         status: String? = "PENDING",
         visitedAt: String? = nil,
         visitSource: String? = nil,
@@ -1078,6 +1151,9 @@ public struct PlanItem: Codable, Identifiable {
         self.longitude = longitude
         self.locked = locked
         self.optionalItem = optionalItem
+        self.roleTier = roleTier
+        self.sourceType = sourceType
+        self.constraints = constraints
         self.status = status
         self.visitedAt = visitedAt
         self.visitSource = visitSource

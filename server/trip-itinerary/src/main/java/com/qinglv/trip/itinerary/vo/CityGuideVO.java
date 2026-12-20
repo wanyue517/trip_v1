@@ -16,6 +16,7 @@ public class CityGuideVO {
     private boolean generated;
     private StartPointVO startPoint;
     private String overloadWarning;
+    private List<TripAlertVO> alerts;
     private List<DayPlanVO> days;
     private List<HotelZoneVO> hotelZones;
 

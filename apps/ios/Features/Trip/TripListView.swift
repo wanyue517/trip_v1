@@ -248,6 +248,22 @@ public struct TripListView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppColor.textTertiary)
                     }
+
+                    if let topAlert = trip.alerts?.first {
+                        let isCrit = topAlert.severity.uppercased() == "CRITICAL"
+                        HStack(spacing: 5) {
+                            Image(systemName: isCrit ? "exclamationmark.triangle.fill" : "calendar.badge.clock")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(topAlert.title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(isCrit ? Color(hex: 0xDC2626) : AppColor.orange)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background((isCrit ? Color(hex: 0xDC2626) : AppColor.orange).opacity(0.10))
+                        .clipShape(Capsule())
+                    }
                 }
                 .padding(.trailing, 4)
             }

@@ -35,6 +35,7 @@ public class CityPlanTemplateBuilder {
 
     private final PoiContextScoringEngine scoringEngine;
     private final CityItineraryScheduler itineraryScheduler;
+    private final TripGuardService tripGuardService;
     private final JsonCodec jsonCodec;
 
     public record DayDraft(DayPlan day, List<PlanItem> items) {
@@ -172,6 +173,18 @@ public class CityPlanTemplateBuilder {
                 effectiveHighlights, travelerTags, pinnedByDayIndex
         );
 
+        // Collect all titles already assigned as CORE across all days so NEARBY_ALT never duplicates a CORE spot
+        java.util.Set<String> usedNormTitles = new java.util.HashSet<>();
+        for (CityItineraryScheduler.DayScheduleResult res : scheduledDays) {
+            for (CityItineraryScheduler.ScheduledStop st : res.stops()) {
+                String t = st.pinnedItem() != null ? st.pinnedItem().getTitle()
+                        : (st.kbEntry() != null ? st.kbEntry().getTitle() : null);
+                if (t != null && !t.isBlank()) {
+                    usedNormTitles.add(normalizeTitle(t));
+                }
+            }
+        }
+
         int fallbackCursor = 0;
         List<DayDraft> drafts = new ArrayList<>(dayCount);
         for (int d = 0; d < dayCount; d++) {
@@ -188,11 +201,18 @@ public class CityPlanTemplateBuilder {
                     if (st.pinnedItem() != null) {
                         poiItem = clonePinnedItem(day, seq++, st.pinnedItem(), formatClock(st.startMin()),
                                 formatClock(st.endMin()), st.badges(), stop);
+                        poiItem.setRoleTier(st.pinnedItem().getRoleTier() != null ? st.pinnedItem().getRoleTier() : "CORE");
+                        poiItem.setSourceType(st.pinnedItem().getSourceType() != null ? st.pinnedItem().getSourceType() : "USER_PICK");
+                        if (poiItem.getConstraintJson() == null && st.kbEntry() != null) {
+                            poiItem.setConstraintJson(tripGuardService.serializeConstraint(st.kbEntry()));
+                        }
                     } else if (st.kbEntry() != null) {
                         poiItem = fromKbEntry(day, seq++, st.kbEntry(), formatClock(st.startMin()), stop, st.badges());
                         poiItem.setDurationMin(st.durationMin());
                         poiItem.setEndsAt(formatClock(st.endMin()));
                         poiItem.setLocked(st.locked());
+                        poiItem.setRoleTier("CORE");
+                        poiItem.setSourceType("SYSTEM");
                     } else {
                         continue;
                     }
@@ -206,16 +226,94 @@ public class CityPlanTemplateBuilder {
                     String name = fallbackSpots.get(fallbackCursor++);
                     PlanItem fb = neutralItem(day, seq++, "SPOT", name, formatClock(clockMin), 120, stop);
                     fb.setEndsAt(formatClock(clockMin + 120));
+                    fb.setRoleTier("CORE");
+                    fb.setSourceType("SYSTEM");
                     items.add(fb);
                     clockMin += 150;
                 }
             }
 
-            // V3 Pure-Spot Timeline: NO rigid "前往枢纽" or "返回酒店" placeholder cards in plan_item!
-            // Invisible departure buffer & hotel return ceiling were already enforced by DayWindow above.
+            // Compute Geographic Zone center from CORE items
+            List<PlanItem> coreItems = items.stream()
+                    .filter(it -> !"NEARBY_ALT".equalsIgnoreCase(it.getRoleTier()))
+                    .toList();
+            double sumLat = 0.0, sumLng = 0.0;
+            int coordCnt = 0;
+            for (PlanItem ci : coreItems) {
+                if (ci.getLatitude() != null && ci.getLongitude() != null) {
+                    sumLat += ci.getLatitude();
+                    sumLng += ci.getLongitude();
+                    coordCnt++;
+                }
+            }
+            double zoneLat = coordCnt > 0 ? sumLat / coordCnt : cityLat;
+            double zoneLng = coordCnt > 0 ? sumLng / coordCnt : cityLng;
+            day.setZoneCenterLat(zoneLat);
+            day.setZoneCenterLng(zoneLng);
+
+            // Attach up to 4 NEARBY_ALT (corridor food / Citywalk / experience alternatives within 3.2km of zone)
+            int altAdded = 0;
+            if (!visitablePois.isEmpty() && !coreItems.isEmpty()) {
+                List<KbCityGuideEntry> altCandidates = visitablePois.stream()
+                        .filter(e -> e.getTitle() != null && !usedNormTitles.contains(normalizeTitle(e.getTitle())))
+                        .filter(e -> e.getLatitude() != null && e.getLongitude() != null)
+                        .filter(e -> PoiRoleClassifier.haversineKm(zoneLat, zoneLng, e.getLatitude(), e.getLongitude()) <= 3.2)
+                        .sorted(Comparator
+                                .comparingInt((KbCityGuideEntry e) -> {
+                                    String pt = PoiType.normalize(e.getPoiType(), e.getCategory());
+                                    if ("FOOD_LANDMARK".equals(pt)) return 0;
+                                    if ("DISTRICT".equals(pt) || "EXPERIENCE".equals(pt)) return 1;
+                                    return 2;
+                                })
+                                .thenComparing(Comparator.comparingDouble((KbCityGuideEntry e) ->
+                                        e.getBaseScore() != null ? e.getBaseScore().doubleValue() : 60.0).reversed()))
+                        .limit(4)
+                        .toList();
+                for (KbCityGuideEntry alt : altCandidates) {
+                    PlanItem altItem = fromKbEntry(day, seq++, alt, null, stop, List.of());
+                    altItem.setRoleTier("NEARBY_ALT");
+                    altItem.setSourceType("SYSTEM");
+                    altItem.setOptionalItem(true);
+                    altItem.setLocked(false);
+                    items.add(altItem);
+                    usedNormTitles.add(normalizeTitle(alt.getTitle()));
+                    altAdded++;
+                }
+            }
+
+            // Generate crisp Zone Title & Subtitle (zero LLM hallucination, deterministic)
+            day.setZoneTitle(buildZoneTitle(stop.getDisplayName(), d + 1, coreItems));
+            day.setZoneSubtitle(altAdded > 0
+                    ? coreItems.size() + "处必去 · " + altAdded + "处顺路备选"
+                    : coreItems.size() + "处核心必去");
+
             drafts.add(new DayDraft(day, items));
         }
         return drafts;
+    }
+
+    private String buildZoneTitle(String cityName, int dayIndex, List<PlanItem> coreItems) {
+        if (coreItems == null || coreItems.isEmpty()) {
+            return cityName + "片区" + dayIndex;
+        }
+        List<String> shortNames = new ArrayList<>();
+        for (PlanItem ci : coreItems) {
+            if (ci.getTitle() == null || ci.getTitle().isBlank()) continue;
+            String s = ci.getTitle().replaceAll("[（(].*?[)）]", "").trim();
+            if (s.contains("与")) s = s.substring(0, s.indexOf("与")).trim();
+            if (s.contains("/")) s = s.substring(0, s.indexOf("/")).trim();
+            s = s.replace("民俗风貌区", "").replace("传统风貌区", "").replace("旅游区", "")
+                    .replace("风景名胜区", "").replace("国家地质公园", "").replace("文创公园", "")
+                    .replace("轻轨穿楼", "").replace("红岩景区", "").replace("景区", "").trim();
+            if (s.length() > 5) s = s.substring(0, 5);
+            if (!s.isBlank() && !shortNames.contains(s)) {
+                shortNames.add(s);
+            }
+            if (shortNames.size() >= 2) break;
+        }
+        if (shortNames.isEmpty()) return cityName + "片区" + dayIndex;
+        if (shortNames.size() == 1) return shortNames.get(0) + "片区";
+        return shortNames.get(0) + "·" + shortNames.get(1);
     }
 
     private PlanItem clonePinnedItem(DayPlan day, int seq, PlanItem src, String start, String end,
@@ -446,6 +544,9 @@ public class CityPlanTemplateBuilder {
         it.setLongitude(entry.getLongitude() != null ? entry.getLongitude() : stop.getLongitude());
         it.setLocked(false);
         it.setOptionalItem(false);
+        it.setRoleTier("CORE");
+        it.setSourceType("SYSTEM");
+        it.setConstraintJson(tripGuardService.serializeConstraint(entry));
         return it;
     }
 
@@ -467,6 +568,8 @@ public class CityPlanTemplateBuilder {
         it.setLongitude(stop.getLongitude());
         it.setLocked(false);
         it.setOptionalItem(false);
+        it.setRoleTier("CORE");
+        it.setSourceType("SYSTEM");
         return it;
     }
 

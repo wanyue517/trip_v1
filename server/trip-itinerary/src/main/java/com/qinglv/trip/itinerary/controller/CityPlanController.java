@@ -123,11 +123,33 @@ public class CityPlanController {
                 request.getVisitSource()));
     }
 
+    @PatchMapping("/items/{itemId}/tier")
+    public R<CityGuideVO> updatePlanItemTier(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("itemId") Long itemId,
+            @RequestBody UpdateItemTierRequest request) {
+        return R.ok(cityPlanService.updatePlanItemTier(
+                SecurityContextHelper.requireCurrentUserId(), tripId, itemId, request.getRoleTier()));
+    }
+
+    @PostMapping("/cities/{nodeKey}/days/swap")
+    public R<CityGuideVO> swapCityGuideDays(
+            @PathVariable("tripId") Long tripId,
+            @PathVariable("nodeKey") String nodeKey,
+            @RequestBody SwapDaysRequest request) {
+        return R.ok(cityPlanService.swapCityGuideDays(
+                SecurityContextHelper.requireCurrentUserId(), tripId, nodeKey, request.getDayA(), request.getDayB()));
+    }
+
     @lombok.Data
-    public static class SetHotelRequest {
-        private String hotelName;
-        private Double latitude;
-        private Double longitude;
+    public static class UpdateItemTierRequest {
+        private String roleTier; // CORE, NEARBY_ALT
+    }
+
+    @lombok.Data
+    public static class SwapDaysRequest {
+        private Integer dayA;
+        private Integer dayB;
     }
 
     @lombok.Data
@@ -138,14 +160,6 @@ public class CityPlanController {
         private Double latitude;
         private Double longitude;
         private Boolean rainyIndoor;
-    }
-
-    @lombok.Data
-    public static class UpdateBookingRequest {
-        private String carrierNo;
-        private java.math.BigDecimal actualPrice;
-        private String departureTime;
-        private String arrivalTime;
     }
 
     @lombok.Data

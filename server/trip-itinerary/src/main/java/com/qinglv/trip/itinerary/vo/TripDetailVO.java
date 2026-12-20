@@ -32,5 +32,6 @@ public class TripDetailVO {
     private List<CityStopVO> stops;
     private List<TransportLegVO> legs;
     private List<TripCityHotelVO> hotels;
+    private List<TripAlertVO> alerts;
     private Instant updatedAt;
 }

@@ -17,6 +17,10 @@ public class DayPlan {
     private Integer dayIndex;
     private LocalDate localDate;
     private String summary;
+    private String zoneTitle;
+    private String zoneSubtitle;
+    private Double zoneCenterLat;
+    private Double zoneCenterLng;
     private String availableFrom;
     private String availableTo;
 }

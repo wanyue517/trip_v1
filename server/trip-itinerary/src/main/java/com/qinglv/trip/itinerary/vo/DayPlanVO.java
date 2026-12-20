@@ -12,7 +12,12 @@ public class DayPlanVO {
     private int dayIndex;
     private String localDate;
     private String summary;
+    private String zoneTitle;
+    private String zoneSubtitle;
+    private Double zoneCenterLat;
+    private Double zoneCenterLng;
     private String availableFrom;
     private String availableTo;
+    private List<TripAlertVO> alerts;
     private List<PlanItemVO> items;
 }

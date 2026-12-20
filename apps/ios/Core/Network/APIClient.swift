@@ -911,6 +911,31 @@ public final class APIClient {
         )
     }
 
+    public func updatePlanItemTier(
+        tripId: String,
+        itemId: String,
+        roleTier: String
+    ) async throws -> CityGuide {
+        try await request(
+            path: "/api/v1/trips/\(tripId)/items/\(itemId)/tier",
+            method: "PATCH",
+            body: ["roleTier": roleTier]
+        )
+    }
+
+    public func swapCityGuideDays(
+        tripId: String,
+        nodeKey: String,
+        dayA: Int,
+        dayB: Int
+    ) async throws -> CityGuide {
+        try await request(
+            path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/days/swap",
+            method: "POST",
+            body: ["dayA": dayA, "dayB": dayB]
+        )
+    }
+
     public func setStartPoint(
         tripId: String,
         nodeKey: String,

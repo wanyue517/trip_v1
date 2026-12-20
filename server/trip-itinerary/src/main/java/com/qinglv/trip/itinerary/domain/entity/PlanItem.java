@@ -28,6 +28,9 @@ public class PlanItem {
     private Double longitude;
     private Boolean locked;
     private Boolean optionalItem;
+    private String roleTier;        // CORE, NEARBY_ALT, WISHLIST
+    private String sourceType;      // SYSTEM, USER_PICK, WISHLIST
+    private String constraintJson;  // JSON snapshot of ItemConstraintVO
     private String status;          // PENDING, VISITED, SKIPPED, POSTPONED
     private java.time.Instant visitedAt;
     private String visitSource;     // MANUAL, AUTO_GEOFENCE, MOMENT, CHECKIN

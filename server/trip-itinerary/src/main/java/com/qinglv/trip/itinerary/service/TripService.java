@@ -56,6 +56,8 @@ public class TripService {
     private final TripCityHotelMapper tripCityHotelMapper;
     private final PlanningJobService planningJobService;
     private final TripConvert tripConvert;
+    private final TripGuardService tripGuardService;
+    private final KnowledgeBaseService knowledgeBaseService;
     private final JdbcTemplate jdbcTemplate;
     private final JsonCodec jsonCodec;
 
@@ -294,7 +296,37 @@ public class TripService {
                 .orderByAsc(CityStop::getSeq));
         List<TransportLeg> legs = transportLegMapper.selectList(new LambdaQueryWrapper<TransportLeg>()
                 .eq(TransportLeg::getTripVersionId, ver.getId()));
-        return tripConvert.toDetailVO(trip, stops, legs);
+        TripDetailVO vo = tripConvert.toDetailVO(trip, stops, legs);
+        if ("ACTIVE".equalsIgnoreCase(trip.getState()) || "IN_PROGRESS".equalsIgnoreCase(trip.getState())
+                || "READY".equalsIgnoreCase(trip.getState())) {
+            List<DayPlan> allDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                    .eq(DayPlan::getTripVersionId, ver.getId())
+                    .orderByAsc(DayPlan::getDayIndex));
+            if (!allDays.isEmpty()) {
+                List<Long> dayIds = allDays.stream().map(DayPlan::getId).toList();
+                List<PlanItem> allItems = planItemMapper.selectList(new LambdaQueryWrapper<PlanItem>()
+                        .in(PlanItem::getDayPlanId, dayIds)
+                        .orderByAsc(PlanItem::getSeq));
+                java.util.Map<Long, List<PlanItem>> byDay = new java.util.HashMap<>();
+                for (PlanItem pi : allItems) {
+                    byDay.computeIfAbsent(pi.getDayPlanId(), k -> new ArrayList<>()).add(pi);
+                }
+                java.util.Map<String, java.util.Map<String, com.qinglv.trip.itinerary.domain.entity.KbCityGuideEntry>> kbByCity = new java.util.HashMap<>();
+                for (CityStop s : stops) {
+                    if ("ORIGIN".equalsIgnoreCase(s.getRole()) || "RETURN".equalsIgnoreCase(s.getRole())) continue;
+                    String cName = s.resolvedParentCity();
+                    if (!kbByCity.containsKey(cName)) {
+                        java.util.Map<String, com.qinglv.trip.itinerary.domain.entity.KbCityGuideEntry> map = new java.util.HashMap<>();
+                        for (var e : knowledgeBaseService.findEnabledByCity(s.getCityCode(), cName)) {
+                            if (e.getTitle() != null) map.putIfAbsent(e.getTitle().trim(), e);
+                        }
+                        kbByCity.put(cName, map);
+                    }
+                }
+                vo.setAlerts(tripGuardService.evaluateTripAlerts(trip, stops, allDays, byDay, kbByCity));
+            }
+        }
+        return vo;
     }
 
     private Trip requireOwnedTrip(Long ownerId, Long tripId) {

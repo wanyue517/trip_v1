@@ -84,8 +84,13 @@ public struct CityGuideView: View {
         return day.items.filter {
             let t = $0.type.uppercased()
             let p = ($0.poiType ?? "").uppercased()
-            return t != "HOTEL" && t != "TRANSIT" && p != "ANCHOR"
+            return !$0.isNearbyAlt && t != "HOTEL" && t != "TRANSIT" && p != "ANCHOR"
         }
+    }
+
+    private var nearbyAltSpots: [PlanItem] {
+        guard let day = viewModel.currentDay else { return [] }
+        return day.items.filter { $0.isNearbyAlt }
     }
 
     private var activeRouteSpots: [PlanItem] {
@@ -525,24 +530,37 @@ public struct CityGuideView: View {
             HStack(spacing: 8) {
                 ForEach(Array(days.enumerated()), id: \.element.id) { idx, day in
                     let active = idx == viewModel.selectedDayIndex
+                    let hasCritical = day.alerts?.contains(where: { $0.severity.uppercased() == "CRITICAL" }) == true
+                    let zoneLabel: String = {
+                        if let zt = day.zoneTitle, !zt.isEmpty {
+                            return "D\(day.dayIndex) · \(zt)"
+                        }
+                        return "第\(day.dayIndex)天"
+                    }()
                     Button {
                         withAnimation(.easeOut(duration: 0.2)) {
                             viewModel.selectedDayIndex = idx
                         }
                     } label: {
                         HStack(spacing: 4) {
-                            Text("第\(day.dayIndex)天")
+                            if hasCritical {
+                                Circle()
+                                    .fill(active ? Color.white : Color(hex: 0xDC2626))
+                                    .frame(width: 6, height: 6)
+                            }
+                            Text(zoneLabel)
                                 .font(.system(size: 12, weight: .bold))
+                                .lineLimit(1)
                             if let d = day.localDate, d.count >= 10 {
                                 Text(String(d.suffix(5)))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .opacity(active ? 0.9 : 0.7)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .opacity(active ? 0.9 : 0.68)
                             }
                         }
                         .foregroundStyle(active ? .white : AppColor.textPrimary)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(active ? AppColor.primary : Color.white.opacity(0.88))
+                        .background(active ? AppColor.primary : Color.white.opacity(0.9))
                         .clipShape(Capsule())
                         .shadow(color: .black.opacity(0.08), radius: 4, x: 0, y: 2)
                     }
@@ -777,6 +795,10 @@ public struct CityGuideView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 28)
                 } else {
+                    if let dayAlerts = viewModel.currentDay?.alerts, !dayAlerts.isEmpty {
+                        dayAlertsBanner(dayAlerts)
+                    }
+
                     let hasStartPoint = viewModel.guide?.startPoint?.latitude != nil
                     VStack(spacing: 0) {
                         ForEach(Array(currentDaySpots.enumerated()), id: \.element.id) { idx, item in
@@ -785,6 +807,10 @@ public struct CityGuideView: View {
                             }
                             pureSpotCard(item: item, index: idx, isFirst: idx == 0, isLast: idx == currentDaySpots.count - 1)
                         }
+                    }
+
+                    if !nearbyAltSpots.isEmpty {
+                        nearbyAlternativesSection(nearbyAltSpots)
                     }
                 }
 
@@ -798,6 +824,144 @@ public struct CityGuideView: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, bottomInset)
+        }
+    }
+
+    private func dayAlertsBanner(_ alerts: [TripAlertItem]) -> some View {
+        VStack(spacing: 8) {
+            ForEach(alerts.prefix(2)) { alert in
+                let isCrit = alert.severity.uppercased() == "CRITICAL"
+                let tint: Color = isCrit ? Color(hex: 0xDC2626) : AppColor.orange
+                HStack(spacing: 10) {
+                    Image(systemName: isCrit ? "exclamationmark.triangle.fill" : "calendar.badge.clock")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(tint)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(alert.title)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(tint)
+                        if let detail = alert.detail, !detail.isEmpty {
+                            Text(detail)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(AppColor.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    if alert.canSwapDay == true, let days = viewModel.guide?.days, days.count >= 2,
+                       let currentDay = viewModel.currentDay {
+                        let targetDay = days.first(where: { $0.dayIndex != currentDay.dayIndex })?.dayIndex ?? 2
+                        Button {
+                            Task {
+                                await viewModel.swapDays(dayA: currentDay.dayIndex, dayB: targetDay, appState: appState)
+                                await viewModel.refreshRoadSegments(preferTransit: preferTransit)
+                                fitCameraToCurrentDay()
+                            }
+                        } label: {
+                            Text("对调日期")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10)
+                                .frame(height: 28)
+                                .background(tint)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(tint.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    private func nearbyAlternativesSection(_ alts: [PlanItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "fork.knife.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AppColor.primary)
+                Text("顺路吃喝与备选")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(AppColor.textPrimary)
+                Spacer()
+                Text("\(alts.count) 处")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(AppColor.textTertiary)
+            }
+            .padding(.top, 10)
+
+            ForEach(alts) { alt in
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(alt.title)
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(AppColor.textPrimary)
+                                .lineLimit(1)
+                            AppTag(poiTypeDisplayLabel(alt), tone: .neutral)
+                        }
+                        if let tip = alt.constraints?.pitfallWarning, !tip.isEmpty {
+                            Text(tip)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(AppColor.orange)
+                                .lineLimit(1)
+                        } else if let notes = alt.notes, !notes.isEmpty {
+                            Text(notes)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(AppColor.textSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        openSpotDetailFromPlanItem(alt)
+                    }
+
+                    if let lat = alt.latitude, let lon = alt.longitude {
+                        NavigationLink {
+                            InAppNavigationView(
+                                destinationName: alt.title,
+                                destinationCoordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                                subtitle: viewModel.stop.primaryTitle
+                            )
+                        } label: {
+                            Image(systemName: "location.north.line.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AppColor.primary)
+                                .frame(width: 30, height: 30)
+                                .background(AppColor.primaryContainer)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        Task {
+                            await viewModel.updateItemTier(itemId: alt.itemId, roleTier: "CORE", appState: appState)
+                            await viewModel.refreshRoadSegments(preferTransit: preferTransit)
+                            fitCameraToCurrentDay()
+                        }
+                    } label: {
+                        Text("加主线")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(AppColor.primary)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(10)
+                .background(AppColor.surfaceCard)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: AppColor.shadowCard, radius: 6, x: 0, y: 2)
+            }
         }
     }
 
@@ -852,6 +1016,17 @@ public struct CityGuideView: View {
 
                     AppTag(poiTypeDisplayLabel(item), tone: typeTone(item.type))
 
+                    if let c = item.constraints {
+                        if c.closedConflict == true {
+                            AppTag("闭馆冲突", icon: "exclamationmark.triangle.fill", tone: .orange)
+                        } else if c.reservationRequired == true {
+                            let lead = c.bookingLeadDays ?? 0
+                            AppTag(lead > 1 ? "提前\(lead)天约" : "需预约", icon: "calendar.badge.clock", tone: .warning)
+                        } else if let slot = c.bestTimeSlot?.uppercased(), slot == "NIGHT" || slot == "EVENING" {
+                            AppTag("夜景佳", icon: "moon.stars.fill", tone: .lavender)
+                        }
+                    }
+
                     if isVisited {
                         AppTag("已去过", icon: "checkmark.circle.fill", tone: .success)
                     } else if isSkipped {
@@ -884,6 +1059,17 @@ public struct CityGuideView: View {
                                 .font(AppFont.bodySm)
                                 .foregroundStyle(AppColor.textSecondary)
                                 .lineLimit(2)
+                        }
+
+                        if let tip = item.constraints?.pitfallWarning, !tip.isEmpty {
+                            HStack(spacing: 4) {
+                                Image(systemName: item.constraints?.closedConflict == true ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text(tip)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(item.constraints?.closedConflict == true ? Color(hex: 0xDC2626) : AppColor.orange)
                         }
 
                         if let hours = item.openHoursStatus, !hours.isEmpty {

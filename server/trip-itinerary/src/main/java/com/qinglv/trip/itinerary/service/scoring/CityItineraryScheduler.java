@@ -249,10 +249,12 @@ public class CityItineraryScheduler {
             for (int d = 0; d < dayCount; d++) {
                 DayWindow dw = dayWindows.get(d);
                 PoiContextScoringEngine.PoiScoreResult res = scoringEngine.score(poi, tagSnapshot, dw.dayCtx());
-                boolean physicallyInfeasible = false;
+                boolean physicallyInfeasible = isClosedOnDate(dw.localDate(), poi.getClosedWeekdays());
                 int outMin = PoiRoleClassifier.estimateTransitMinutes(distFromAnchorKm);
                 int earliestStart = Math.max(dw.startMin() + outMin, openWindow.openMin());
-                if (earliestStart > openWindow.lastEntryMin()) {
+                if (physicallyInfeasible) {
+                    // Hard guard: avoid scheduling closed museums/landmarks on their closed weekday
+                } else if (earliestStart > openWindow.lastEntryMin()) {
                     physicallyInfeasible = true;
                 } else if (gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR && earliestStart > 13 * 60) {
                     physicallyInfeasible = true;
@@ -1401,6 +1403,30 @@ public class CityItineraryScheduler {
         double transitWeight = (dayCount <= 1) ? 0.32 : (dayCount == 2 ? 0.22 : 0.12);
         double excessTransit = Math.max(0.0, roundTripMin - 40.0);
         return score - excessTransit * transitWeight + (highlighted ? 20.0 : 0.0);
+    }
+
+    private boolean isClosedOnDate(LocalDate date, String closedWeekdays) {
+        if (date == null || closedWeekdays == null || closedWeekdays.isBlank()) {
+            return false;
+        }
+        java.time.DayOfWeek dow = date.getDayOfWeek();
+        String code3 = switch (dow) {
+            case MONDAY -> "MON";
+            case TUESDAY -> "TUE";
+            case WEDNESDAY -> "WED";
+            case THURSDAY -> "THU";
+            case FRIDAY -> "FRI";
+            case SATURDAY -> "SAT";
+            case SUNDAY -> "SUN";
+        };
+        String num = String.valueOf(dow.getValue());
+        for (String token : closedWeekdays.toUpperCase(Locale.ROOT).split("[,;\\s/]+")) {
+            String t = token.trim();
+            if (t.equals(code3) || t.equals(num) || t.equals(dow.name())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean hasTravelerTrait(Set<String> travelerTags, Set<String> keywords) {

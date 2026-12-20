@@ -1102,6 +1102,72 @@ public class CityPlanService {
         };
     }
 
+    @Transactional
+    public CityGuideVO updatePlanItemTier(Long ownerId, Long tripId, Long itemId, String roleTier) {
+        TripVersion ver = requireCurrentVersion(ownerId, tripId);
+        PlanItem item = requireOwnedItem(ver.getId(), itemId);
+        DayPlan day = requireDayPlan(ver.getId(), item.getDayPlanId());
+        String normalized = "NEARBY_ALT".equalsIgnoreCase(roleTier) ? "NEARBY_ALT" : "CORE";
+        item.setRoleTier(normalized);
+        item.setOptionalItem("NEARBY_ALT".equals(normalized));
+        planItemMapper.updateById(item);
+
+        // Refresh zoneSubtitle counts
+        List<PlanItem> dayItems = listDayItems(day.getId());
+        long coreCnt = dayItems.stream().filter(i -> !"NEARBY_ALT".equalsIgnoreCase(i.getRoleTier())).count();
+        long altCnt = dayItems.size() - coreCnt;
+        day.setZoneSubtitle(altCnt > 0 ? coreCnt + "处必去 · " + altCnt + "处顺路备选" : coreCnt + "处核心必去");
+        dayPlanMapper.updateById(day);
+
+        CityStop stop = cityStopMapper.selectOne(new LambdaQueryWrapper<CityStop>()
+                .eq(CityStop::getTripVersionId, ver.getId())
+                .eq(CityStop::getNodeKey, day.getNodeKey()));
+        return hydrateGuide(tripId, ver.getId(), stop);
+    }
+
+    @Transactional
+    public CityGuideVO swapCityGuideDays(Long ownerId, Long tripId, String nodeKey, Integer dayAIdx, Integer dayBIdx) {
+        TripContext ctx = requireStopContext(ownerId, tripId, nodeKey);
+        if (dayAIdx == null || dayBIdx == null || dayAIdx.equals(dayBIdx)) {
+            return hydrateGuide(tripId, ctx.version.getId(), ctx.stop);
+        }
+        List<DayPlan> days = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, ctx.version.getId())
+                .eq(DayPlan::getNodeKey, nodeKey)
+                .orderByAsc(DayPlan::getDayIndex));
+        DayPlan dayA = days.stream().filter(d -> dayAIdx.equals(d.getDayIndex())).findFirst().orElse(null);
+        DayPlan dayB = days.stream().filter(d -> dayBIdx.equals(d.getDayIndex())).findFirst().orElse(null);
+        if (dayA == null || dayB == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "片区日期不存在");
+        }
+        // Swap all items & zone metadata between dayA and dayB while keeping dayIndex & localDate intact
+        List<PlanItem> itemsA = listDayItems(dayA.getId());
+        List<PlanItem> itemsB = listDayItems(dayB.getId());
+        for (PlanItem it : itemsA) {
+            it.setDayPlanId(dayB.getId());
+            planItemMapper.updateById(it);
+        }
+        for (PlanItem it : itemsB) {
+            it.setDayPlanId(dayA.getId());
+            planItemMapper.updateById(it);
+        }
+        String tmpTitle = dayA.getZoneTitle();
+        String tmpSub = dayA.getZoneSubtitle();
+        Double tmpLat = dayA.getZoneCenterLat();
+        Double tmpLng = dayA.getZoneCenterLng();
+        dayA.setZoneTitle(dayB.getZoneTitle());
+        dayA.setZoneSubtitle(dayB.getZoneSubtitle());
+        dayA.setZoneCenterLat(dayB.getZoneCenterLat());
+        dayA.setZoneCenterLng(dayB.getZoneCenterLng());
+        dayB.setZoneTitle(tmpTitle);
+        dayB.setZoneSubtitle(tmpSub);
+        dayB.setZoneCenterLat(tmpLat);
+        dayB.setZoneCenterLng(tmpLng);
+        dayPlanMapper.updateById(dayA);
+        dayPlanMapper.updateById(dayB);
+        return hydrateGuide(tripId, ctx.version.getId(), ctx.stop);
+    }
+
     private record TripContext(Trip trip, TripVersion version, CityStop stop, List<CityStop> allStops) {
     }
 }

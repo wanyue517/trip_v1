@@ -198,7 +198,8 @@ public final class CityGuideViewModel {
                 pts.append(CLLocationCoordinate2D(latitude: lat, longitude: lng))
             }
             for item in day.items
-            where item.normalizedStatus != "SKIPPED"
+            where !item.isNearbyAlt
+                && item.normalizedStatus != "SKIPPED"
                 && item.normalizedStatus != "POSTPONED"
                 && item.type.uppercased() != "HOTEL"
                 && item.type.uppercased() != "TRANSIT"
@@ -612,6 +613,51 @@ public final class CityGuideViewModel {
         guide = current
         Self.guideCache[cacheKey] = current
         OfflineTripStore.shared.saveCityGuide(current)
+    }
+
+    public func updateItemTier(itemId: String, roleTier: String, appState: AppState) async {
+        errorMessage = nil
+        if !appState.useOfflineDemoMode {
+            do {
+                let updated = try await appState.apiClient.updatePlanItemTier(
+                    tripId: trip.tripId,
+                    itemId: itemId,
+                    roleTier: roleTier
+                )
+                guide = updated
+                Self.guideCache[cacheKey] = updated
+                OfflineTripStore.shared.saveCityGuide(updated)
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+        guard var current = guide, selectedDayIndex < current.days.count,
+              let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) else { return }
+        current.days[selectedDayIndex].items[idx].roleTier = roleTier
+        guide = current
+        Self.guideCache[cacheKey] = current
+        OfflineTripStore.shared.saveCityGuide(current)
+    }
+
+    public func swapDays(dayA: Int, dayB: Int, appState: AppState) async {
+        errorMessage = nil
+        if !appState.useOfflineDemoMode {
+            do {
+                let updated = try await appState.apiClient.swapCityGuideDays(
+                    tripId: trip.tripId,
+                    nodeKey: stop.nodeKey,
+                    dayA: dayA,
+                    dayB: dayB
+                )
+                guide = updated
+                Self.guideCache[cacheKey] = updated
+                OfflineTripStore.shared.saveCityGuide(updated)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     private func buildLocalGuide(pace: String) -> CityGuide {
