@@ -11,6 +11,7 @@ import java.util.List;
 @Builder
 public class TripDetailVO {
     private String tripId;
+    private String sourcePlanId;
     private String title;
     private String state;
     private int currentVersion;

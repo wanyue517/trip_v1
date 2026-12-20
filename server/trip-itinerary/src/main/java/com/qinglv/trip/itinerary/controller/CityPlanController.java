@@ -77,16 +77,6 @@ public class CityPlanController {
                 SecurityContextHelper.requireCurrentUserId(), tripId, dayPlanId, request));
     }
 
-    @PutMapping("/cities/{nodeKey}/hotel")
-    public R<CityGuideVO> setCustomHotel(
-            @PathVariable("tripId") Long tripId,
-            @PathVariable("nodeKey") String nodeKey,
-            @RequestBody SetHotelRequest request) {
-        return R.ok(cityPlanService.setCustomHotel(
-                SecurityContextHelper.requireCurrentUserId(), tripId, nodeKey,
-                request.getHotelName(), request.getLatitude(), request.getLongitude()));
-    }
-
     @PutMapping("/cities/{nodeKey}/start-point")
     public R<CityGuideVO> setStartPoint(
             @PathVariable("tripId") Long tripId,
@@ -120,14 +110,6 @@ public class CityPlanController {
                 Boolean.TRUE.equals(request.getRainyIndoor())));
     }
 
-    @PostMapping("/items/{itemId}/postpone")
-    public R<CityGuideVO> postponePlanItem(
-            @PathVariable("tripId") Long tripId,
-            @PathVariable("itemId") Long itemId) {
-        return R.ok(cityPlanService.postponePlanItem(
-                SecurityContextHelper.requireCurrentUserId(), tripId, itemId));
-    }
-
     @PatchMapping("/items/{itemId}/status")
     public R<CityGuideVO> updatePlanItemStatus(
             @PathVariable("tripId") Long tripId,
@@ -139,17 +121,6 @@ public class CityPlanController {
                 itemId,
                 request.getStatus(),
                 request.getVisitSource()));
-    }
-
-    @PatchMapping("/legs/{legKey}/booking")
-    public R<Void> updateLegBooking(
-            @PathVariable("tripId") Long tripId,
-            @PathVariable("legKey") String legKey,
-            @RequestBody UpdateBookingRequest request) {
-        cityPlanService.updateLegBooking(
-                SecurityContextHelper.requireCurrentUserId(), tripId, legKey,
-                request.getCarrierNo(), request.getActualPrice(), request.getDepartureTime(), request.getArrivalTime());
-        return R.ok(null);
     }
 
     @lombok.Data

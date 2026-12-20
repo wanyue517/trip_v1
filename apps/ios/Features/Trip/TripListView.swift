@@ -413,6 +413,7 @@ private struct PendingTripsSheet: View {
 }
 
 private struct TripHistorySheet: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let trips: [TripDetail]
     let onSelect: (TripDetail) -> Void
@@ -480,7 +481,7 @@ private struct TripHistorySheet: View {
                                     HStack(spacing: 11) {
                                         TravelIllustrationView(
                                             scene: .resolve(themeName: trip.themeName ?? trip.title, routeSummary: trip.routeSummary),
-                                            remoteURL: trip.themeIllustrationUrl.flatMap { URL(string: $0) }
+                                            remoteURL: trip.themeIllustrationUrl.flatMap { appState.apiClient.absoluteMediaURL($0) }
                                         )
                                         .frame(width: 84, height: 70)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -648,7 +649,7 @@ public struct TripDetailView: View {
                             previewTimelineSection(for: plan)
                         }
 
-                        if let plan = previewPlan {
+                        if trip == nil, let plan = previewPlan {
                             previewBudgetCard(plan.payload.budget)
                             previewWarningsSection(plan.payload.warnings)
                         }
@@ -1665,12 +1666,12 @@ private struct EditTripStopsSheet: View {
                             }
                             Spacer()
                         }
-                        .foregroundStyle(AppColor.secondary)
+                        .foregroundStyle(AppColor.primary)
                     }
                     .disabled(isBusy || newCityName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
-                Section("当前路线顺序（拖拽调整 / 左滑删除）") {
+                Section("路线顺序") {
                     ForEach(stops) { stop in
                         HStack {
                             Text(stop.displayName)

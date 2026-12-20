@@ -1,5 +1,7 @@
 package com.qinglv.trip.auth.security;
 
+import com.qinglv.trip.auth.domain.entity.SysUser;
+import com.qinglv.trip.auth.mapper.SysUserMapper;
 import com.qinglv.trip.auth.service.TokenService;
 import com.qinglv.trip.common.error.BizException;
 import com.qinglv.trip.common.security.AuthPrincipal;
@@ -10,12 +12,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -23,6 +26,7 @@ import java.util.UUID;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final TokenService tokenService;
+    private final SysUserMapper sysUserMapper;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -41,8 +45,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String token = header.substring(7).trim();
                 try {
                     AuthPrincipal principal = tokenService.parseAccessToken(token);
+                    SysUser user = sysUserMapper.selectById(principal.userId());
+                    String role = (user != null && user.getRole() != null && !user.getRole().isBlank())
+                            ? user.getRole().trim().toUpperCase() : "USER";
+                    List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));
                     UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(principal, null, Collections.emptyList());
+                            new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 } catch (BizException ignored) {
                     SecurityContextHolder.clearContext();

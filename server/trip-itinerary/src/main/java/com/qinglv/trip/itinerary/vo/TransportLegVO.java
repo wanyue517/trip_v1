@@ -28,6 +28,7 @@ public class TransportLegVO {
     private String actualCarrierNo;
     private BigDecimal actualPrice;
     private String departureTime;
+    private String arrivalTime;
     private Integer durationMin;
     private BigDecimal priceMin;
     private BigDecimal priceMax;

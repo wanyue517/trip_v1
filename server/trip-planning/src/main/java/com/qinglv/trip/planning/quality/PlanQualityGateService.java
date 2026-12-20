@@ -39,8 +39,8 @@ public class PlanQualityGateService {
                         plan.getStrategy(), plan.getRouteSummary(), String.join("; ", audit.violations()));
             }
         }
-        // Never return empty if at least one candidate was produced; fall back to highest-scored candidate
-        return passed.isEmpty() ? List.of(candidates.get(0)) : passed;
+        // Zero silent fallback: if all candidates violate hard domain/transport invariants, return empty
+        return passed;
     }
 
     public AuditResult audit(PlanPayload plan, TravelIntent intent) {

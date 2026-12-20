@@ -78,11 +78,11 @@ public class MemoryService {
         }
         Instant now = Instant.now();
         Instant sixHoursAgo = now.minusSeconds(6 * 3600);
-        // Deduplicate same city within 6 hours
+        // Deduplicate same city within 6 hours (pending or confirmed)
         CheckinRecord recent = checkinMapper.selectOne(new LambdaQueryWrapper<CheckinRecord>()
                 .eq(CheckinRecord::getOwnerId, ownerId)
                 .eq(CheckinRecord::getCityName, city)
-                .eq(CheckinRecord::getStatus, "CONFIRMED")
+                .in(CheckinRecord::getStatus, java.util.List.of("PENDING", "CONFIRMED"))
                 .ge(CheckinRecord::getCreatedAt, sixHoursAgo)
                 .last("LIMIT 1"));
         if (recent != null) {
@@ -101,13 +101,12 @@ public class MemoryService {
         record.setCityName(city);
         record.setPlaceName(request.getPlaceName() != null && !request.getPlaceName().isBlank()
                 ? request.getPlaceName().trim() : city);
-        record.setStatus("CONFIRMED");
+        record.setStatus("PENDING");
         record.setSource("AUTO_VISIT");
         record.setDwellMinutes(dwell);
         record.setLatitude(request.getLatitude());
         record.setLongitude(request.getLongitude());
         record.setArrivedAt(now.minusSeconds(dwell * 60L));
-        record.setConfirmedAt(now);
         record.setCreatedAt(now);
         checkinMapper.insert(record);
         return convert.toCheckinVO(record);

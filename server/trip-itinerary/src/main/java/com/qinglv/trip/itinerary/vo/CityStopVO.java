@@ -23,6 +23,9 @@ public class CityStopVO {
     private double longitude;
     private String crs;
     private List<String> highlights;
+    private String startPointName;
+    private Double startPointLat;
+    private Double startPointLng;
     private String customHotelName;
     private Double customHotelLat;
     private Double customHotelLng;

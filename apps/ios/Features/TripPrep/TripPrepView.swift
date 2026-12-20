@@ -138,10 +138,10 @@ public struct TripPrepView: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         Image(systemName: "checklist.checked")
                             .font(AppFont.headlineMd)
-                            .foregroundStyle(AppColor.emeraldAction)
+                            .foregroundStyle(AppColor.primary)
                         Text("\(pct)%")
                             .font(AppFont.monoMd)
-                            .foregroundStyle(AppColor.emeraldAction)
+                            .foregroundStyle(AppColor.primary)
                     }
                 }
 
@@ -152,7 +152,7 @@ public struct TripPrepView: View {
                             .fill(Color.white.opacity(0.85))
                             .frame(height: 9)
                         Capsule()
-                            .fill(AppColor.emeraldGradient)
+                            .fill(AppColor.primaryGradient)
                             .frame(width: max(ratio > 0 ? 12 : 0, geo.size.width * ratio), height: 9)
                     }
                 }
@@ -167,10 +167,10 @@ public struct TripPrepView: View {
                         Text("添加物品")
                             .font(AppFont.labelLg)
                     }
-                    .foregroundStyle(AppColor.onSecondaryContainer)
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
-                    .background(AppColor.secondaryContainer)
+                    .background(AppColor.primaryGradient)
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -178,7 +178,7 @@ public struct TripPrepView: View {
             .padding(AppSpacing.lg)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: 0xEFFBF6), AppColor.surfaceCard],
+                    colors: [AppColor.primaryContainer, AppColor.surfaceCard],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )

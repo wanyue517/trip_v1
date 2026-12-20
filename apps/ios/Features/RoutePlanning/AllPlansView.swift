@@ -9,6 +9,8 @@ public struct AllPlansView: View {
     @State private var selectedID: String?
     @State private var selectedFilter: String = "ALL"
     @State private var isCompareMode: Bool = true
+    @State private var pendingConflictPlan: PlanCandidate?
+    @State private var activeConflictMessage: String?
 
     let onSelectDetail: (PlanCandidate) -> Void
     let onConfirmed: (TripDetail) -> Void
@@ -191,11 +193,51 @@ public struct AllPlansView: View {
                     return
                 }
                 Task {
-                    let trip = await appState.confirmTrip(from: plan)
-                    onConfirmed(trip)
+                    let conflict = await appState.checkTripConflict(
+                        startDate: plan.payload.startDate,
+                        endDate: plan.payload.endDate
+                    )
+                    if let conflict, conflict.hasConflict {
+                        pendingConflictPlan = plan
+                        activeConflictMessage = conflict.message ?? "当前已有进行中的行程"
+                    } else {
+                        let trip = await appState.confirmTrip(from: plan)
+                        onConfirmed(trip)
+                    }
                 }
             }
         )
+        .alert("行程冲突", isPresented: Binding(
+            get: { pendingConflictPlan != nil },
+            set: { if !$0 { pendingConflictPlan = nil; activeConflictMessage = nil } }
+        )) {
+            Button("切换为新行程") {
+                if let plan = pendingConflictPlan {
+                    pendingConflictPlan = nil
+                    activeConflictMessage = nil
+                    Task {
+                        let trip = await appState.confirmTrip(from: plan, replaceActiveTrip: true)
+                        onConfirmed(trip)
+                    }
+                }
+            }
+            Button("仅保存为待出发") {
+                if let plan = pendingConflictPlan {
+                    pendingConflictPlan = nil
+                    activeConflictMessage = nil
+                    Task {
+                        let trip = await appState.confirmTrip(from: plan, replaceActiveTrip: false)
+                        onConfirmed(trip)
+                    }
+                }
+            }
+            Button("取消", role: .cancel) {
+                pendingConflictPlan = nil
+                activeConflictMessage = nil
+            }
+        } message: {
+            Text(activeConflictMessage ?? "当前已有进行中的行程")
+        }
     }
 
     private func stickyCompareBar(for plan: PlanCandidate) -> some View {

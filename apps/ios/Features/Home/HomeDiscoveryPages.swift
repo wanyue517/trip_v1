@@ -572,7 +572,7 @@ public struct DestinationDetailView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color(hex: 0x10B981))
+                            .background(AppColor.primary)
                             .clipShape(Capsule())
                             .padding(6)
                     }

@@ -103,17 +103,22 @@ public class UserPreferenceService {
                 }
             }
         }
+        boolean customClockUpdated = false;
         if (isValidClock(request.getDailyStartTime())) {
             pref.setDailyStartTime(request.getDailyStartTime().trim());
+            customClockUpdated = true;
         } else if (pref.getDailyStartTime() == null) {
             pref.setDailyStartTime("09:00");
         }
         if (isValidClock(request.getDailyEndTime())) {
             pref.setDailyEndTime(request.getDailyEndTime().trim());
+            customClockUpdated = true;
         } else if (pref.getDailyEndTime() == null) {
             pref.setDailyEndTime("21:30");
         }
-        if (pref.getSchedulePreset() == null) {
+        if (customClockUpdated && preset == null) {
+            pref.setSchedulePreset("CUSTOM");
+        } else if (pref.getSchedulePreset() == null) {
             pref.setSchedulePreset("STANDARD");
         }
     }

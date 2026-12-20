@@ -2,16 +2,13 @@ package com.qinglv.trip.itinerary.controller;
 
 import com.qinglv.trip.common.api.R;
 import com.qinglv.trip.common.security.SecurityContextHelper;
-import com.qinglv.trip.itinerary.dto.AddTripHotelRequest;
 import com.qinglv.trip.itinerary.dto.AddTripStopRequest;
 import com.qinglv.trip.itinerary.dto.CreateTripRequest;
 import com.qinglv.trip.itinerary.dto.ReorderStopsRequest;
 import com.qinglv.trip.itinerary.dto.UpdateExecutionRequest;
 import com.qinglv.trip.itinerary.dto.UpdateTripRequest;
 import com.qinglv.trip.itinerary.service.TripExecutionService;
-import com.qinglv.trip.itinerary.service.TripHotelService;
 import com.qinglv.trip.itinerary.service.TripService;
-import com.qinglv.trip.itinerary.vo.TripCityHotelVO;
 import com.qinglv.trip.itinerary.vo.TripConflictVO;
 import com.qinglv.trip.itinerary.vo.TripDetailVO;
 import jakarta.validation.Valid;
@@ -37,7 +34,6 @@ public class TripController {
 
     private final TripService tripService;
     private final TripExecutionService tripExecutionService;
-    private final TripHotelService tripHotelService;
 
     @GetMapping("/conflict-check")
     public R<TripConflictVO> checkConflict(
@@ -126,36 +122,5 @@ public class TripController {
                                       @PathVariable("nodeKey") String nodeKey) {
         return R.ok(tripExecutionService.removeStop(
                 SecurityContextHelper.requireCurrentUserId(), tripId, nodeKey));
-    }
-
-    // MARK: - Multi-Hotel Memory per City
-
-    @GetMapping("/{id}/hotels")
-    public R<List<TripCityHotelVO>> listHotels(
-            @PathVariable("id") Long tripId,
-            @RequestParam(value = "cityName", required = false) String cityName) {
-        return R.ok(tripHotelService.listHotelsForTrip(
-                SecurityContextHelper.requireCurrentUserId(), tripId, cityName));
-    }
-
-    @PostMapping("/{id}/hotels")
-    public R<TripCityHotelVO> addHotel(@PathVariable("id") Long tripId,
-                                       @Valid @RequestBody AddTripHotelRequest request) {
-        return R.ok(tripHotelService.addHotel(
-                SecurityContextHelper.requireCurrentUserId(), tripId, request));
-    }
-
-    @PostMapping("/{id}/hotels/{hotelId}/use")
-    public R<TripCityHotelVO> markHotelUsed(@PathVariable("id") Long tripId,
-                                            @PathVariable("hotelId") Long hotelId) {
-        return R.ok(tripHotelService.markHotelUsed(
-                SecurityContextHelper.requireCurrentUserId(), tripId, hotelId));
-    }
-
-    @DeleteMapping("/{id}/hotels/{hotelId}")
-    public R<Void> deleteHotel(@PathVariable("id") Long tripId,
-                               @PathVariable("hotelId") Long hotelId) {
-        tripHotelService.deleteHotel(SecurityContextHelper.requireCurrentUserId(), tripId, hotelId);
-        return R.ok(null);
     }
 }

@@ -82,9 +82,14 @@ public class RouteRecommendationScorer {
             default -> 18.0;
         };
         if (intent != null && intent.getBudgetMax() != null
-                && plan.getBudget() != null && plan.getBudget().getTotalMax() != null
-                && plan.getBudget().getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
-            intentPts = Math.min(30.0, intentPts + 2.5);
+                && plan.getBudget() != null && plan.getBudget().getTotalMax() != null) {
+            int travelers = intent.getTravelers() != null && intent.getTravelers() > 0 ? intent.getTravelers() : 1;
+            java.math.BigDecimal effectiveBudget = ("TOTAL".equalsIgnoreCase(intent.getBudgetScope()) || travelers == 1)
+                    ? intent.getBudgetMax()
+                    : intent.getBudgetMax().multiply(java.math.BigDecimal.valueOf(travelers));
+            if (plan.getBudget().getTotalMax().compareTo(effectiveBudget) <= 0) {
+                intentPts = Math.min(30.0, intentPts + 2.5);
+            }
         }
 
         // 2. Theme Synergy (25 pts) via kb_city_tag_rel overlap

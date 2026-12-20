@@ -223,8 +223,17 @@ public struct InAppNavigationView: View {
                 selectedMode = .transit
             }
             locationManager.requestSingleLocation()
-            try? await Task.sleep(nanoseconds: 450_000_000)
+            // Wait up to 2.0s for a real GPS fix before calculating route
+            for _ in 0..<10 {
+                if locationManager.currentLocation != nil { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
             await calculateRoute()
+        }
+        .onChange(of: locationManager.currentLocation) { oldLoc, newLoc in
+            if oldLoc == nil, newLoc != nil, activeRoute == nil {
+                Task { await calculateRoute() }
+            }
         }
     }
 
@@ -237,8 +246,7 @@ public struct InAppNavigationView: View {
         if let userLoc = locationManager.currentLocation {
             request.source = MKMapItem(placemark: MKPlacemark(coordinate: userLoc.coordinate))
         } else {
-            // Fallback to Wuhan center when simulator/no GPS yet so user can still preview route
-            request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: 30.5928, longitude: 114.3055)))
+            request.source = MKMapItem.forCurrentLocation()
         }
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destinationCoordinate))
         request.transportType = selectedMode.mkType
@@ -254,7 +262,7 @@ public struct InAppNavigationView: View {
                     speak("路线已规划完成，预计耗时\(formatDuration(first.expectedTravelTime))。\(firstStep.instructions)")
                 }
             } else {
-                routeError = "当前交通方式暂无可用路线，可切换交通方式或使用外部地图导航。"
+                routeError = "暂无可用路线"
             }
         } catch {
             routeError = "暂无跨城路线"

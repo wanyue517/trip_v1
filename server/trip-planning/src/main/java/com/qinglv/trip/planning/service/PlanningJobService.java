@@ -21,6 +21,7 @@ import com.qinglv.trip.planning.mapper.PlanningJobMapper;
 import com.qinglv.trip.planning.vo.PlanCandidateVO;
 import com.qinglv.trip.planning.vo.PlanningJobVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -49,6 +50,7 @@ public class PlanningJobService {
     private final PlanningConvert planningConvert;
     private final SseEventBroker sseEventBroker;
     private final JsonCodec jsonCodec;
+    private final JdbcTemplate jdbcTemplate;
 
     @Transactional
     public PlanningJobVO createJob(Long ownerId, Long conversationId, Long intentId, String idempotencyKey) {
@@ -131,9 +133,27 @@ public class PlanningJobService {
         }
         resolvedDays = Math.min(21, resolvedDays);
 
+        String prefPace = null;
+        String prefTransport = null;
+        String prefInterestsJson = null;
+        if (ownerId != null) {
+            try {
+                List<String[]> prefRows = jdbcTemplate.query(
+                        "SELECT pace_pref, transport_pref, interests_json FROM user_preference WHERE user_id = ?",
+                        (rs, rowNum) -> new String[]{rs.getString(1), rs.getString(2), rs.getString(3)},
+                        ownerId);
+                if (!prefRows.isEmpty()) {
+                    prefPace = prefRows.get(0)[0];
+                    prefTransport = prefRows.get(0)[1];
+                    prefInterestsJson = prefRows.get(0)[2];
+                }
+            } catch (Exception ignored) {
+            }
+        }
         String returnMode = "OPEN_JAW".equalsIgnoreCase(request.getReturnMode()) ? "OPEN_JAW" : "ROUND_TRIP";
         String pace = (request.getPace() != null && !request.getPace().isBlank())
-                ? request.getPace().trim().toUpperCase() : "MODERATE";
+                ? request.getPace().trim().toUpperCase()
+                : (prefPace != null && !prefPace.isBlank() ? prefPace.trim().toUpperCase() : "MODERATE");
         int travelers = (request.getTravelers() != null && request.getTravelers() > 0)
                 ? Math.min(20, request.getTravelers()) : 1;
 
@@ -144,6 +164,24 @@ public class PlanningJobService {
                 .map(m -> m.trim().toUpperCase())
                 .distinct()
                 .toList());
+        if (preferredModes.isEmpty() && prefTransport != null && !prefTransport.isBlank()) {
+            String prefMode = prefTransport.trim().toUpperCase();
+            if (!"ANY".equals(prefMode) && !"BALANCED".equals(prefMode)) {
+                preferredModes.add(prefMode);
+            }
+        }
+
+        List<String> interests = new ArrayList<>();
+        if (prefInterestsJson != null && !prefInterestsJson.isBlank()) {
+            try {
+                List<String> parsed = jsonCodec.fromJson(prefInterestsJson,
+                        new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+                if (parsed != null) {
+                    interests.addAll(parsed);
+                }
+            } catch (Exception ignored) {
+            }
+        }
 
         TravelIntent intent = TravelIntent.builder()
                 .origin(origin)
@@ -156,8 +194,10 @@ public class PlanningJobService {
                 .travelers(travelers)
                 .travelersAssumed(false)
                 .budgetMax(request.getBudgetMax())
+                .budgetScope("PER_PERSON")
                 .pace(pace)
                 .preferredModes(preferredModes)
+                .interests(interests)
                 .build();
 
         placeConsolidationService.consolidate(intent);
@@ -171,13 +211,22 @@ public class PlanningJobService {
         }
 
         Instant now = Instant.now();
+        IntentSnapshot intentSnap = new IntentSnapshot();
+        intentSnap.setId(IdGenerator.nextId());
+        intentSnap.setConversationId(null);
+        intentSnap.setVersionNo(1);
+        intentSnap.setPayloadJson(jsonCodec.toJson(intent));
+        intentSnap.setSchemaVersion(1);
+        intentSnap.setCreatedAt(now);
+        intentMapper.insert(intentSnap);
+
         PlanningJob job = new PlanningJob();
         job.setId(IdGenerator.nextId());
         job.setOwnerId(ownerId);
         job.setConversationId(null);
         job.setKind("MANUAL_PLAN");
-        job.setIntentId(0L);
-        job.setState("DONE");
+        job.setIntentId(intentSnap.getId());
+        job.setState("SUCCEEDED");
         job.setStage("DONE");
         job.setLastSeq(1);
         job.setCancelRequested(false);
@@ -314,7 +363,7 @@ public class PlanningJobService {
     }
 
     private boolean isTerminal(String state) {
-        return "SUCCEEDED".equals(state) || "PARTIAL".equals(state)
+        return "SUCCEEDED".equals(state) || "DONE".equals(state) || "PARTIAL".equals(state)
                 || "FAILED".equals(state) || "CANCELED".equals(state);
     }
 }

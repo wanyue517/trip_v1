@@ -5,6 +5,9 @@ import com.qinglv.trip.common.error.BizException;
 import com.qinglv.trip.common.error.ErrorCode;
 import com.qinglv.trip.common.util.IdGenerator;
 import com.qinglv.trip.itinerary.domain.entity.CityStop;
+import com.qinglv.trip.itinerary.domain.entity.DayPlan;
+import com.qinglv.trip.itinerary.domain.entity.HotelZone;
+import com.qinglv.trip.itinerary.domain.entity.PlanItem;
 import com.qinglv.trip.itinerary.domain.entity.TransportLeg;
 import com.qinglv.trip.itinerary.domain.entity.Trip;
 import com.qinglv.trip.itinerary.domain.entity.TripVersion;
@@ -12,12 +15,17 @@ import com.qinglv.trip.itinerary.dto.AddTripStopRequest;
 import com.qinglv.trip.itinerary.dto.ReorderStopsRequest;
 import com.qinglv.trip.itinerary.dto.UpdateExecutionRequest;
 import com.qinglv.trip.itinerary.mapper.CityStopMapper;
+import com.qinglv.trip.itinerary.mapper.DayPlanMapper;
+import com.qinglv.trip.itinerary.mapper.HotelZoneMapper;
+import com.qinglv.trip.itinerary.mapper.PlanItemMapper;
 import com.qinglv.trip.itinerary.mapper.TransportLegMapper;
 import com.qinglv.trip.itinerary.mapper.TripMapper;
 import com.qinglv.trip.itinerary.mapper.TripVersionMapper;
 import com.qinglv.trip.itinerary.vo.TripConflictVO;
 import com.qinglv.trip.itinerary.vo.TripDetailVO;
+import com.qinglv.trip.planning.domain.entity.KbCityHub;
 import com.qinglv.trip.planning.domain.entity.KbCityProfile;
+import com.qinglv.trip.planning.service.CityHubService;
 import com.qinglv.trip.planning.service.CityMasterService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -46,8 +54,12 @@ public class TripExecutionService {
     private final TripMapper tripMapper;
     private final TripVersionMapper versionMapper;
     private final CityStopMapper cityStopMapper;
+    private final DayPlanMapper dayPlanMapper;
+    private final PlanItemMapper planItemMapper;
+    private final HotelZoneMapper hotelZoneMapper;
     private final TransportLegMapper transportLegMapper;
     private final CityMasterService cityMasterService;
+    private final CityHubService cityHubService;
     private final TripService tripService;
 
     public TripConflictVO checkConflict(Long ownerId, String startDateRaw, String endDateRaw, Long excludeTripId) {
@@ -238,6 +250,12 @@ public class TripExecutionService {
             insertIdx = stops.size() - 1;
         }
 
+        Double lat = request.getLatitude() != null ? request.getLatitude() : profile.map(KbCityProfile::getLatitude).orElse(null);
+        Double lng = request.getLongitude() != null ? request.getLongitude() : profile.map(KbCityProfile::getLongitude).orElse(null);
+        if (lat == null || lng == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "未找到该城市的地理坐标，请从城市列表中选择：" + cityName);
+        }
+
         CityStop added = new CityStop();
         added.setId(IdGenerator.nextId());
         added.setTripVersionId(ver.getId());
@@ -246,12 +264,12 @@ public class TripExecutionService {
         added.setCityCode(profile.map(KbCityProfile::getCityCode).orElse("CUSTOM"));
         added.setDisplayName(profile.map(KbCityProfile::getCityName).orElse(cityName));
         added.setProvince(request.getProvince() != null ? request.getProvince() : profile.map(KbCityProfile::getProvince).orElse(""));
-        added.setRole("DESTINATION");
+        added.setRole("VISIT");
         added.setSource("USER_CUSTOM");
         added.setRequired(true);
         added.setStayNights(request.getStayNights() == null ? 2 : Math.max(1, request.getStayNights()));
-        added.setLatitude(request.getLatitude() != null ? request.getLatitude() : profile.map(KbCityProfile::getLatitude).orElse(34.2658));
-        added.setLongitude(request.getLongitude() != null ? request.getLongitude() : profile.map(KbCityProfile::getLongitude).orElse(108.9541));
+        added.setLatitude(lat);
+        added.setLongitude(lng);
         added.setCrs("GCJ02");
         added.setHighlightsJson("[]");
         cityStopMapper.insert(added);
@@ -279,9 +297,26 @@ public class TripExecutionService {
                 .orderByAsc(CityStop::getSeq)));
         CityStop target = stops.stream().filter(s -> nodeKey.equals(s.getNodeKey())).findFirst()
                 .orElseThrow(() -> new BizException(ErrorCode.NOT_FOUND, "城市节点不存在"));
+        if ("ORIGIN".equalsIgnoreCase(target.getRole()) || "RETURN".equalsIgnoreCase(target.getRole())) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "出发地与返程节点不可直接删除");
+        }
         if (stops.size() <= 2) {
             throw new BizException(ErrorCode.BAD_REQUEST, "行程至少需保留出发地与一个目的地");
         }
+        // Cascade-delete associated DayPlans, PlanItems, and legacy HotelZones
+        List<DayPlan> cityDays = dayPlanMapper.selectList(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, ver.getId())
+                .eq(DayPlan::getNodeKey, target.getNodeKey()));
+        for (DayPlan d : cityDays) {
+            planItemMapper.delete(new LambdaQueryWrapper<PlanItem>().eq(PlanItem::getDayPlanId, d.getId()));
+        }
+        dayPlanMapper.delete(new LambdaQueryWrapper<DayPlan>()
+                .eq(DayPlan::getTripVersionId, ver.getId())
+                .eq(DayPlan::getNodeKey, target.getNodeKey()));
+        hotelZoneMapper.delete(new LambdaQueryWrapper<HotelZone>()
+                .eq(HotelZone::getTripVersionId, ver.getId())
+                .eq(HotelZone::getNodeKey, target.getNodeKey()));
+
         cityStopMapper.deleteById(target.getId());
         stops.remove(target);
         for (int i = 0; i < stops.size(); i++) {
@@ -350,12 +385,26 @@ public class TripExecutionService {
                 leg.setActualCarrierNo(reused.getActualCarrierNo());
                 leg.setActualPrice(reused.getActualPrice());
                 leg.setDepartureTime(reused.getDepartureTime());
+                leg.setArrivalTime(reused.getArrivalTime());
             } else {
                 double km = haversineKm(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
                 boolean flight = km > 1100;
-                leg.setMode(flight ? "FLIGHT" : "RAIL");
-                leg.setFromStation(from.getDisplayName() + (flight ? "机场" : "站"));
-                leg.setToStation(to.getDisplayName() + (flight ? "机场" : "站"));
+                String mode = flight ? "FLIGHT" : "HSR";
+                leg.setMode(mode);
+                List<KbCityHub> fromHubs = cityHubService.findEnabledHubs(from.getDisplayName(), mode);
+                List<KbCityHub> toHubs = cityHubService.findEnabledHubs(to.getDisplayName(), mode);
+                KbCityHub fromHub = fromHubs.isEmpty() ? null : fromHubs.get(0);
+                KbCityHub toHub = toHubs.isEmpty() ? null : toHubs.get(0);
+                leg.setFromStation(fromHub != null ? fromHub.getHubName() : from.getDisplayName());
+                leg.setToStation(toHub != null ? toHub.getHubName() : to.getDisplayName());
+                if (fromHub != null) {
+                    leg.setFromHubLat(fromHub.getLatitude());
+                    leg.setFromHubLng(fromHub.getLongitude());
+                }
+                if (toHub != null) {
+                    leg.setToHubLat(toHub.getLatitude());
+                    leg.setToHubLng(toHub.getLongitude());
+                }
                 leg.setDurationMin(flight ? Math.max(95, (int) (km / 11.5) + 45) : Math.max(45, (int) (km / 3.8)));
                 leg.setPriceMin(BigDecimal.valueOf(flight ? Math.max(420, (int) (km * 0.55)) : Math.max(65, (int) (km * 0.42))));
                 leg.setPriceMax(BigDecimal.valueOf(flight ? Math.max(780, (int) (km * 0.95)) : Math.max(110, (int) (km * 0.58))));

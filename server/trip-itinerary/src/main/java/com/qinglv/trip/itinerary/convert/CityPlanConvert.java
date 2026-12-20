@@ -28,7 +28,7 @@ public class CityPlanConvert {
     public CityGuideVO toGuideVO(Long tripId, CityStop stop, List<DayPlan> days,
                                  Map<Long, List<PlanItem>> itemsByDay, List<HotelZone> zones) {
         Map<String, String> imageByTitle = new java.util.HashMap<>();
-        for (KbCityGuideEntry e : knowledgeBaseService.findEnabledByCity(stop.getCityCode(), stop.getDisplayName())) {
+        for (KbCityGuideEntry e : knowledgeBaseService.findEnabledByCity(stop.getCityCode(), stop.resolvedParentCity())) {
             if (e.getTitle() != null && e.getImageUrl() != null && !e.getImageUrl().isBlank()) {
                 imageByTitle.putIfAbsent(e.getTitle().trim(), e.getImageUrl().trim());
             }

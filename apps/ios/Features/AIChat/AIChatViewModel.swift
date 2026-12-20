@@ -759,7 +759,7 @@ public final class AIChatViewModel {
                     content: .errorStatus(
                         icon: "clock.arrow.circlepath",
                         title: "AI 繁忙，请稍后再试",
-                        subtitle: "本次规划耗时较长，条件已保留，点击下方按钮重试。",
+                        subtitle: "规划超时，请重试",
                         canRetry: true
                     )
                 )
@@ -815,7 +815,7 @@ public final class AIChatViewModel {
                     AgentBlockItem(blockType: "WIDGET_LOCATION_PICKER", content: .locationPicker(
                         field: "origin",
                         title: "选择出发城市",
-                        subtitle: "点击地图标点或下方快捷城市，无需打字",
+                        subtitle: "出发地",
                         multiSelect: false,
                         allowCurrentLocation: true,
                         cities: DemoCatalog.cities
@@ -835,8 +835,8 @@ public final class AIChatViewModel {
                     AgentBlockItem(blockType: "TEXT", content: .text("从 \(localIntent.origin!) 出发很方便！这次最想去哪些城市呢？")),
                     AgentBlockItem(blockType: "WIDGET_LOCATION_PICKER", content: .locationPicker(
                         field: "mustVisit",
-                        title: "在地图上选择目的地（可多选）",
-                        subtitle: "点选城市即可加入必去清单",
+                        title: "选择目的地",
+                        subtitle: "目的地",
                         multiSelect: true,
                         allowCurrentLocation: false,
                         cities: DemoCatalog.cities
@@ -856,8 +856,8 @@ public final class AIChatViewModel {
                     AgentBlockItem(blockType: "TEXT", content: .text("目的地已记好！请选择预计出发日期或游玩天数：")),
                     AgentBlockItem(blockType: "WIDGET_DATE_PICKER", content: .datePicker(
                         field: "dateRange",
-                        title: "选择出行日期与天数",
-                        subtitle: "可在日历选起止日期，或直接点选快捷天数",
+                        title: "选择出行日期",
+                        subtitle: "日期与天数",
                         defaultStartDate: "2026-12-18",
                         presets: [
                             DatePreset(label: "周末 2 天", days: 2),
@@ -903,7 +903,7 @@ public final class AIChatViewModel {
             blocks: [
                 AgentBlockItem(blockType: "PLAN_CANDIDATE_LIST", content: .planCandidateList(
                     jobId: jobId,
-                    summary: "为你生成了 \(plans.count) 套差异化方案，可逐个点击看详情、移除顺路城市或直接选定：",
+                    summary: "已生成 \(plans.count) 套路线方案",
                     plans: plans
                 )),
                 AgentBlockItem(blockType: "FOLLOWUP_SUGGESTIONS", content: .followupSuggestions(defaultFollowups()))
@@ -956,7 +956,7 @@ public final class AIChatViewModel {
         if let d = localIntent.days { parts.append("\(d)天") }
         if localIntent.forbiddenModes.contains("FLIGHT") { parts.append("不坐飞机") }
         if localIntent.pace == "RELAXED" { parts.append("轻松节奏") }
-        constraintHeaderSummary = parts.isEmpty ? "点击卡片快速补充" : parts.joined(separator: " · ")
+        constraintHeaderSummary = parts.isEmpty ? "行程条件" : parts.joined(separator: " · ")
     }
 
     private func buildLocalIntentSummaryBlock(_ badge: String) -> AgentBlockItem {

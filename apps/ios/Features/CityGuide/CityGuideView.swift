@@ -1701,10 +1701,10 @@ private struct StartPointPickerSheet: View {
                     }
                 }
 
-                Section("搜索酒店 / 地点") {
+                Section("搜索出发地点") {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(AppColor.textSecondary)
-                        TextField("搜索\(cityName)酒店或任意出发点", text: $query)
+                        TextField("搜索\(cityName)任意出发地点", text: $query)
                             .onSubmit { searchLocations() }
                     }
                     if isSearching {

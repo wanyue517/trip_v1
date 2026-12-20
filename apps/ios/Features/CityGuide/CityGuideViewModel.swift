@@ -197,7 +197,12 @@ public final class CityGuideViewModel {
             if let sp = guide?.startPoint, let lat = sp.latitude, let lng = sp.longitude {
                 pts.append(CLLocationCoordinate2D(latitude: lat, longitude: lng))
             }
-            for item in day.items where item.normalizedStatus != "SKIPPED" && item.normalizedStatus != "POSTPONED" {
+            for item in day.items
+            where item.normalizedStatus != "SKIPPED"
+                && item.normalizedStatus != "POSTPONED"
+                && item.type.uppercased() != "HOTEL"
+                && item.type.uppercased() != "TRANSIT"
+                && item.poiType?.uppercased() != "ANCHOR" {
                 if let lat = item.latitude, let lng = item.longitude {
                     pts.append(CLLocationCoordinate2D(latitude: lat, longitude: lng))
                 }
@@ -233,30 +238,6 @@ public final class CityGuideViewModel {
             }
         }
         return nil
-    }
-
-    public func setCustomHotel(name: String, lat: Double?, lng: Double?, appState: AppState) async {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-        if !appState.useOfflineDemoMode {
-            do {
-                try await appState.ensureAuthenticated()
-                let updated = try await appState.apiClient.setCustomHotel(
-                    tripId: trip.tripId,
-                    nodeKey: stop.nodeKey,
-                    hotelName: name,
-                    latitude: lat,
-                    longitude: lng
-                )
-                guide = updated
-                Self.guideCache[cacheKey] = updated
-                OfflineTripStore.shared.saveCityGuide(updated)
-                selectedDayIndex = 0
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
     }
 
     public func swapItem(
@@ -548,6 +529,8 @@ public final class CityGuideViewModel {
                 if let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) {
                     current.days[selectedDayIndex].items[idx] = updated
                     guide = current
+                    Self.guideCache[cacheKey] = current
+                    OfflineTripStore.shared.saveCityGuide(current)
                 }
                 return
             } catch {
@@ -559,6 +542,8 @@ public final class CityGuideViewModel {
         if let idx = current.days[selectedDayIndex].items.firstIndex(where: { $0.itemId == itemId }) {
             current.days[selectedDayIndex].items[idx].locked.toggle()
             guide = current
+            Self.guideCache[cacheKey] = current
+            OfflineTripStore.shared.saveCityGuide(current)
         }
     }
 
@@ -585,6 +570,8 @@ public final class CityGuideViewModel {
             current.days[selectedDayIndex].items[i].seq = i + 1
         }
         guide = current
+        Self.guideCache[cacheKey] = current
+        OfflineTripStore.shared.saveCityGuide(current)
     }
 
     public func moveItem(itemId: String, direction: Int, appState: AppState) async {
@@ -612,6 +599,8 @@ public final class CityGuideViewModel {
                 )
                 current.days[selectedDayIndex] = updatedDay
                 guide = current
+                Self.guideCache[cacheKey] = current
+                OfflineTripStore.shared.saveCityGuide(current)
                 return
             } catch {
                 errorMessage = error.localizedDescription
@@ -621,6 +610,8 @@ public final class CityGuideViewModel {
 
         current.days[selectedDayIndex].items = items
         guide = current
+        Self.guideCache[cacheKey] = current
+        OfflineTripStore.shared.saveCityGuide(current)
     }
 
     private func buildLocalGuide(pace: String) -> CityGuide {

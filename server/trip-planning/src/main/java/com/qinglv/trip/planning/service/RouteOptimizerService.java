@@ -556,8 +556,12 @@ public class RouteOptimizerService {
         if (solved.sleeperNightsSaved() > 0) {
             warnings.add("已自动抵扣 " + solved.sleeperNightsSaved() + " 晚卧铺住宿预算");
         }
-        if (intent.getBudgetMax() != null && budget.getTotalMin().compareTo(intent.getBudgetMax()) > 0) {
-            warnings.add("当前估算下限略高于目标预算 ¥" + intent.getBudgetMax().intValue());
+        BigDecimal effectiveBudgetMax = resolveEffectiveTotalBudgetMax(intent, travelers);
+        if (effectiveBudgetMax != null && budget.getTotalMin().compareTo(effectiveBudgetMax) > 0) {
+            String budgetDesc = (travelers > 1 && !"TOTAL".equalsIgnoreCase(intent.getBudgetScope()))
+                    ? "人均 ¥" + intent.getBudgetMax().intValue() + "（" + travelers + "人合计 ¥" + effectiveBudgetMax.intValue() + "）"
+                    : "¥" + effectiveBudgetMax.intValue();
+            warnings.add("当前估算下限略高于目标预算 " + budgetDesc);
         }
 
         String routeSummary = nodes.stream().map(PlanNode::getName).collect(Collectors.joining(" → "));
@@ -579,10 +583,10 @@ public class RouteOptimizerService {
             case "ALT_MIXED" -> 91.0;
             default -> 89.5;
         };
-        if (intent.getBudgetMax() != null) {
-            if (budget.getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
+        if (effectiveBudgetMax != null) {
+            if (budget.getTotalMax().compareTo(effectiveBudgetMax) <= 0) {
                 baseScore += 8.0;
-            } else if (budget.getTotalMin().compareTo(intent.getBudgetMax()) <= 0) {
+            } else if (budget.getTotalMin().compareTo(effectiveBudgetMax) <= 0) {
                 baseScore += 4.0;
             } else {
                 baseScore -= 12.0;
@@ -646,19 +650,62 @@ public class RouteOptimizerService {
         };
     }
 
+    private BigDecimal resolveEffectiveTotalBudgetMax(TravelIntent intent, int travelers) {
+        if (intent == null || intent.getBudgetMax() == null) {
+            return null;
+        }
+        int safeTravelers = Math.max(1, travelers);
+        if ("TOTAL".equalsIgnoreCase(intent.getBudgetScope()) || safeTravelers == 1) {
+            return intent.getBudgetMax();
+        }
+        return intent.getBudgetMax().multiply(BigDecimal.valueOf(safeTravelers));
+    }
+
     public PlanPayload recalculateWithoutNode(PlanPayload original, String nodeKey, TravelIntent intent) {
         List<PlanNode> filtered = original.getNodes().stream()
                 .filter(n -> !n.getKey().equals(nodeKey))
                 .map(this::copyNode)
                 .collect(Collectors.toList());
 
-        int totalNights = Math.max(1, original.getTotalDays() - 1);
+        int totalDays = Math.max(1, original.getTotalDays());
+        int totalNights = Math.max(1, totalDays - 1);
         redistributeNights(filtered, totalNights);
-        int travelers = intent != null && intent.getTravelers() != null ? intent.getTravelers() : 1;
+
+        TravelIntent effectiveIntent = intent != null
+                ? intent
+                : TravelIntent.builder()
+                .days(totalDays)
+                .returnMode("OPEN_JAW".equals(original.getRouteTopology()) ? "OPEN_JAW" : "ROUND_TRIP")
+                .build();
+        int travelers = effectiveIntent.getTravelers() != null && effectiveIntent.getTravelers() > 0 ? effectiveIntent.getTravelers() : 1;
+        String originName = !filtered.isEmpty() ? filtered.get(0).getName() : effectiveIntent.getOrigin();
+        boolean roundTrip = filtered.size() >= 2 && "RETURN".equalsIgnoreCase(filtered.get(filtered.size() - 1).getRole());
+        List<String> visitCities = filtered.stream()
+                .filter(n -> "VISIT".equalsIgnoreCase(n.getRole()))
+                .map(PlanNode::getName)
+                .toList();
+
+        if (originName != null && !visitCities.isEmpty()) {
+            List<SolvedMultiModalRoute> solved = solveMultiModalCandidates(
+                    originName,
+                    visitCities,
+                    effectiveIntent.getForbiddenModes(),
+                    effectiveIntent.getPreferredModes(),
+                    roundTrip,
+                    effectiveIntent.getEndCity(),
+                    1);
+            if (!solved.isEmpty()) {
+                PlanPayload rebuilt = assemblePlanFromSolvedRoute(
+                        solved.get(0), originName, totalDays, roundTrip, effectiveIntent, original.getIntentVersion(), travelers);
+                rebuilt.setReasonSummary("已移除推荐停留点，并按当前交通偏好重算顺路方案。");
+                return rebuilt;
+            }
+        }
+
         return assemblePlan(
                 "EFFICIENCY", "已精简顺路方案",
                 "已移除推荐停留点，并将富余时间回补至必去城市。",
-                filtered, intent != null ? intent : TravelIntent.builder().days(original.getTotalDays()).build(),
+                filtered, effectiveIntent,
                 original.getIntentVersion(), travelers, TransportProfile.HSR_PRIMARY, 0,
                 List.of("HSR", "DIRECT")
         );
@@ -1006,8 +1053,9 @@ public class RouteOptimizerService {
                 warnings.add("自驾单段超过 5 小时，建议每 2 小时进服务区休整或分段过夜");
             }
         }
-        if (intent.getBudgetMax() != null && budget.getTotalMin().compareTo(intent.getBudgetMax()) > 0) {
-            warnings.add("当前估算下限略高于目标预算 ¥" + intent.getBudgetMax().intValue());
+        BigDecimal legacyEffectiveBudgetMax = resolveEffectiveTotalBudgetMax(intent, travelers);
+        if (legacyEffectiveBudgetMax != null && budget.getTotalMin().compareTo(legacyEffectiveBudgetMax) > 0) {
+            warnings.add("当前估算下限略高于目标预算 ¥" + legacyEffectiveBudgetMax.intValue());
         }
 
         double baseScore = switch (strategy) {
@@ -1019,10 +1067,10 @@ public class RouteOptimizerService {
             case "REGIONAL_LOOP" -> 89.5;
             default -> 89.0;
         };
-        if (intent.getBudgetMax() != null) {
-            if (budget.getTotalMax().compareTo(intent.getBudgetMax()) <= 0) {
+        if (legacyEffectiveBudgetMax != null) {
+            if (budget.getTotalMax().compareTo(legacyEffectiveBudgetMax) <= 0) {
                 baseScore += 8.0;
-            } else if (budget.getTotalMin().compareTo(intent.getBudgetMax()) <= 0) {
+            } else if (budget.getTotalMin().compareTo(legacyEffectiveBudgetMax) <= 0) {
                 baseScore += 4.0;
             } else {
                 baseScore -= 12.0;

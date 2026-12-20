@@ -649,62 +649,6 @@ public final class APIClient {
         try await request(path: "/api/v1/trips/\(tripId)/stops/\(nodeKey)", method: "DELETE")
     }
 
-    public func listTripHotels(tripId: String, cityName: String? = nil) async throws -> [TripCityHotelItem] {
-        var path = "/api/v1/trips/\(tripId)/hotels"
-        if let cityName, !cityName.isEmpty,
-           let encoded = cityName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            path += "?cityName=\(encoded)"
-        }
-        return try await request(path: path, method: "GET")
-    }
-
-    public func addTripHotel(
-        tripId: String,
-        cityName: String,
-        hotelName: String,
-        address: String? = nil,
-        latitude: Double? = nil,
-        longitude: Double? = nil,
-        setDefault: Bool = true
-    ) async throws -> TripCityHotelItem {
-        var body: [String: Any] = [
-            "cityName": cityName,
-            "hotelName": hotelName,
-            "setDefault": setDefault
-        ]
-        if let address, !address.isEmpty { body["address"] = address }
-        if let latitude { body["latitude"] = latitude }
-        if let longitude { body["longitude"] = longitude }
-        return try await request(path: "/api/v1/trips/\(tripId)/hotels", method: "POST", body: body)
-    }
-
-    public func markTripHotelUsed(tripId: String, hotelId: String) async throws -> TripCityHotelItem {
-        try await request(path: "/api/v1/trips/\(tripId)/hotels/\(hotelId)/use", method: "POST")
-    }
-
-    public func deleteTripHotel(tripId: String, hotelId: String) async throws {
-        try await requestVoid(path: "/api/v1/trips/\(tripId)/hotels/\(hotelId)", method: "DELETE")
-    }
-
-    public func parseBookingBatch(tripId: String, items: [BookingBatchItemInput]) async throws -> BookingBatchParseResponse {
-        let payload: [[String: Any]] = items.map { ["imageIndex": $0.imageIndex, "ocrText": $0.ocrText] }
-        return try await request(
-            path: "/api/v1/trips/\(tripId)/bookings/parse-batch",
-            method: "POST",
-            body: ["items": payload]
-        )
-    }
-
-    public func confirmBookingImport(tripId: String, cards: [ParsedBookingCardDTO]) async throws -> BookingConfirmResponse {
-        let encoded = try JSONEncoder().encode(cards)
-        let cardsObj = (try JSONSerialization.jsonObject(with: encoded) as? [[String: Any]]) ?? []
-        return try await request(
-            path: "/api/v1/trips/\(tripId)/bookings/confirm",
-            method: "POST",
-            body: ["cards": cardsObj]
-        )
-    }
-
     public func listTrips() async throws -> [TripDetail] {
         try await request(path: "/api/v1/trips", method: "GET")
     }
@@ -944,13 +888,6 @@ public final class APIClient {
         return try await request(path: "/api/v1/places/landmarks?cityName=\(q)", method: "GET", requiresAuth: false)
     }
 
-    public func setCustomHotel(tripId: String, nodeKey: String, hotelName: String, latitude: Double?, longitude: Double?) async throws -> CityGuide {
-        var body: [String: Any] = ["hotelName": hotelName]
-        if let lat = latitude { body["latitude"] = lat }
-        if let lng = longitude { body["longitude"] = lng }
-        return try await request(path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/hotel", method: "PUT", body: body)
-    }
-
     public func swapPlanItem(tripId: String, itemId: String, newTitle: String? = nil, newType: String? = nil, notes: String? = nil, latitude: Double? = nil, longitude: Double? = nil, rainyIndoor: Bool = false) async throws -> PlanItem {
         var body: [String: Any] = ["rainyIndoor": rainyIndoor]
         if let t = newTitle { body["newTitle"] = t }
@@ -959,10 +896,6 @@ public final class APIClient {
         if let lat = latitude { body["latitude"] = lat }
         if let lng = longitude { body["longitude"] = lng }
         return try await request(path: "/api/v1/trips/\(tripId)/items/\(itemId)/swap", method: "POST", body: body)
-    }
-
-    public func postponePlanItem(tripId: String, itemId: String) async throws -> CityGuide {
-        try await request(path: "/api/v1/trips/\(tripId)/items/\(itemId)/postpone", method: "POST", body: [:])
     }
 
     public func updatePlanItemStatus(
@@ -1010,15 +943,6 @@ public final class APIClient {
                 "replanFutureDays": replanFutureDays
             ]
         )
-    }
-
-    public func updateLegBooking(tripId: String, legKey: String, carrierNo: String?, actualPrice: Double?, departureTime: String?, arrivalTime: String? = nil) async throws {
-        var body: [String: Any] = [:]
-        if let c = carrierNo, !c.isEmpty { body["carrierNo"] = c }
-        if let p = actualPrice { body["actualPrice"] = p }
-        if let d = departureTime, !d.isEmpty { body["departureTime"] = d }
-        if let a = arrivalTime, !a.isEmpty { body["arrivalTime"] = a }
-        try await requestVoid(path: "/api/v1/trips/\(tripId)/legs/\(legKey)/booking", method: "PATCH", body: body)
     }
 
     public func fetchAaSettlement(tripId: String) async throws -> AaSettlementItem {

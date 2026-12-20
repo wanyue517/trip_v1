@@ -191,6 +191,9 @@ public struct AIChatView: View {
             if !didBootstrapPrompt, let prompt = initialPrompt, !prompt.isEmpty {
                 didBootstrapPrompt = true
                 await vm.sendUserText(prompt)
+            } else if isRootTab, let pending = appState.pendingChatPrompt, !pending.isEmpty {
+                appState.pendingChatPrompt = nil
+                await vm.sendUserText(pending)
             }
         }
         .onChange(of: appState.pendingChatPrompt) { _, newPrompt in

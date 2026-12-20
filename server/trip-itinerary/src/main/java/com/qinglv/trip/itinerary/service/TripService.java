@@ -271,6 +271,14 @@ public class TripService {
             transportLegMapper.delete(new LambdaQueryWrapper<TransportLeg>().eq(TransportLeg::getTripVersionId, ver.getId()));
         }
         versionMapper.delete(new LambdaQueryWrapper<TripVersion>().eq(TripVersion::getTripId, trip.getId()));
+        tripCityHotelMapper.delete(new LambdaQueryWrapper<TripCityHotel>().eq(TripCityHotel::getTripId, trip.getId()));
+        try {
+            jdbcTemplate.update("DELETE FROM trip_checklist_item WHERE trip_id = ?", trip.getId());
+            jdbcTemplate.update("DELETE FROM trip_expense WHERE trip_id = ?", trip.getId());
+            jdbcTemplate.update("DELETE FROM trip_share_member WHERE trip_id = ?", trip.getId());
+            jdbcTemplate.update("DELETE FROM trip_share WHERE trip_id = ?", trip.getId());
+        } catch (Exception ignored) {
+        }
         tripMapper.deleteById(trip.getId());
     }
 
@@ -286,11 +294,7 @@ public class TripService {
                 .orderByAsc(CityStop::getSeq));
         List<TransportLeg> legs = transportLegMapper.selectList(new LambdaQueryWrapper<TransportLeg>()
                 .eq(TransportLeg::getTripVersionId, ver.getId()));
-        List<TripCityHotel> hotels = tripCityHotelMapper.selectList(new LambdaQueryWrapper<TripCityHotel>()
-                .eq(TripCityHotel::getOwnerId, trip.getOwnerId())
-                .eq(TripCityHotel::getTripId, trip.getId())
-                .orderByDesc(TripCityHotel::getLastUsedAt));
-        return tripConvert.toDetailVO(trip, stops, legs, hotels);
+        return tripConvert.toDetailVO(trip, stops, legs);
     }
 
     private Trip requireOwnedTrip(Long ownerId, Long tripId) {

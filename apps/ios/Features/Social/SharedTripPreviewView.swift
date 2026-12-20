@@ -158,7 +158,7 @@ public struct HomeDiscoveryWaterfallSection: View {
         switch postType {
         case "TRIP_FULL": return ("完整行程", "map.fill", AppColor.primary)
         case "TRIP_PLAN": return ("路线规划", "point.topleft.down.curvedto.point.bottomright.up", Color(hex: 0x0EA5E9))
-        case "CITY_GUIDE": return ("单城攻略", "mappin.and.ellipse", Color(hex: 0x10B981))
+        case "CITY_GUIDE": return ("单城攻略", "mappin.and.ellipse", AppColor.primary)
         default: return nil
         }
     }
@@ -653,7 +653,7 @@ public struct SharedTripPreviewView: View {
 
                 if !editedPois.isEmpty {
                     Divider()
-                    Text("包含景点（点击可移除）")
+                    Text("包含景点")
                         .font(AppFont.captionBold)
                         .foregroundStyle(AppColor.textSecondary)
 

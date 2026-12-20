@@ -261,7 +261,7 @@ public struct PlanCandidateCardView: View {
                         .frame(height: 36)
                         .background(AppColor.primaryGradient)
                         .clipShape(Capsule())
-                        .shadow(color: isConfirmed ? AppColor.shadowEmerald : AppColor.shadowPrimary, radius: 6, x: 0, y: 3)
+                        .shadow(color: AppColor.shadowPrimary, radius: 6, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
             }

@@ -654,8 +654,13 @@ public struct TripDetail: Codable, Identifiable, Hashable {
         lhs.tripId == rhs.tripId
             && lhs.currentVersion == rhs.currentVersion
             && lhs.state == rhs.state
-            && lhs.activePhase == rhs.activePhase
-            && (lhs.hotels?.count ?? 0) == (rhs.hotels?.count ?? 0)
+            && lhs.title == rhs.title
+            && lhs.startDate == rhs.startDate
+            && lhs.endDate == rhs.endDate
+            && lhs.totalDays == rhs.totalDays
+            && lhs.routeSummary == rhs.routeSummary
+            && lhs.stops.count == rhs.stops.count
+            && lhs.legs.count == rhs.legs.count
     }
 
     public func hash(into hasher: inout Hasher) {

@@ -351,8 +351,9 @@ public class CityPlanTemplateBuilder {
     private int resolveHabitStartMinutes(String departureHabit, String pace) {
         if (departureHabit != null) {
             switch (departureHabit.trim().toUpperCase()) {
-                case "EARLY": return 8 * 60;
-                case "LATE": return 10 * 60 + 30;
+                case "EARLY", "EARLY_BIRD": return 8 * 60;
+                case "RELAXED_DAY": return 9 * 60 + 30;
+                case "LATE", "LATE_OWL": return 10 * 60 + 30;
                 default: break;
             }
         }
@@ -509,28 +510,6 @@ public class CityPlanTemplateBuilder {
                 : stop.getDisplayName() + "核心推荐住宿片区";
 
         return new HotelAnchor(zoneName, anchorLat, anchorLng, hubTransit, "¥220-380/晚");
-    }
-
-    private PlanItem hotelAnchorItem(DayPlan day, int seq, String title, String start, int durationMin,
-                                     String notes, HotelAnchor anchor, CityStop stop) {
-        PlanItem it = new PlanItem();
-        it.setId(IdGenerator.nextId());
-        it.setDayPlanId(day.getId());
-        it.setItemKey("it_" + it.getId());
-        it.setSeq(seq);
-        it.setType("HOTEL");
-        it.setTitle(title);
-        it.setPlaceRef(anchor.name());
-        it.setStartsAt(start);
-        it.setDurationMin(durationMin);
-        it.setTicketInfo(anchor.priceRange());
-        it.setOpenHoursStatus(anchor.transitSummary());
-        it.setNotes(notes);
-        it.setLatitude(anchor.latitude());
-        it.setLongitude(anchor.longitude());
-        it.setLocked(false);
-        it.setOptionalItem(false);
-        return it;
     }
 
     private PlanItem fromKbEntry(DayPlan day, int seq, KbCityGuideEntry entry, String start, CityStop stop,

@@ -208,10 +208,10 @@ public struct AppSegmentedCapsuleBar<Selection: Hashable>: View {
 public struct AppFilterPill: View {
     public let title: String
     public let isSelected: Bool
-    public var activeTone: Color = AppColor.secondary
+    public var activeTone: Color = AppColor.primary
     public let action: () -> Void
 
-    public init(_ title: String, isSelected: Bool, activeTone: Color = AppColor.secondary, action: @escaping () -> Void) {
+    public init(_ title: String, isSelected: Bool, activeTone: Color = AppColor.primary, action: @escaping () -> Void) {
         self.title = title
         self.isSelected = isSelected
         self.activeTone = activeTone

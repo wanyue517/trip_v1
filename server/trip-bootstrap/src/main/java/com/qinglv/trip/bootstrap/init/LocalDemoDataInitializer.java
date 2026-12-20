@@ -52,6 +52,7 @@ public class LocalDemoDataInitializer implements CommandLineRunner {
             demo.setPasswordHash(passwordEncoder.encode("123456"));
             demo.setDisplayName("林夏");
             demo.setStatus("ACTIVE");
+            demo.setRole("ADMIN");
             demo.setCreatedAt(now);
             demo.setUpdatedAt(now);
             userMapper.insert(demo);

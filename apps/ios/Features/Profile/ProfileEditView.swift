@@ -141,7 +141,7 @@ public struct ProfileEditView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("头像")
                                         .font(AppFont.cardTitle)
-                                    Text(isUploadingAvatar ? "上传中…" : "点击头像更换")
+                                    Text(isUploadingAvatar ? "上传中…" : "更换头像")
                                         .font(AppFont.caption)
                                         .foregroundStyle(AppColor.textSecondary)
                                 }

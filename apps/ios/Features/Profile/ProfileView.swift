@@ -414,7 +414,7 @@ private struct PreferenceEditorSheet: View {
                                 Text(t).tag(t)
                             }
                         }
-                        Picker("最晚回酒店", selection: $dailyEndTime) {
+                        Picker("每日结束", selection: $dailyEndTime) {
                             ForEach(Self.endClockOptions, id: \.self) { t in
                                 Text(t).tag(t)
                             }
