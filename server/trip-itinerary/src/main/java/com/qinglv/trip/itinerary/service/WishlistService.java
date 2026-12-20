@@ -451,7 +451,28 @@ public class WishlistService {
                     .build());
         }
 
-        // 2. Grounded KB POIs in this city
+        // 2. Real-time Amap Around-Me Search for fresh long-tail dining & indoor venues (short-term cached only)
+        String amapTypes = "FOOD".equals(normMode) ? "050000" : "140100|140200|060101";
+        int amapRadius = "FOOD".equals(normMode) ? 2000 : 4000;
+        List<PlaceCandidate> liveAround = mapGateway.searchAround(refLat, refLng, amapTypes, null, amapRadius);
+        for (PlaceCandidate cand : liveAround) {
+            if (cand.getName() == null || cand.getName().isBlank()) continue;
+            if (cand.getLatitude() == 0.0 && cand.getLongitude() == 0.0) continue;
+            if (!seen.add(norm(cand.getName()))) continue;
+            double km = Math.round(PoiRoleClassifier.haversineKm(refLat, refLng, cand.getLatitude(), cand.getLongitude()) * 10.0) / 10.0;
+            results.add(NearbyRescueSpotVO.builder()
+                    .id("amap_" + Math.abs(cand.getName().hashCode()))
+                    .title(cand.getName())
+                    .category(normMode)
+                    .summary("FOOD".equals(normMode) ? "高德实时高人气餐饮" : "高德实时附近室内场馆")
+                    .latitude(cand.getLatitude())
+                    .longitude(cand.getLongitude())
+                    .distanceKm(km)
+                    .source("AMAP_LIVE")
+                    .build());
+        }
+
+        // 3. Grounded KB POIs in this city (thin curated skeleton fallback)
         List<KbCityGuideEntry> kbList = knowledgeBaseService.findEnabledByCity(stop.getCityCode(), cityName);
         for (KbCityGuideEntry e : kbList) {
             if (e.getLatitude() == null || e.getLongitude() == null || e.getTitle() == null) continue;

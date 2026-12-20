@@ -13,4 +13,12 @@ public interface MapGateway {
     List<PlaceCandidate> listPopularCities();
 
     List<PlaceCandidate> findEnRouteCandidates(String fromCity, String toCity, List<String> excludedCities);
+
+    /**
+     * Real-time around-me POI search (e.g., Amap /v5/place/around) for fresh long-tail dining/indoor venues.
+     * Short-term cached in memory only; never permanently scraped into local DB.
+     */
+    default List<PlaceCandidate> searchAround(double latitude, double longitude, String types, String keywords, int radiusMeters) {
+        return List.of();
+    }
 }

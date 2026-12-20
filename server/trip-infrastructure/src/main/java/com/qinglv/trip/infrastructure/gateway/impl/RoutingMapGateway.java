@@ -17,9 +17,12 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Primary MapGateway routing between Amap Web API (when MAP_PROVIDER=amap & AMAP_WEB_KEY is set)
@@ -38,6 +41,10 @@ public class RoutingMapGateway implements MapGateway {
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(6))
             .build();
+
+    private record AroundCacheEntry(List<PlaceCandidate> items, Instant expiresAt) {}
+    private final ConcurrentHashMap<String, AroundCacheEntry> aroundCache = new ConcurrentHashMap<>();
+    private static final Duration AROUND_CACHE_TTL = Duration.ofMinutes(10);
 
     public boolean isAmapLive() {
         return "amap".equalsIgnoreCase(props.getMapProvider())
@@ -104,6 +111,50 @@ public class RoutingMapGateway implements MapGateway {
     @Override
     public List<PlaceCandidate> findEnRouteCandidates(String fromCity, String toCity, List<String> excludedCities) {
         return mockMapGateway.findEnRouteCandidates(fromCity, toCity, excludedCities);
+    }
+
+    @Override
+    public List<PlaceCandidate> searchAround(double latitude, double longitude, String types, String keywords, int radiusMeters) {
+        if (!isAmapLive()) {
+            return List.of();
+        }
+        int safeRadius = Math.max(300, Math.min(10000, radiusMeters));
+        String cacheKey = String.format(Locale.ROOT, "%.3f,%.3f|%s|%s|%d",
+                latitude, longitude, types == null ? "" : types, keywords == null ? "" : keywords, safeRadius);
+        AroundCacheEntry cached = aroundCache.get(cacheKey);
+        if (cached != null && cached.expiresAt().isAfter(Instant.now())) {
+            return cached.items();
+        }
+        try {
+            String loc = String.format(Locale.ROOT, "%.6f,%.6f", longitude, latitude);
+            StringBuilder url = new StringBuilder("https://restapi.amap.com/v5/place/around?key=")
+                    .append(props.getAmapWebKey().trim())
+                    .append("&location=").append(loc)
+                    .append("&radius=").append(safeRadius)
+                    .append("&sortrule=weight&page_size=10");
+            if (types != null && !types.isBlank()) {
+                url.append("&types=").append(URLEncoder.encode(types.trim(), StandardCharsets.UTF_8));
+            }
+            if (keywords != null && !keywords.isBlank()) {
+                url.append("&keywords=").append(URLEncoder.encode(keywords.trim(), StandardCharsets.UTF_8));
+            }
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url.toString()))
+                    .timeout(Duration.ofSeconds(8))
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() == 200) {
+                List<PlaceCandidate> parsed = parseAmapPlaceTextResponse(resp.body());
+                if (aroundCache.size() > 500) {
+                    aroundCache.clear();
+                }
+                aroundCache.put(cacheKey, new AroundCacheEntry(parsed, Instant.now().plus(AROUND_CACHE_TTL)));
+                return parsed;
+            }
+        } catch (Exception ex) {
+            log.warn("Amap around search failed ({})", ex.getMessage());
+        }
+        return List.of();
     }
 
     public Optional<PlaceCandidate> reverseGeocode(double latitude, double longitude) {
