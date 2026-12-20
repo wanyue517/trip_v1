@@ -936,6 +936,84 @@ public final class APIClient {
         )
     }
 
+    // MARK: - V3.0 Wishlist & 3-Second Nearby Rescue
+
+    public func parseWishlistText(
+        rawText: String,
+        hintCity: String? = nil,
+        activeTripId: String? = nil
+    ) async throws -> WishlistParseResult {
+        var body: [String: Any] = ["rawText": rawText]
+        if let hintCity, !hintCity.isEmpty { body["hintCity"] = hintCity }
+        if let activeTripId, !activeTripId.isEmpty { body["activeTripId"] = activeTripId }
+        return try await request(path: "/api/v1/wishlist/parse-text", method: "POST", body: body)
+    }
+
+    public func batchSaveWishlist(
+        spots: [ParsedWishlistSpot],
+        sourcePlatform: String = "TEXT",
+        importTripId: String? = nil,
+        importNodeKey: String? = nil
+    ) async throws -> [WishlistItem] {
+        let spotDicts: [[String: Any]] = spots.map { s in
+            var d: [String: Any] = [
+                "title": s.title,
+                "cityName": s.cityName,
+                "category": s.category,
+                "latitude": s.latitude,
+                "longitude": s.longitude
+            ]
+            if let addr = s.address { d["address"] = addr }
+            if let note = s.note { d["note"] = note }
+            if let kbId = s.matchedKbPoiId { d["matchedKbPoiId"] = kbId }
+            return d
+        }
+        var body: [String: Any] = [
+            "spots": spotDicts,
+            "sourcePlatform": sourcePlatform
+        ]
+        if let importTripId, !importTripId.isEmpty { body["importTripId"] = importTripId }
+        if let importNodeKey, !importNodeKey.isEmpty { body["importNodeKey"] = importNodeKey }
+        return try await request(path: "/api/v1/wishlist/batch-save", method: "POST", body: body)
+    }
+
+    public func listWishlist(cityName: String? = nil) async throws -> [WishlistItem] {
+        var path = "/api/v1/wishlist"
+        if let cityName, !cityName.isEmpty,
+           let encoded = cityName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            path += "?cityName=\(encoded)"
+        }
+        return try await request(path: path, method: "GET")
+    }
+
+    public func deleteWishlistItem(id: String) async throws {
+        try await requestVoid(path: "/api/v1/wishlist/\(id)", method: "DELETE")
+    }
+
+    public func importWishlistToCity(tripId: String, nodeKey: String, wishlistIds: [String]) async throws -> CityGuide {
+        try await request(
+            path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/import-wishlist",
+            method: "POST",
+            body: ["wishlistIds": wishlistIds]
+        )
+    }
+
+    public func fetchNearbyRescue(
+        tripId: String,
+        nodeKey: String,
+        lat: Double?,
+        lng: Double?,
+        mode: String
+    ) async throws -> [NearbyRescueSpot] {
+        var qs = ["mode=\(mode)"]
+        if let lat { qs.append("lat=\(lat)") }
+        if let lng { qs.append("lng=\(lng)") }
+        return try await request(
+            path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/nearby-rescue?\(qs.joined(separator: "&"))",
+            method: "GET"
+        )
+    }
+
     public func setStartPoint(
         tripId: String,
         nodeKey: String,

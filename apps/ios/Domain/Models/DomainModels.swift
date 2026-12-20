@@ -938,6 +938,57 @@ public struct TripAlertItem: Codable, Hashable, Identifiable {
     public let canSwapDay: Bool?
 }
 
+public struct WishlistItem: Codable, Identifiable, Hashable {
+    public let id: String
+    public let cityName: String
+    public let title: String
+    public let category: String
+    public let address: String?
+    public let latitude: Double
+    public let longitude: Double
+    public let sourcePlatform: String?
+    public let sourceExcerpt: String?
+    public let status: String
+    public let createdAt: String?
+}
+
+public struct ParsedWishlistSpot: Codable, Identifiable, Hashable {
+    public var id: String { "\(cityName)_\(title)" }
+    public let title: String
+    public let cityName: String
+    public let category: String
+    public let address: String?
+    public let latitude: Double
+    public let longitude: Double
+    public let note: String?
+    public let matchedKbPoiId: Int64?
+    public let nearestZoneTitle: String?
+    public let nearestDayIndex: Int?
+    public let distanceKm: Double?
+    public let grounded: Bool
+}
+
+public struct WishlistParseResult: Codable {
+    public let detectedCity: String?
+    public let matchedTripId: String?
+    public let matchedNodeKey: String?
+    public let spots: [ParsedWishlistSpot]
+}
+
+public struct NearbyRescueSpot: Codable, Identifiable, Hashable {
+    public let id: String
+    public let title: String
+    public let category: String
+    public let summary: String?
+    public let openHoursStatus: String?
+    public let ticketInfo: String?
+    public let latitude: Double
+    public let longitude: Double
+    public let distanceKm: Double?
+    public let source: String
+    public let existingItemId: String?
+}
+
 public struct PlanItemConstraint: Codable, Hashable {
     public let reservationRequired: Bool?
     public let bookingLeadDays: Int?

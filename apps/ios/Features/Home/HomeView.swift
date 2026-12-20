@@ -5,6 +5,7 @@ import SwiftUI
 public struct HomeView: View {
     @Environment(AppState.self) private var appState
     @State private var showCityPicker = false
+    @State private var showWishlistImport = false
     @State private var banners: [HomeBannerItem] = []
     @State private var activeChannel: ChannelSheetTarget?
     @State private var activeDestination: DestinationSheetTarget?
@@ -74,6 +75,10 @@ public struct HomeView: View {
             )
             .environment(appState)
         }
+        .sheet(isPresented: $showWishlistImport) {
+            WishlistImportSheet(hintCity: nil, activeTripId: appState.trips.first(where: { $0.isOngoing })?.tripId)
+                .environment(appState)
+        }
         .sheet(item: $activeDestination) { target in
             DestinationDetailView(
                 cityName: target.cityName,
@@ -128,9 +133,23 @@ public struct HomeView: View {
             }
             .buttonStyle(.plain)
 
-            AppCircleIconButton(systemName: "bell", size: 38) {
-                appState.selectedTab = .trips
+            Button {
+                showWishlistImport = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("贴文案")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(AppColor.primaryGradient)
+                .clipShape(Capsule())
+                .shadow(color: AppColor.shadowPrimary, radius: 6, x: 0, y: 2)
             }
+            .buttonStyle(.plain)
         }
         .padding(.top, 4)
     }

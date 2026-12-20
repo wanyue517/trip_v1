@@ -60,6 +60,8 @@ public struct CityGuideView: View {
     @State private var conflictPrompt: ConflictPrompt?
 
     @State private var showStartPointSheet = false
+    @State private var showWishlistImport = false
+    @State private var showNearbyRescue = false
     @State private var showShareGuideSheet = false
     @State private var showMomentComposer = false
     @State private var momentsRefreshToken = 0
@@ -225,6 +227,33 @@ public struct CityGuideView: View {
                 },
                 secondaryButton: .cancel(Text("取消"))
             )
+        }
+        .sheet(isPresented: $showWishlistImport) {
+            WishlistImportSheet(
+                hintCity: viewModel.stop.primaryTitle,
+                activeTripId: viewModel.trip.tripId,
+                activeNodeKey: viewModel.stop.nodeKey,
+                onImported: {
+                    Task {
+                        await viewModel.reloadFromServer(appState: appState)
+                        await viewModel.refreshRoadSegments(preferTransit: preferTransit)
+                        fitCameraToCurrentDay()
+                    }
+                }
+            )
+            .environment(appState)
+        }
+        .sheet(isPresented: $showNearbyRescue) {
+            NearbyRescueSheet(
+                tripId: viewModel.trip.tripId,
+                nodeKey: viewModel.stop.nodeKey,
+                cityName: viewModel.stop.primaryTitle,
+                fallbackLat: viewModel.currentDay?.zoneCenterLat ?? viewModel.stop.latitude,
+                fallbackLng: viewModel.currentDay?.zoneCenterLng ?? viewModel.stop.longitude
+            )
+            .environment(appState)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showStartPointSheet) {
             StartPointPickerSheet(
@@ -453,6 +482,25 @@ public struct CityGuideView: View {
 
             Spacer()
 
+            // Compact 3-Second Nearby Rescue Capsule
+            Button {
+                showNearbyRescue = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "bolt.circle.fill")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("临场")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
+                .frame(height: 36)
+                .background(AppColor.primaryGradient)
+                .clipShape(Capsule())
+                .shadow(color: AppColor.shadowPrimary, radius: 6, x: 0, y: 2)
+            }
+            .buttonStyle(.plain)
+
             // Compact Optional Start Point Capsule
             Button {
                 showStartPointSheet = true
@@ -566,6 +614,24 @@ public struct CityGuideView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                Button {
+                    showWishlistImport = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("贴文案")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(AppColor.primary)
+                    .padding(.horizontal, 11)
+                    .frame(height: 30)
+                    .background(Color.white.opacity(0.92))
+                    .clipShape(Capsule())
+                    .shadow(color: .black.opacity(0.08), radius: 4, x: 0, y: 2)
+                }
+                .buttonStyle(.plain)
             }
         }
     }

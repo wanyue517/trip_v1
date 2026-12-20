@@ -4,6 +4,7 @@ public struct ProfileView: View {
     @Environment(AppState.self) private var appState
     @State private var showPreferenceSheet = false
     @State private var showEditProfile = false
+    @State private var showWishlist = false
     @State private var showLogoutConfirm = false
     @State private var showServerConfig = false
     @State private var versionTapCount = 0
@@ -58,6 +59,12 @@ public struct ProfileView: View {
         .sheet(isPresented: $showEditProfile) {
             ProfileEditView()
                 .environment(appState)
+        }
+        .sheet(isPresented: $showWishlist) {
+            NavigationStack {
+                CityWishlistView()
+                    .environment(appState)
+            }
         }
         .sheet(isPresented: $showServerConfig) {
             ServerConfigSheet()
@@ -248,6 +255,10 @@ public struct ProfileView: View {
     private var menuCard: some View {
         AppCard(padding: 0, style: .standard) {
             VStack(spacing: 0) {
+                menuRow(icon: "bookmark.fill", title: "城市心愿夹", trailing: nil) {
+                    showWishlist = true
+                }
+                Divider().padding(.leading, 48)
                 menuRow(icon: "suitcase.rolling", title: "我的行程", trailing: "\(appState.trips.count) 条") {
                     appState.selectedTab = .trips
                 }
