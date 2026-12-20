@@ -379,21 +379,22 @@ public class CityItineraryScheduler {
             }
         }
 
-        // Respect Full-Day Anchor budget: at most 1 FULL_DAY_ANCHOR per active day (and max 1 on 2-day trips)
-        int maxFullDayAnchors = activeDayIndices.size() <= 1 ? 1 : (activeDayIndices.size() == 2 ? 1 : Math.min(2, activeDayIndices.size() - 1));
+        // Respect Full-Day Anchor budget:
+        // On short trips (<= 2 days), prioritize dense urban core POIs over 50km+ remote day-trips unless explicitly highlighted.
+        int maxFullDayAnchors = activeDayIndices.size() <= 2 ? 0 : Math.min(2, activeDayIndices.size() - 1);
         int fullDaySelected = 0;
         int totalCoreNeeded = Arrays.stream(coreCapacity).sum();
         List<CandidateNode> selectedCores = new ArrayList<>();
         List<CandidateNode> reserveCores = new ArrayList<>();
         for (CandidateNode c : corePool) {
-            boolean isFullDay = c.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR;
-            if (isFullDay && fullDaySelected >= maxFullDayAnchors && !c.highlighted) {
+            boolean isRemoteFullDay = c.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR && c.distFromAnchorKm >= 50.0;
+            if (isRemoteFullDay && fullDaySelected >= maxFullDayAnchors && !c.highlighted) {
                 reserveCores.add(c);
                 continue;
             }
             if (selectedCores.size() < totalCoreNeeded) {
                 selectedCores.add(c);
-                if (isFullDay) fullDaySelected++;
+                if (isRemoteFullDay) fullDaySelected++;
             } else {
                 reserveCores.add(c);
             }
@@ -888,20 +889,20 @@ public class CityItineraryScheduler {
             List<CandidateNode> nodes = dayNodes.get(d);
             if (nodes.stream().anyMatch(n -> n.gravity == PoiRoleClassifier.GravityTier.FULL_DAY_ANCHOR)) continue;
 
-            int daytimeDeadline = dw.hasEndHub() ? dw.latestEndMin() : Math.min(dw.latestEndMin(), 18 * 60 + 30);
+            int daytimeDeadline = dw.hasEndHub() ? dw.latestEndMin() : Math.min(dw.latestEndMin(), 19 * 60);
             int availableDaytime = daytimeDeadline - dw.startMin();
 
-            // Allow up to 2 backfill passes when a day has 0 daytime cores or huge unused afternoon gap (>= 150m)
-            for (int pass = 0; pass < 2; pass++) {
+            // Pack up to 3 backfill passes so the fixed 12-hour day is generously filled whenever >= 75m remains
+            for (int pass = 0; pass < 3; pass++) {
                 long coreCount = nodes.stream().filter(n -> n.role == PoiRole.CORE).count();
-                int maxCoreWithPack = dw.spotQuota() + (dw.spotQuota() >= 3 ? 1 : 0);
+                int maxCoreWithPack = dw.spotQuota() + 2;
                 if (coreCount >= maxCoreWithPack) break;
 
                 List<CandidateNode> daytimeOnly = nodes.stream()
                         .filter(n -> n.role != PoiRole.EVENING_NIGHT && n.role != PoiRole.FOOD_DINNER)
                         .toList();
                 int usedDaytime = estimateClusterMinutes(daytimeOnly, anchorLat, anchorLng);
-                if (availableDaytime - usedDaytime < 135) break;
+                if (availableDaytime - usedDaytime < 75) break;
 
                 CandidateNode bestFill = null;
                 double bestFillScore = Double.NEGATIVE_INFINITY;

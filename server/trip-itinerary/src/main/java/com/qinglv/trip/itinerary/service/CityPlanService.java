@@ -617,10 +617,10 @@ public class CityPlanService {
         }
 
         CityGuideVO vo = hydrateGuide(tripId, ver.getId(), stop);
-        int budgetWindowMin = Math.max(240, endMin - startMin);
+        int budgetWindowMin = 12 * 60; // Fixed 12-hour daily planning capacity
         if (totalActiveMin > budgetWindowMin + 45) {
             double totalHours = Math.round(totalActiveMin / 6.0) / 10.0;
-            vo.setOverloadWarning(String.format("当日游玩与通行预计约 %.1f 小时，略超您的作息时段", totalHours));
+            vo.setOverloadWarning(String.format("当日游玩与通行预计约 %.1f 小时，略超 12 小时参考容量", totalHours));
         }
         return vo;
     }

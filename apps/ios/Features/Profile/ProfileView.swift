@@ -240,7 +240,6 @@ public struct ProfileView: View {
                     AppTag(transportLabel(prefs.transportPref), icon: "tram.fill", tone: .primary)
                     AppTag(paceLabel(prefs.pacePref), icon: "figure.walk", tone: .secondary)
                     AppTag(budgetLabel(prefs.budgetPref), icon: "yensign.circle", tone: .warning)
-                    AppTag(scheduleLabel(prefs), icon: "clock", tone: .neutral)
                 }
             }
         }
@@ -332,18 +331,6 @@ public struct ProfileView: View {
         default: return "性价比优先"
         }
     }
-
-    private func scheduleLabel(_ prefs: UserPreference) -> String {
-        let start = prefs.dailyStartTime ?? "09:00"
-        let end = prefs.dailyEndTime ?? "21:30"
-        switch prefs.schedulePreset {
-        case "EARLY_BIRD", "EARLY": return "早起 \(start)-\(end)"
-        case "LATE_OWL", "LATE": return "晚起 \(start)-\(end)"
-        case "RELAXED_DAY": return "早归 \(start)-\(end)"
-        case "CUSTOM": return "作息 \(start)-\(end)"
-        default: return "作息 \(start)-\(end)"
-        }
-    }
 }
 
 private struct PreferenceEditorSheet: View {
@@ -353,75 +340,12 @@ private struct PreferenceEditorSheet: View {
     @State private var transportPref: String = "RAIL_FIRST"
     @State private var pacePref: String = "MODERATE"
     @State private var budgetPref: String = "MODERATE"
-    @State private var schedulePreset: String = "STANDARD"
-    @State private var dailyStartTime: String = "09:00"
-    @State private var dailyEndTime: String = "21:30"
     @State private var isSaving = false
     @State private var errorMsg: String?
-
-    private static let startClockOptions = [
-        "07:00", "07:30", "08:00", "08:30", "09:00", "09:30",
-        "10:00", "10:30", "11:00", "11:30", "12:00"
-    ]
-    private static let endClockOptions = [
-        "18:00", "18:30", "19:00", "19:30", "20:00", "20:30",
-        "21:00", "21:30", "22:00", "22:30", "23:00", "23:30"
-    ]
-
-    private let schedulePresets: [(code: String, title: String, range: String, start: String, end: String)] = [
-        ("EARLY_BIRD", "早起打卡", "08:00 - 21:00", "08:00", "21:00"),
-        ("STANDARD", "常规均衡", "09:00 - 21:30", "09:00", "21:30"),
-        ("RELAXED_DAY", "轻松早归", "09:30 - 20:00", "09:30", "20:00"),
-        ("LATE_OWL", "睡懒觉夜游", "10:30 - 22:30", "10:30", "22:30"),
-        ("CUSTOM", "自定义时段", "自由选择", "09:00", "21:30")
-    ]
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("作息习惯") {
-                    ForEach(schedulePresets, id: \.code) { preset in
-                        Button {
-                            schedulePreset = preset.code
-                            if preset.code != "CUSTOM" {
-                                dailyStartTime = preset.start
-                                dailyEndTime = preset.end
-                            }
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(preset.title)
-                                        .font(AppFont.bodyMd)
-                                        .foregroundStyle(AppColor.textPrimary)
-                                    Text(preset.code == "CUSTOM" ? "\(dailyStartTime) - \(dailyEndTime)" : preset.range)
-                                        .font(AppFont.caption)
-                                        .foregroundStyle(AppColor.textSecondary)
-                                }
-                                Spacer()
-                                if schedulePreset == preset.code {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(AppColor.primary)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if schedulePreset == "CUSTOM" {
-                        Picker("每日出发", selection: $dailyStartTime) {
-                            ForEach(Self.startClockOptions, id: \.self) { t in
-                                Text(t).tag(t)
-                            }
-                        }
-                        Picker("每日结束", selection: $dailyEndTime) {
-                            ForEach(Self.endClockOptions, id: \.self) { t in
-                                Text(t).tag(t)
-                            }
-                        }
-                    }
-                }
-
                 Section("交通方式偏好") {
                     Picker("交通偏好", selection: $transportPref) {
                         Text("高铁优先").tag("RAIL_FIRST")
@@ -473,9 +397,6 @@ private struct PreferenceEditorSheet: View {
                 transportPref = p.transportPref ?? "RAIL_FIRST"
                 pacePref = p.pacePref ?? "MODERATE"
                 budgetPref = p.budgetPref ?? "MODERATE"
-                schedulePreset = p.schedulePreset ?? "STANDARD"
-                dailyStartTime = p.dailyStartTime ?? "09:00"
-                dailyEndTime = p.dailyEndTime ?? "21:30"
             }
         }
     }
@@ -488,10 +409,7 @@ private struct PreferenceEditorSheet: View {
             try await appState.updateUserPreferences(
                 budgetPref: budgetPref,
                 transportPref: transportPref,
-                pacePref: pacePref,
-                schedulePreset: schedulePreset,
-                dailyStartTime: dailyStartTime,
-                dailyEndTime: dailyEndTime
+                pacePref: pacePref
             )
             dismiss()
         } catch {
