@@ -54,6 +54,8 @@ public class KbCityGuideEntry {
     private String amapPoiId;
     private BigDecimal externalRating;
     private Instant lastVerifiedAt;
+    private Integer wishlistHitCount;
+    private Instant semanticEnrichedAt;
     private Boolean recommended;
     private Integer sortOrder;
     private String source;

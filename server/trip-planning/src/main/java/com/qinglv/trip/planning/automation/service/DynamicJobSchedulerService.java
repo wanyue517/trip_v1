@@ -166,6 +166,20 @@ public class DynamicJobSchedulerService {
                     merged = audit.merged();
                     summary = audit.message();
                 }
+                case "JOB_TOP_CITY_SEMANTIC_ENRICH" -> {
+                    var audit = amapPoiAuditService.runTopCitiesAmapAndSemanticPipeline(50, 5, 12);
+                    fetched = audit.fetched();
+                    created = audit.created();
+                    merged = audit.merged();
+                    summary = audit.message();
+                }
+                case "JOB_WISHLIST_POPULARITY_SYNC" -> {
+                    var audit = amapPoiAuditService.syncWishlistPopularityAndProposals();
+                    fetched = audit.fetched();
+                    created = audit.created();
+                    merged = audit.merged();
+                    summary = audit.message();
+                }
                 case "JOB_AMAP_DINING_COST_SAMPLING" -> {
                     var audit = amapPoiAuditService.sampleCityDiningCosts(20);
                     fetched = audit.fetched();

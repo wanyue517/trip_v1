@@ -121,6 +121,10 @@ public class PoiContextScoringEngine {
         if (Boolean.TRUE.equals(poi.getRecommended())) {
             total += 8.0;
         }
+        // UGC Wishlist popularity signal flywheel (bounded log boost, max +12.0)
+        if (poi.getWishlistHitCount() != null && poi.getWishlistHitCount() > 0) {
+            total += Math.min(12.0, Math.log1p(poi.getWishlistHitCount()) * 4.0);
+        }
 
         // Best time slot affinity when scoring inside Slot-Level pass
         if (context.timeSlot() != null && poi.getBestTimeSlot() != null

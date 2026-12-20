@@ -315,8 +315,23 @@ public class AdminPoiService {
         entry.setLatitude(req.getLatitude());
         entry.setLongitude(req.getLongitude());
         entry.setClosedRulesJson(req.getClosedRules() != null ? jsonCodec.toJson(req.getClosedRules()) : null);
-        entry.setLockedFieldsJson(req.getLockedFields() != null && !req.getLockedFields().isEmpty()
-                ? jsonCodec.toJson(req.getLockedFields()) : null);
+        if (req.getLockedFields() != null) {
+            entry.setLockedFieldsJson(!req.getLockedFields().isEmpty() ? jsonCodec.toJson(req.getLockedFields()) : null);
+        } else {
+            // Auto-lock semantic fields edited manually by admin so AI enrichment never overwrites human-verified data
+            java.util.Set<String> mergedLocks = new java.util.LinkedHashSet<>();
+            if (entry.getLockedFieldsJson() != null && !entry.getLockedFieldsJson().isBlank()) {
+                try {
+                    mergedLocks.addAll(jsonCodec.fromJson(entry.getLockedFieldsJson(), new TypeReference<List<String>>() {}));
+                } catch (Exception ignored) {}
+            }
+            if (req.getDurationMin() != null) mergedLocks.add("durationMin");
+            if (req.getBestTimeSlot() != null && !req.getBestTimeSlot().isBlank()) mergedLocks.add("bestTimeSlot");
+            if (req.getSummary() != null && !req.getSummary().isBlank()) mergedLocks.add("summary");
+            if (!mergedLocks.isEmpty()) {
+                entry.setLockedFieldsJson(jsonCodec.toJson(new ArrayList<>(mergedLocks)));
+            }
+        }
         entry.setRecommended(Boolean.TRUE.equals(req.getRecommended()));
         entry.setSortOrder(req.getSortOrder() != null ? req.getSortOrder() : 10);
         entry.setEnabled(req.getEnabled() == null || req.getEnabled());

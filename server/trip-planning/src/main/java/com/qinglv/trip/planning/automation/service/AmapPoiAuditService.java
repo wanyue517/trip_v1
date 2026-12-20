@@ -54,11 +54,13 @@ public class AmapPoiAuditService {
     private final InfrastructureProperties infraProps;
     private final CityMasterService cityMasterService;
     private final ChangeProposalReviewService reviewService;
+    private final PoiSemanticEnrichmentService semanticEnrichmentService;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<MediaArchiveGateway> mediaArchiveProvider;
 
     private final AtomicInteger cityRotationCursor = new AtomicInteger(0);
+    private final AtomicInteger topCityRotationCursor = new AtomicInteger(0);
     private final AtomicInteger diningRotationCursor = new AtomicInteger(0);
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -469,6 +471,317 @@ public class AmapPoiAuditService {
         String msg = String.format("高德抽样 %d 城（%d 家餐厅），已校准 %d 城每日餐饮基线%s",
                 batch, fetchedRestaurants, calibratedCities, preview);
         return new AuditSummary(fetchedRestaurants, 0, 0, calibratedCities, msg);
+    }
+
+    // ==================== Channel 5: Top-50 Hot Cities Amap Scan + LLM Semantic Enrichment (4 Guardrails) ====================
+
+    /**
+     * Narrow-and-Deep Pipeline for Top-N hot tourist cities:
+     * Part A: Rotates through Top-N cities (ordered by popular_score DESC), runs multi-category Amap scan,
+     *         enriches each new candidate via PoiSemanticEnrichmentService (with 4 guardrails), and submits CREATE Diffs.
+     * Part B: Finds existing Top-N city POIs not yet semantically enriched (semantic_enriched_at IS NULL),
+     *         enriches them respecting Amap open_time_range & locked_fields_json, and submits UPDATE Diffs.
+     */
+    public AuditSummary runTopCitiesAmapAndSemanticPipeline(int topCityLimit, int cityBatchSize, int existingEnrichLimit) {
+        int limitTop = Math.max(10, Math.min(topCityLimit, 80));
+        List<Map<String, Object>> topCityRows = jdbcTemplate.queryForList("""
+                SELECT id, city_name, city_code, province
+                FROM kb_city_profile
+                WHERE enabled = 1
+                ORDER BY COALESCE(popular_score, 0) DESC, id ASC
+                LIMIT ?
+                """, limitTop);
+        if (topCityRows.isEmpty()) {
+            return new AuditSummary(0, 0, 0, 0, "城市主表为空，跳过热门城市语义补全");
+        }
+
+        int fetched = 0;
+        int created = 0;
+        int merged = 0;
+        int semanticEnriched = 0;
+        List<String> scannedCities = new ArrayList<>();
+
+        // Part A: Amap discovery + LLM semantic enrichment on rotated batch of Top-50 cities
+        if (isAmapConfigured() && cityBatchSize > 0) {
+            int batch = Math.max(1, Math.min(cityBatchSize, Math.min(10, topCityRows.size())));
+            int startIdx = Math.floorMod(topCityRotationCursor.getAndAdd(batch), topCityRows.size());
+            for (int i = 0; i < batch; i++) {
+                Map<String, Object> cRow = topCityRows.get((startIdx + i) % topCityRows.size());
+                Long cityId = ((Number) cRow.get("id")).longValue();
+                String cityName = str(cRow.get("city_name"));
+                String cityCode = str(cRow.get("city_code"));
+                String province = str(cRow.get("province"));
+                scannedCities.add(cityName);
+
+                Optional<KbCityProfile> cityOpt = cityMasterService.findByName(cityName);
+                if (cityOpt.isEmpty()) continue;
+                KbCityProfile city = cityOpt.get();
+
+                List<Map<String, Object>> localPois = jdbcTemplate.queryForList("""
+                        SELECT id, title, anchor_name, amap_poi_id, latitude, longitude
+                        FROM kb_city_guide_entry
+                        WHERE city_id = ? AND enabled = 1
+                        """, cityId);
+
+                List<AmapPoiRecord> remote = queryAmapCityTopScenics(cityName, 12);
+                fetched += remote.size();
+                int cityNewProposals = 0;
+                for (AmapPoiRecord r : remote) {
+                    if (cityNewProposals >= 3) break;
+                    if (r.name() == null || r.name().length() < 2) continue;
+                    if (r.rating() != null && r.rating() < 4.5) continue;
+                    if (alreadyExistsLocally(r, localPois, cityName, province)) continue;
+
+                    Map<String, Object> after = buildCreatePayload(city, r);
+                    var enrichRes = semanticEnrichmentService.enrich(new PoiSemanticEnrichmentService.PoiContextInput(
+                            cityName, r.name(), r.type(), r.address(), r.openTimeRange(), r.rating(), null, java.util.Set.of()
+                    ));
+                    if (enrichRes.enriched()) {
+                        after.putAll(enrichRes.fields());
+                        semanticEnriched++;
+                    }
+                    after.putIfAbsent("recommendTier", "AUTO_PLAN");
+                    after.putIfAbsent("baseScore", r.rating() != null && r.rating() >= 4.7 ? 88 : 82);
+
+                    String guardrailSummary = enrichRes.guardrailNotes().isEmpty()
+                            ? "4道护栏校验通过"
+                            : String.join("；", enrichRes.guardrailNotes());
+                    int proposalConfidence = enrichRes.enriched() ? Math.max(78, enrichRes.confidence()) : 82;
+
+                    var outcome = reviewService.submitOrMergeProposal(
+                            "TOP50_AMAP_SEMANTIC:" + cityId + ":" + r.id(),
+                            "P1_HIGH",
+                            "POI",
+                            "CREATE",
+                            null,
+                            cityName,
+                            r.name(),
+                            String.format("Top%d热门城高德发现 + AI语义补全（评分 %s · %s）",
+                                    limitTop, r.rating() != null ? r.rating() : "高分",
+                                    after.getOrDefault("daytimeViability", "ALL_DAY")),
+                            Map.of(),
+                            after,
+                            Map.of("sourceName", "Top50城高德扫描 + AI语义护栏",
+                                    "sourceUrl", "https://uri.amap.com/marker?position=" + r.lng() + "," + r.lat() + "&name=" + encode(r.name()),
+                                    "snippet", String.format("ID=%s | 营业=%s | 护栏=%s", r.id(), nonBlank(r.openTimeRange(), "-"), guardrailSummary),
+                                    "capturedAt", Instant.now().toString()),
+                            proposalConfidence
+                    );
+                    if (outcome.createdNew()) created++; else merged++;
+                    cityNewProposals++;
+
+                    Map<String, Object> memRow = new LinkedHashMap<>();
+                    memRow.put("title", r.name());
+                    memRow.put("amap_poi_id", r.id());
+                    memRow.put("latitude", r.lat());
+                    memRow.put("longitude", r.lng());
+                    localPois.add(memRow);
+                }
+            }
+        }
+
+        // Part B: Existing Top-50 city POIs lacking semantic enrichment
+        if (existingEnrichLimit > 0 && semanticEnrichmentService.isLlmAvailable()) {
+            List<Long> topCityIds = topCityRows.stream()
+                    .map(r -> ((Number) r.get("id")).longValue())
+                    .toList();
+            String inClause = topCityIds.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+            int enrichBatch = Math.max(1, Math.min(existingEnrichLimit, 25));
+            List<Map<String, Object>> targets = jdbcTemplate.queryForList(
+                    "SELECT id, city_name, title, poi_type, best_time_slot, daytime_viability, duration_min, " +
+                    "       address, open_time_range, external_rating, summary, closed_weekdays, reservation_required, " +
+                    "       booking_lead_days, pitfall_warning, locked_fields_json " +
+                    "FROM kb_city_guide_entry " +
+                    "WHERE enabled = 1 AND semantic_enriched_at IS NULL AND city_id IN (" + inClause + ") " +
+                    "ORDER BY COALESCE(wishlist_hit_count, 0) DESC, base_score DESC LIMIT ?",
+                    enrichBatch);
+
+            for (Map<String, Object> row : targets) {
+                Long poiId = ((Number) row.get("id")).longValue();
+                String cityName = str(row.get("city_name"));
+                String title = str(row.get("title"));
+                java.util.Set<String> locked = semanticEnrichmentService.parseLockedFields(str(row.get("locked_fields_json")));
+                Double rating = row.get("external_rating") instanceof Number n ? n.doubleValue() : null;
+
+                var enrichRes = semanticEnrichmentService.enrich(new PoiSemanticEnrichmentService.PoiContextInput(
+                        cityName, title, str(row.get("poi_type")), str(row.get("address")),
+                        str(row.get("open_time_range")), rating, str(row.get("summary")), locked
+                ));
+                jdbcTemplate.update("UPDATE kb_city_guide_entry SET semantic_enriched_at = CURRENT_TIMESTAMP WHERE id = ?", poiId);
+
+                if (!enrichRes.enriched()) continue;
+
+                // Keep only genuinely changed/new semantic fields for a crisp Diff
+                Map<String, Object> before = new LinkedHashMap<>();
+                Map<String, Object> after = new LinkedHashMap<>();
+                diffIfChanged(before, after, "daytimeViability", row.get("daytime_viability"), enrichRes.fields().get("daytimeViability"));
+                diffIfChanged(before, after, "bestTimeSlot", row.get("best_time_slot"), enrichRes.fields().get("bestTimeSlot"));
+                diffIfChanged(before, after, "durationMin", row.get("duration_min"), enrichRes.fields().get("durationMin"));
+                diffIfChanged(before, after, "closedWeekdays", row.get("closed_weekdays"), enrichRes.fields().get("closedWeekdays"));
+                diffIfChanged(before, after, "reservationRequired",
+                        row.get("reservation_required") instanceof Number n ? n.intValue() == 1 : row.get("reservation_required"),
+                        enrichRes.fields().get("reservationRequired"));
+                diffIfChanged(before, after, "bookingLeadDays", row.get("booking_lead_days"), enrichRes.fields().get("bookingLeadDays"));
+                diffIfChanged(before, after, "pitfallWarning", row.get("pitfall_warning"), enrichRes.fields().get("pitfallWarning"));
+
+                if (after.isEmpty()) continue;
+                semanticEnriched++;
+
+                String guardrailSummary = enrichRes.guardrailNotes().isEmpty()
+                        ? "4道护栏校验通过"
+                        : String.join("；", enrichRes.guardrailNotes());
+
+                var outcome = reviewService.submitOrMergeProposal(
+                        "SEMANTIC_ENRICH:" + poiId + ":" + LocalDate.now().getYear() + "-" + LocalDate.now().getMonthValue(),
+                        "P2_NORMAL",
+                        "POI",
+                        "UPDATE",
+                        poiId,
+                        cityName,
+                        title + " · AI语义字段补全",
+                        "AI离线语义补全 " + String.join("/", after.keySet()) + "（置信度 " + enrichRes.confidence() + "）",
+                        before,
+                        after,
+                        Map.of("sourceName", "Top50存量景点 AI语义补全（4道护栏）",
+                                "snippet", "高德营业时间=" + nonBlank(str(row.get("open_time_range")), "未知") + " | " + guardrailSummary,
+                                "capturedAt", Instant.now().toString()),
+                        enrichRes.confidence()
+                );
+                if (outcome.createdNew()) created++; else merged++;
+            }
+        }
+
+        String cityPreview = scannedCities.isEmpty() ? "存量补全" : String.join("、", scannedCities);
+        String msg = String.format("Top%d热门城流水线（%s）：高德扫描 %d 条，AI语义护栏处理 %d 条，新增待审 %d 条，合并 %d 条",
+                limitTop, cityPreview, fetched, semanticEnriched, created, merged);
+        return new AuditSummary(fetched, created, merged, semanticEnriched, msg);
+    }
+
+    // ==================== Channel 6: Wishlist UGC Popularity Signal Sync & Auto-Proposal ====================
+
+    /**
+     * Modern UGC flywheel powered by user Wishlist (Xiaohongshu/Douyin pasted notes):
+     * 1. Syncs exact wishlist_hit_count onto matched kb_city_guide_entry rows (boosts POI scoring).
+     * 2. Aggregates high-frequency unmatched wishlist spots and submits P1_HIGH CREATE proposals
+     *    enriched with LLM semantics so admins can 1-click promote trending spots into the curated KB.
+     */
+    public AuditSummary syncWishlistPopularityAndProposals() {
+        // 1. Sync hit counts for matched KB POIs
+        int syncedMatched = jdbcTemplate.update("""
+                UPDATE kb_city_guide_entry g
+                LEFT JOIN (
+                    SELECT matched_kb_poi_id, COUNT(*) AS cnt
+                    FROM user_wishlist_item
+                    WHERE matched_kb_poi_id IS NOT NULL
+                    GROUP BY matched_kb_poi_id
+                ) agg ON agg.matched_kb_poi_id = g.id
+                SET g.wishlist_hit_count = COALESCE(agg.cnt, 0)
+                WHERE g.wishlist_hit_count <> COALESCE(agg.cnt, 0)
+                """);
+
+        // 2. Find trending unmatched wishlist spots (either >= 2 saves anywhere, or >= 1 save in Top-50 cities)
+        List<Map<String, Object>> candidates = jdbcTemplate.queryForList("""
+                SELECT w.city_id, w.city_name, w.title,
+                       MAX(w.category) AS category,
+                       MAX(w.address) AS address,
+                       AVG(w.latitude) AS lat,
+                       AVG(w.longitude) AS lng,
+                       MAX(w.source_excerpt) AS excerpt,
+                       COUNT(*) AS hit_cnt,
+                       COALESCE(MAX(c.popular_score), 0) AS city_pop
+                FROM user_wishlist_item w
+                LEFT JOIN kb_city_profile c ON c.id = w.city_id OR c.city_name = w.city_name
+                WHERE w.matched_kb_poi_id IS NULL
+                  AND w.latitude IS NOT NULL AND w.longitude IS NOT NULL
+                GROUP BY w.city_id, w.city_name, w.title
+                HAVING COUNT(*) >= 2 OR COALESCE(MAX(c.popular_score), 0) >= 80
+                ORDER BY COUNT(*) DESC, COALESCE(MAX(c.popular_score), 0) DESC
+                LIMIT 10
+                """);
+
+        int created = 0;
+        int merged = 0;
+        for (Map<String, Object> cand : candidates) {
+            String cityName = str(cand.get("city_name"));
+            String title = str(cand.get("title"));
+            if (cityName.isBlank() || title.length() < 2) continue;
+            Optional<KbCityProfile> cityOpt = cityMasterService.findByName(cityName);
+            if (cityOpt.isEmpty()) continue;
+            KbCityProfile city = cityOpt.get();
+
+            double lat = ((Number) cand.get("lat")).doubleValue();
+            double lng = ((Number) cand.get("lng")).doubleValue();
+            int hitCnt = ((Number) cand.get("hit_cnt")).intValue();
+
+            List<Map<String, Object>> localPois = jdbcTemplate.queryForList("""
+                    SELECT id, title, anchor_name, amap_poi_id, latitude, longitude
+                    FROM kb_city_guide_entry
+                    WHERE city_id = ? AND enabled = 1
+                    """, city.getId());
+            AmapPoiRecord probe = new AmapPoiRecord("", title, "", cityName, str(cand.get("address")), "", lat, lng, null, "", "", "");
+            if (alreadyExistsLocally(probe, localPois, cityName, city.getProvince())) {
+                continue;
+            }
+
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("cityId", city.getId());
+            after.put("cityCode", city.getCityCode() != null ? city.getCityCode() : String.valueOf(city.getId()));
+            after.put("cityName", city.getCityName());
+            after.put("title", title);
+            String rawCat = str(cand.get("category"));
+            boolean isFood = "FOOD".equalsIgnoreCase(rawCat) || "CAFE".equalsIgnoreCase(rawCat);
+            after.put("category", isFood ? "FOOD" : "SPOT");
+            after.put("poiType", isFood ? "FOOD_LANDMARK" : "SCENIC");
+            after.put("address", truncate(str(cand.get("address")), 250));
+            after.put("latitude", lat);
+            after.put("longitude", lng);
+            after.put("baseScore", Math.min(92, 80 + hitCnt * 2));
+            after.put("recommendTier", "AUTO_PLAN");
+            after.put("wishlistHitCount", hitCnt);
+            after.put("source", "WISHLIST_UGC");
+            if (!str(cand.get("excerpt")).isBlank()) {
+                after.put("summary", truncate(str(cand.get("excerpt")), 60));
+            }
+
+            var enrichRes = semanticEnrichmentService.enrich(new PoiSemanticEnrichmentService.PoiContextInput(
+                    cityName, title, isFood ? "美食" : "景点", str(cand.get("address")), null, null, str(cand.get("excerpt")), java.util.Set.of()
+            ));
+            if (enrichRes.enriched()) {
+                after.putAll(enrichRes.fields());
+            }
+
+            var outcome = reviewService.submitOrMergeProposal(
+                    "WISHLIST_UGC:" + city.getId() + ":" + normalizeName(title),
+                    "P1_HIGH",
+                    "POI",
+                    "CREATE",
+                    null,
+                    cityName,
+                    title,
+                    String.format("用户心愿池高频导入（累计 %d 次），建议审核入库", hitCnt),
+                    Map.of(),
+                    after,
+                    Map.of("sourceName", "用户心愿池 UGC 热度反哺",
+                            "snippet", "累计导入=" + hitCnt + "次 | 摘录=" + nonBlank(str(cand.get("excerpt")), "-"),
+                            "capturedAt", Instant.now().toString()),
+                    Math.min(95, 82 + hitCnt * 3)
+            );
+            if (outcome.createdNew()) created++; else merged++;
+        }
+
+        String msg = String.format("心愿池热度反哺完成：同步 %d 个已入库景点权重，扫描 %d 个高频未入库地点（新增待审 %d 条，合并 %d 条）",
+                syncedMatched, candidates.size(), created, merged);
+        return new AuditSummary(candidates.size(), created, merged, syncedMatched, msg);
+    }
+
+    private void diffIfChanged(Map<String, Object> before, Map<String, Object> after,
+                               String key, Object oldVal, Object newVal) {
+        if (newVal == null) return;
+        String oldStr = oldVal == null ? "" : String.valueOf(oldVal).trim();
+        String newStr = String.valueOf(newVal).trim();
+        if (newStr.isEmpty() || newStr.equalsIgnoreCase(oldStr)) return;
+        before.put(key, oldVal != null ? oldVal : "");
+        after.put(key, newVal);
     }
 
     // ==================== Amap HTTP Helpers ====================

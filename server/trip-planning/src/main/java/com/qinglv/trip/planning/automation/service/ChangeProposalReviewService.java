@@ -340,77 +340,145 @@ public class ChangeProposalReviewService {
 
     private void applyPoiFieldUpdate(Long poiId, Map<String, Object> fields) {
         if (poiId == null || fields == null || fields.isEmpty()) return;
-        if (fields.containsKey("bookingLeadDays")) {
+
+        // Guardrail 3: Honor admin-locked fields (locked_fields_json) so AI/automation never overwrites verified edits
+        java.util.Set<String> locked = loadLockedFields(poiId);
+
+        if (fields.containsKey("bookingLeadDays") && !locked.contains("bookingLeadDays") && fields.get("bookingLeadDays") instanceof Number n) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET booking_lead_days = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                    ((Number) fields.get("bookingLeadDays")).intValue(), poiId);
+                    n.intValue(), poiId);
         }
-        if (fields.containsKey("bookingDifficulty")) {
+        if (fields.containsKey("bookingDifficulty") && !locked.contains("bookingDifficulty")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET booking_difficulty = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("bookingDifficulty")), poiId);
         }
-        if (fields.containsKey("bookingChannel")) {
+        if (fields.containsKey("bookingChannel") && !locked.contains("bookingChannel")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET booking_channel = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("bookingChannel")), poiId);
         }
-        if (fields.containsKey("status")) {
+        if (fields.containsKey("reservationRequired") && !locked.contains("reservationRequired") && fields.get("reservationRequired") instanceof Boolean b) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET reservation_required = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    b ? 1 : 0, poiId);
+        }
+        if (fields.containsKey("closedWeekdays") && !locked.contains("closedWeekdays")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET closed_weekdays = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("closedWeekdays")), poiId);
+        }
+        if (fields.containsKey("pitfallWarning") && !locked.contains("pitfallWarning")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET pitfall_warning = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("pitfallWarning")), poiId);
+        }
+        if (fields.containsKey("daytimeViability") && !locked.contains("daytimeViability")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET daytime_viability = ?, semantic_enriched_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("daytimeViability")), poiId);
+        }
+        if (fields.containsKey("bestTimeSlot") && !locked.contains("bestTimeSlot")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET best_time_slot = ?, semantic_enriched_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("bestTimeSlot")), poiId);
+        }
+        if (fields.containsKey("durationMin") && !locked.contains("durationMin") && fields.get("durationMin") instanceof Number n) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET duration_min = ?, semantic_enriched_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    n.intValue(), poiId);
+        }
+        if (fields.containsKey("poiType") && !locked.contains("poiType")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET poi_type = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("poiType")), poiId);
+        }
+        if (fields.containsKey("category") && !locked.contains("category")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET category = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("category")), poiId);
+        }
+        if (fields.containsKey("summary") && !locked.contains("summary")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET summary = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("summary")), poiId);
+        }
+        if (fields.containsKey("baseScore") && !locked.contains("baseScore") && fields.get("baseScore") instanceof Number n) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET base_score = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    n.doubleValue(), poiId);
+        }
+        if (fields.containsKey("recommendTier") && !locked.contains("recommendTier")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET recommend_tier = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("recommendTier")), poiId);
+        }
+        if (fields.containsKey("imageUrl") && !locked.contains("imageUrl")) {
+            jdbcTemplate.update("UPDATE kb_city_guide_entry SET image_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    String.valueOf(fields.get("imageUrl")), poiId);
+        }
+        if (fields.containsKey("status") && !locked.contains("status")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("status")), poiId);
         }
-        if (fields.containsKey("openHoursStatus")) {
+        if (fields.containsKey("openHoursStatus") && !locked.contains("openHoursStatus")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET open_hours_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("openHoursStatus")), poiId);
         }
-        if (fields.containsKey("ticketInfo")) {
+        if (fields.containsKey("ticketInfo") && !locked.contains("ticketInfo")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET ticket_info = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("ticketInfo")), poiId);
         }
-        if (fields.containsKey("scenicLevel")) {
+        if (fields.containsKey("scenicLevel") && !locked.contains("scenicLevel")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET scenic_level = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("scenicLevel")), poiId);
         }
-        if (fields.containsKey("altitudeM") && fields.get("altitudeM") instanceof Number n) {
+        if (fields.containsKey("altitudeM") && !locked.contains("altitudeM") && fields.get("altitudeM") instanceof Number n) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET altitude_m = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     n.intValue(), poiId);
         }
-        if (fields.containsKey("address")) {
+        if (fields.containsKey("address") && !locked.contains("address")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET address = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("address")), poiId);
         }
-        if (fields.containsKey("contactPhone")) {
+        if (fields.containsKey("contactPhone") && !locked.contains("contactPhone")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET contact_phone = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("contactPhone")), poiId);
         }
-        if (fields.containsKey("ticketPriceMin") && fields.get("ticketPriceMin") instanceof Number n) {
+        if (fields.containsKey("ticketPriceMin") && !locked.contains("ticketPriceMin") && fields.get("ticketPriceMin") instanceof Number n) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET ticket_price_min = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     n.intValue(), poiId);
         }
-        if (fields.containsKey("ticketPriceMax") && fields.get("ticketPriceMax") instanceof Number n) {
+        if (fields.containsKey("ticketPriceMax") && !locked.contains("ticketPriceMax") && fields.get("ticketPriceMax") instanceof Number n) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET ticket_price_max = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     n.intValue(), poiId);
         }
-        if (fields.containsKey("freePolicy")) {
+        if (fields.containsKey("freePolicy") && !locked.contains("freePolicy")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET free_policy = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("freePolicy")), poiId);
         }
-        if (fields.containsKey("openTimeRange")) {
+        if (fields.containsKey("openTimeRange") && !locked.contains("openTimeRange")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET open_time_range = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("openTimeRange")), poiId);
         }
-        if (fields.containsKey("lastEntryTime")) {
+        if (fields.containsKey("lastEntryTime") && !locked.contains("lastEntryTime")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET last_entry_time = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("lastEntryTime")), poiId);
         }
-        if (fields.containsKey("amapPoiId")) {
+        if (fields.containsKey("amapPoiId") && !locked.contains("amapPoiId")) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET amap_poi_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     String.valueOf(fields.get("amapPoiId")), poiId);
         }
-        if (fields.containsKey("externalRating") && fields.get("externalRating") instanceof Number n) {
+        if (fields.containsKey("externalRating") && !locked.contains("externalRating") && fields.get("externalRating") instanceof Number n) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET external_rating = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     n.doubleValue(), poiId);
         }
-        if (fields.containsKey("enabled") && fields.get("enabled") instanceof Boolean b) {
+        if (fields.containsKey("enabled") && !locked.contains("enabled") && fields.get("enabled") instanceof Boolean b) {
             jdbcTemplate.update("UPDATE kb_city_guide_entry SET enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                     b ? 1 : 0, poiId);
+        }
+    }
+
+    private java.util.Set<String> loadLockedFields(Long poiId) {
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                    "SELECT locked_fields_json FROM kb_city_guide_entry WHERE id = ?", poiId);
+            if (rows.isEmpty() || rows.get(0).get("locked_fields_json") == null) {
+                return java.util.Set.of();
+            }
+            String json = String.valueOf(rows.get(0).get("locked_fields_json"));
+            if (json.isBlank()) return java.util.Set.of();
+            List<String> list = objectMapper.readValue(json, new TypeReference<>() {});
+            return new java.util.LinkedHashSet<>(list);
+        } catch (Exception ex) {
+            return java.util.Set.of();
         }
     }
 
@@ -435,6 +503,11 @@ public class ChangeProposalReviewService {
         String title = after.get("title") != null ? String.valueOf(after.get("title")) : p.getTitle();
         String category = after.get("category") != null ? String.valueOf(after.get("category")) : "SPOT";
         String poiType = after.get("poiType") != null ? String.valueOf(after.get("poiType")) : "SCENIC";
+        String bestTimeSlot = after.get("bestTimeSlot") != null ? String.valueOf(after.get("bestTimeSlot")) : "ANY";
+        String daytimeViability = after.get("daytimeViability") != null ? String.valueOf(after.get("daytimeViability")) : "ALL_DAY";
+        double baseScore = after.get("baseScore") instanceof Number n ? n.doubleValue() : 80.0;
+        int durationMin = after.get("durationMin") instanceof Number n ? n.intValue() : 120;
+        String recommendTier = after.get("recommendTier") != null ? String.valueOf(after.get("recommendTier")) : "AUTO_PLAN";
         String scenicLevel = after.get("scenicLevel") != null ? String.valueOf(after.get("scenicLevel")) : "NONE";
         String address = after.get("address") != null ? String.valueOf(after.get("address")) : null;
         String contactPhone = after.get("contactPhone") != null ? String.valueOf(after.get("contactPhone")) : null;
@@ -442,25 +515,36 @@ public class ChangeProposalReviewService {
         Double lng = after.get("longitude") instanceof Number n ? n.doubleValue() : null;
         String amapPoiId = after.get("amapPoiId") != null ? String.valueOf(after.get("amapPoiId")) : null;
         Double externalRating = after.get("externalRating") instanceof Number n ? n.doubleValue() : null;
+        String imageUrl = after.get("imageUrl") != null ? String.valueOf(after.get("imageUrl")) : null;
+        String openTimeRange = after.get("openTimeRange") != null ? String.valueOf(after.get("openTimeRange")) : null;
         String ticketInfo = after.get("ticketInfo") != null ? String.valueOf(after.get("ticketInfo")) : "以景区官方公告为准";
         String openHoursStatus = after.get("openHoursStatus") != null ? String.valueOf(after.get("openHoursStatus")) : "常规开放";
         String summary = after.get("summary") != null ? String.valueOf(after.get("summary")) : p.getDiffSummary();
+        String closedWeekdays = after.get("closedWeekdays") != null ? String.valueOf(after.get("closedWeekdays")) : null;
+        boolean reservationRequired = Boolean.TRUE.equals(after.get("reservationRequired"));
+        Integer bookingLeadDays = after.get("bookingLeadDays") instanceof Number n ? n.intValue() : null;
+        String pitfallWarning = after.get("pitfallWarning") != null ? String.valueOf(after.get("pitfallWarning")) : null;
+        String source = after.get("source") != null ? String.valueOf(after.get("source")) : "AMAP_DISCOVERY";
+        int wishlistHits = after.get("wishlistHitCount") instanceof Number n ? n.intValue() : 0;
 
         jdbcTemplate.update("""
                 INSERT INTO kb_city_guide_entry
-                  (id, city_id, city_code, city_name, category, poi_type, best_time_slot, base_score,
-                   title, summary, ticket_info, open_hours_status, duration_min, latitude, longitude,
-                   scenic_level, address, contact_phone, amap_poi_id, external_rating, last_verified_at,
-                   recommended, sort_order, source, status, enabled, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'ANY', 78.00,
-                        ?, ?, ?, ?, 120, ?, ?,
-                        ?, ?, ?, ?, ?, CURRENT_TIMESTAMP,
-                        1, 20, 'AMAP_DISCOVERY', 'ACTIVE', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                  (id, city_id, city_code, city_name, category, poi_type, best_time_slot, daytime_viability,
+                   base_score, recommend_tier, title, summary, image_url, ticket_info, open_hours_status, open_time_range,
+                   duration_min, latitude, longitude, closed_weekdays, reservation_required, booking_lead_days, pitfall_warning,
+                   scenic_level, address, contact_phone, amap_poi_id, external_rating, wishlist_hit_count,
+                   last_verified_at, semantic_enriched_at, recommended, sort_order, source, status, enabled, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?,
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1, 20, ?, 'ACTIVE', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """,
                 newPoiId, cityId, cityCode != null ? cityCode : String.valueOf(cityId), cityName,
-                category, poiType,
-                title, summary, ticketInfo, openHoursStatus, lat, lng,
-                scenicLevel, address, contactPhone, amapPoiId, externalRating);
+                category, poiType, bestTimeSlot, daytimeViability,
+                baseScore, recommendTier, title, summary, imageUrl, ticketInfo, openHoursStatus, openTimeRange,
+                durationMin, lat, lng, closedWeekdays, reservationRequired ? 1 : 0, bookingLeadDays, pitfallWarning,
+                scenicLevel, address, contactPhone, amapPoiId, externalRating, wishlistHits, source);
         return newPoiId;
     }
 

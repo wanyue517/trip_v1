@@ -68,6 +68,7 @@ public class WishlistService {
     private final TripGuardService tripGuardService;
     private final CityPlanService cityPlanService;
     private final ObjectMapper objectMapper;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     public WishlistParseResultVO parseText(Long ownerId, String rawText, String hintCity, Long activeTripId) {
         if (rawText == null || rawText.isBlank()) {
@@ -261,6 +262,11 @@ public class WishlistService {
             row.setCreatedAt(now);
             row.setUpdatedAt(now);
             wishlistMapper.insert(row);
+            if (in.matchedKbPoiId() != null) {
+                jdbcTemplate.update(
+                        "UPDATE kb_city_guide_entry SET wishlist_hit_count = COALESCE(wishlist_hit_count, 0) + 1 WHERE id = ?",
+                        in.matchedKbPoiId());
+            }
             saved.add(row);
             savedIds.add(row.getId());
         }

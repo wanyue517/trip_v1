@@ -122,6 +122,19 @@ public class AdminAutomationController {
         return R.ok(amapPoiAuditService.discoverCityMultiCategoryHighlights(cityName));
     }
 
+    @PostMapping("/enrich-top-cities")
+    public R<AmapPoiAuditService.AuditSummary> enrichTopCities(
+            @RequestParam(defaultValue = "50") int topCityLimit,
+            @RequestParam(defaultValue = "3") int cityBatchSize,
+            @RequestParam(defaultValue = "10") int existingEnrichLimit) {
+        return R.ok(amapPoiAuditService.runTopCitiesAmapAndSemanticPipeline(topCityLimit, cityBatchSize, existingEnrichLimit));
+    }
+
+    @PostMapping("/sync-wishlist-popularity")
+    public R<AmapPoiAuditService.AuditSummary> syncWishlistPopularity() {
+        return R.ok(amapPoiAuditService.syncWishlistPopularityAndProposals());
+    }
+
     @PostMapping("/change-logs/{id}/rollback")
     public R<KbEntityChangeLog> rollback(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
         String operator = body != null && body.get("operator") != null ? String.valueOf(body.get("operator")) : "ADMIN";
