@@ -57,6 +57,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/token/refresh",
                                 "/api/v1/places/**",
+                                "/api/v1/public/votes/**",
                                 "/api/v1/app/banners",
                                 "/api/v1/system/capabilities",
                                 "/api/v1/telemetry/client-errors",

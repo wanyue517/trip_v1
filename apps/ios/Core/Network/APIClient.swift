@@ -1014,6 +1014,23 @@ public final class APIClient {
         )
     }
 
+    // MARK: - V3.0 Companion Lightweight Voting
+
+    public func createVoteSession(tripId: String, nodeKey: String) async throws -> TripVoteSummary {
+        try await request(path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/vote-sessions", method: "POST", body: [:])
+    }
+
+    public func fetchLatestVoteSession(tripId: String, nodeKey: String) async throws -> TripVoteSummary {
+        try await request(path: "/api/v1/trips/\(tripId)/cities/\(nodeKey)/vote-sessions/latest", method: "GET")
+    }
+
+    public func absolutePublicURLString(_ relativePath: String) -> String {
+        if relativePath.hasPrefix("http://") || relativePath.hasPrefix("https://") {
+            return relativePath
+        }
+        return baseURL + (relativePath.hasPrefix("/") ? relativePath : "/\(relativePath)")
+    }
+
     public func setStartPoint(
         tripId: String,
         nodeKey: String,

@@ -62,6 +62,8 @@ public struct CityGuideView: View {
     @State private var showStartPointSheet = false
     @State private var showWishlistImport = false
     @State private var showNearbyRescue = false
+    @State private var showCompanionVote = false
+    @State private var showZonePoster = false
     @State private var showShareGuideSheet = false
     @State private var showMomentComposer = false
     @State private var momentsRefreshToken = 0
@@ -254,6 +256,19 @@ public struct CityGuideView: View {
             .environment(appState)
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showCompanionVote) {
+            CompanionVoteSheet(
+                tripId: viewModel.trip.tripId,
+                nodeKey: viewModel.stop.nodeKey,
+                cityName: viewModel.stop.primaryTitle
+            )
+            .environment(appState)
+        }
+        .sheet(isPresented: $showZonePoster) {
+            if let guide = viewModel.guide {
+                CityZonePosterSheet(guide: guide)
+            }
         }
         .sheet(isPresented: $showStartPointSheet) {
             StartPointPickerSheet(
@@ -540,6 +555,16 @@ public struct CityGuideView: View {
                     showStartPointSheet = true
                 } label: {
                     Label("设置出发点", systemImage: "house")
+                }
+                Button {
+                    showCompanionVote = true
+                } label: {
+                    Label("同伴轻投票", systemImage: "hand.thumbsup")
+                }
+                Button {
+                    showZonePoster = true
+                } label: {
+                    Label("生成片区长图", systemImage: "photo.on.rectangle.angled")
                 }
                 Button {
                     showShareGuideSheet = true

@@ -989,6 +989,36 @@ public struct NearbyRescueSpot: Codable, Identifiable, Hashable {
     public let existingItemId: String?
 }
 
+public struct TripVoteSummary: Codable {
+    public let sessionId: String
+    public let token: String
+    public let sharePath: String
+    public let tripId: String
+    public let cityNodeKey: String
+    public let cityName: String
+    public let title: String
+    public let totalVoters: Int
+    public let items: [VoteItemTally]
+    public let suggestions: [VoteSuggestionItem]
+}
+
+public struct VoteItemTally: Codable, Identifiable, Hashable {
+    public var id: String { "\(zoneTitle)_\(title)" }
+    public let title: String
+    public let zoneTitle: String
+    public let roleTier: String
+    public let upCount: Int
+    public let downCount: Int
+    public let upVoters: [String]
+}
+
+public struct VoteSuggestionItem: Codable, Identifiable, Hashable {
+    public var id: String { "\(voterNickname)_\(itemTitle)" }
+    public let voterNickname: String
+    public let itemTitle: String
+    public let note: String?
+}
+
 public struct PlanItemConstraint: Codable, Hashable {
     public let reservationRequired: Bool?
     public let bookingLeadDays: Int?
